@@ -15,10 +15,10 @@ export const BUILTINS = [
 ].map((b) => ({ ...b, title: `Woofer Lube (${b.lo}–${b.hi} Hz) (-5dB)`, artist: "Mr FifTeam", note: "by Mr FifTeam" }));
 // (rebassed songs that come as files: its range, how fast, its length and size, and the file)
 export const SONGS = [
-  { id: "builtin-nyc-18", title: "Now Your Country (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/now-your-country-18-23-slowed.mp3", duration: 329.31, size: 13171139 },
-  { id: "builtin-nyc-23", title: "Now Your Country (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/now-your-country-23-32.mp3", duration: 263.45, size: 10537973 },
-  { id: "builtin-nyc-28", title: "Now Your Country (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/now-your-country-28-36.mp3", duration: 263.45, size: 10537973 },
-].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 1 }));
+  { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/now-your-country-18-23-slowed.mp3", duration: 329.31, size: 13171139 },
+  { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/now-your-country-23-32.mp3", duration: 263.45, size: 10537973 },
+  { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/now-your-country-28-36.mp3", duration: 263.45, size: 10537973 },
+].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 2 }));
 export const isBuiltin = (t) => !!(t && (t.builtin || String(t.id || "").startsWith("builtin-")));
 
 /** The sweep as a WAV file: the frequency glides lo -> hi -> lo every PERIOD seconds (evenly in pitch), the phase

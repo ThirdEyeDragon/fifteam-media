@@ -64,14 +64,14 @@ check(list.length === 3, "one missing: made again when the app opens");
 const nyc = () => b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.id.startsWith('builtin-nyc')).sort((a, c) => a.id.localeCompare(c.id)).map(async (t) => ({ id: t.id, title: t.title, artist: t.artist, kind: t.kind, art: t.hasArt, src: t.src, blob: !!(await s.getBlob(t.id)) })))))`);
 let N = []; for (let i = 0; i < 20 && N.length < 3; i++) { N = JSON.parse(await nyc()); if (N.length < 3) await b.sleep(500); }
 console.log(N.map((t) => `${t.title} · ${t.artist} · art ${t.art} · fetched ${t.blob}`).join(" / "));
-check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art && !t.blob) && N.map((t) => t.title).join(" | ") === "Now Your Country (Slowed 80%, Rebass 18-23Hz -5dB) | Now Your Country (Rebass 23-32Hz -5dB) | Now Your Country (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, the song not downloaded until it's played");
+check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art && !t.blob) && N.map((t) => t.title).join(" | ") === "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB) | Springsteen (Rebass 23-32Hz -5dB) | Springsteen (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, the song not downloaded until it's played");
 await b.ev(`import('/js/ui.js').then((u) => (u.closeSheet(), 1))`);
 await b.ev(`document.querySelector('#lib-seg button[data-k="rebass"]').click(), 1`); await b.sleep(500);
 await b.ev(`document.querySelector('#lib-list .item[data-id="builtin-nyc-23"]').click(), 1`);
 let np = null; for (let i = 0; i < 40; i++) { np = JSON.parse(await b.ev(`import('/js/player.js').then(({ player }) => JSON.stringify({ playing: player.playing, title: player.current && player.current.title, d: player.duration || (document.querySelector('audio') || {}).duration || 0 }))`)); if (np.playing) break; await b.sleep(500); }
 const kept = JSON.parse(await nyc()).find((t) => t.id === "builtin-nyc-23");
 console.log("played:", JSON.stringify(np), "| kept:", kept.blob);
-check(np.playing && np.title === "Now Your Country (Rebass 23-32Hz -5dB)" && kept.blob, "played: fetched from the app, plays, and kept for next time");
+check(np.playing && np.title === "Springsteen (Rebass 23-32Hz -5dB)" && kept.blob, "played: fetched from the app, plays, and kept for next time");
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
 await shot("builtins_nyc");
 // never sent up to an account
