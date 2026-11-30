@@ -645,6 +645,57 @@ export class Hub extends DurableObject {
       }
     }));
   }
+  // ---------------------------------------------------------------- seen (messages) and views (posts)
+  /** This phone has read its chat with `other` (an Audio Market chat: about listing l) up to `at`, the newest message
+   * it had on screen there: kept (only ever forward), and told to the other phone at once if it has the app open. */
+  async seenMark(me, other, l, at) {
+    if (!PHONE.test(me) || !PHONE.test(other) || me === other || (l && !POST.test(l)) || !(at > 0)) return { status: 400 };
+    const key = "seen:" + me, k = other + "|" + (l || "");
+    const d = (await this.ctx.storage.get(key)) || {};
+    if ((d[k] || 0) >= at) return { status: 200 };
+    d[k] = Math.round(at);
+    // (the 400 chats read most lately)
+    const ks = Object.keys(d); if (ks.length > 400) for (const x of ks.sort((a, b) => d[a] - d[b]).slice(0, ks.length - 400)) delete d[x];
+    await this.ctx.storage.put(key, d);
+    this.toPhone(other, { t: "seen", by: me, l: l || "", at: d[k] });
+    return { status: 200 };
+  }
+  /** How far each of these phones has read its chat with me: { "phone|listing": at }. */
+  async seenOf(me, chats) {
+    const out = {};
+    for (const c of arr(chats).slice(0, 60)) {
+      const o = String((c && c.o) || ""), l = String((c && c.l) || "");
+      if (!PHONE.test(o) || (l && !POST.test(l))) continue;
+      const d = (await this.ctx.storage.get("seen:" + o)) || {};
+      out[o + "|" + l] = d[me + "|" + l] || 0;
+    }
+    return out;
+  }
+  /** These posts were on this phone's screen: each counts this phone once (never its own posts). */
+  async viewsAdd(me, ids) {
+    if (!PHONE.test(me)) return { status: 400 };
+    ids = [...new Set(arr(ids).map(String).filter((x) => POST.test(x)))].slice(0, 50);
+    if (!ids.length) return { status: 200 };
+    const idx = await this.readOne("index"), by = new Map(arr(idx && idx.posts).map((p) => [p && p.id, p && p.by]));
+    // (a short fingerprint of the phone: one each, kept small)
+    let hv = 0; for (const ch of me) hv = (Math.imul(hv, 31) + ch.charCodeAt(0)) | 0;
+    const tag = (hv >>> 0).toString(36);
+    for (const id of ids) {
+      if (!by.has(id) || by.get(id) === me) continue;
+      const key = "pv:" + id, d = (await this.ctx.storage.get(key)) || { n: 0, s: [] };
+      if (d.s.includes(tag)) continue;
+      d.n++;
+      d.s.push(tag); if (d.s.length > 12000) d.s = d.s.slice(-12000);
+      await this.ctx.storage.put(key, d);
+    }
+    return { status: 200 };
+  }
+  /** How many people have seen each of these posts: { id: n }. */
+  async viewCounts(ids) {
+    ids = [...new Set(arr(ids).map(String).filter((x) => POST.test(x)))].slice(0, 120);
+    const got = ids.length ? await this.ctx.storage.get(ids.map((id) => "pv:" + id)) : new Map();
+    return Object.fromEntries(ids.map((id) => [id, (got.get("pv:" + id) || {}).n || 0]));
+  }
   toPhone(phone, obj) { const text = JSON.stringify(obj); for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (a && a.me === phone) { try { ws.send(text); } catch {} } } }
 
   // ---------------------------------------------------------------- premium

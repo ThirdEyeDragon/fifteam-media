@@ -3,6 +3,7 @@
 // and (if they let others see it) what they've liked. Your own page has Change picture, Change username and Edit about
 // me instead, and two more tabs: your private posts (only you see them), and what you've liked. Holding one of your own
 // posts down there makes it private, or public again.
+import { hubViews } from "./hub.js";
 import { toast, openSheet, closeSheet } from "./ui.js";
 import { pickImage } from "./image.js";
 import { api } from "./social.js";
@@ -254,9 +255,11 @@ function paint() {
       if (self) onHold(tile, () => privacyMenu(x));
       const still = many ? (x.media[0] === "i" ? "m0.jpg" : "m0.poster.jpg") : x.video ? "poster.jpg" : "picture.jpg";
       api.message(x.id).then((m) => { const f = api.fileOf(m, still); if (f) tile.style.backgroundImage = `url("${f.url}")`; }).catch(() => {});
+      const vn = h("span", "pf-views"); vn.dataset.id = x.id; vn.hidden = true; tile.append(vn);
       grid.append(tile);
     }
     box.append(grid);
+    showViews(grid);
   } else {
     if (!songs.length) { box.append(h("p", "status pf-none", self ? "Rebassed songs you post show up here." : "No rebassed songs yet.")); return; }
     const list = h("div", "pf-songs");
@@ -274,12 +277,27 @@ function paint() {
       const v = votesOf(x.id).length;
       const line = h("button", "pf-songline", `${v ? `${v} vote${v === 1 ? "" : "s"} · ` : ""}${x.likes.length ? `${x.likes.length} like${x.likes.length === 1 ? "" : "s"} · ` : ""}${api.ago(x.at)} · see the post`);
       line.onclick = () => api.showPost(x.id);
+      const vn = h("span", "pf-vn"); vn.dataset.id = x.id; line.prepend(vn);
       const w = h("div", "pf-song"); w.append(b, line);
       if (self) onHold(line, () => privacyMenu(x));
       list.append(w);
     }
     box.append(list);
+    showViews(list);
   }
+}
+/** How many people have seen each post on the page (from the server; nothing shows if it can't be reached). */
+const fmtViews = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, "") + "k" : String(n));
+function showViews(el) {
+  const spots = [...el.querySelectorAll("[data-id].pf-views, [data-id].pf-vn")];
+  if (!spots.length) return;
+  hubViews([...new Set(spots.map((x) => x.dataset.id))]).then((v) => {
+    for (const x of spots) {
+      const n = +v[x.dataset.id] || 0;
+      if (x.classList.contains("pf-views")) { x.replaceChildren(api.icon("i-eye"), document.createTextNode(fmtViews(n))); x.hidden = false; }
+      else x.textContent = `${fmtViews(n)} view${n === 1 ? "" : "s"} · `;
+    }
+  }).catch(() => {});
 }
 /** A post in a list (private posts, liked posts): its picture, who, its words; a tap shows it, a hold (yours) changes who sees it. */
 function postRow(x, mine) {

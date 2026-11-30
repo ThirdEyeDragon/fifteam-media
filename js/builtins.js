@@ -1,6 +1,7 @@
-// Tracks every copy of the app has, for good: Woofer Lube by Mr FifTeam, in three ranges, in Rebassed. Made on the phone
-// the first time (a smooth sine sweep, gliding up and down through its range), so nothing big is downloaded; made again
-// if they're ever missing. Never uploaded to an account, never removed.
+// Tracks every copy of the app has, for good, in Rebassed, by Mr FifTeam. Woofer Lube, in three ranges: made on the phone
+// the first time (a smooth sine sweep, gliding up and down through its range), so nothing big is downloaded. Now Your
+// Country, rebassed three ways: in the library at once, its song fetched from the app (media/) the first time it's
+// played. Made again if they're ever missing. Never uploaded to an account, never removed.
 import * as store from "./store.js";
 
 const BV = 2;                                           // (a new version here makes them again)
@@ -12,6 +13,12 @@ export const BUILTINS = [
   { id: "builtin-woofer-lube-23", lo: 23, hi: 33 },
   { id: "builtin-woofer-lube-34", lo: 34, hi: 44 },
 ].map((b) => ({ ...b, title: `Woofer Lube (${b.lo}–${b.hi} Hz) (-5dB)`, artist: "Mr FifTeam", note: "by Mr FifTeam" }));
+// (rebassed songs that come as files: its range, how fast, its length and size, and the file)
+export const SONGS = [
+  { id: "builtin-nyc-18", title: "Now Your Country (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/now-your-country-18-23-slowed.mp3", duration: 329.31, size: 13171139 },
+  { id: "builtin-nyc-23", title: "Now Your Country (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/now-your-country-23-32.mp3", duration: 263.45, size: 10537973 },
+  { id: "builtin-nyc-28", title: "Now Your Country (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/now-your-country-28-36.mp3", duration: 263.45, size: 10537973 },
+].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 1 }));
 export const isBuiltin = (t) => !!(t && (t.builtin || String(t.id || "").startsWith("builtin-")));
 
 /** The sweep as a WAV file: the frequency glides lo -> hi -> lo every PERIOD seconds (evenly in pitch), the phase
@@ -38,8 +45,9 @@ export function sweep(lo, hi, secs = SECS, rate = RATE) {
 export async function ensureBuiltins() {
   let have;
   try { have = new Map((await store.listTracks()).map((t) => [t.id, t])); } catch { return 0; }
+  const n0 = await ensureSongs(have);
   const todo = BUILTINS.filter((b) => { const t = have.get(b.id); return !t || t.bv !== BV; });
-  if (!todo.length) return 0;
+  if (!todo.length) return n0;
   let art = null;
   try { const r = await fetch(new URL("../icons/woofer-lube.jpg", import.meta.url)); if (r.ok) art = await r.blob(); } catch {}
   let n = 0;
@@ -50,6 +58,22 @@ export async function ensureBuiltins() {
       added: (old && old.added) || T0 - BUILTINS.indexOf(b), hasArt: !!art, builtin: 1, bv: BV };
     try { const w = sweep(b.lo, b.hi); meta.size = w.blob.size; meta.duration = Math.round(w.secs * 100) / 100; await store.putTrack(meta, w.blob, art || undefined); n++; } catch {}
     await new Promise((r) => setTimeout(r, 0));        // (the app stays responsive while they're made)
+  }
+  return n + n0;
+}
+/** The rebassed songs that come as files: in the library (newest first, above Woofer Lube), their song fetched later. */
+async function ensureSongs(have) {
+  const todo = SONGS.filter((b) => { const t = have.get(b.id); return !t || t.bv !== b.bv; });
+  if (!todo.length) return 0;
+  let art = null;
+  try { const r = await fetch(new URL("../" + SONGS[0].art, import.meta.url)); if (r.ok) art = await r.blob(); } catch {}
+  let n = 0;
+  const T0 = Date.now() + 1000;
+  for (const b of todo) {
+    const old = have.get(b.id);
+    const meta = { id: b.id, kind: "rebass", title: b.title, artist: b.artist, note: b.note, type: "audio/mpeg", fileName: b.src.split("/").pop(),
+      added: (old && old.added) || T0 - SONGS.indexOf(b), hasArt: !!art, builtin: 1, bv: b.bv, src: b.src, size: b.size, duration: b.duration };
+    try { await store.putTrack(meta, null, art || undefined); n++; } catch {}
   }
   return n;
 }

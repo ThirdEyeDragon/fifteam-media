@@ -76,6 +76,8 @@ async function load(id, autoplay) {
     if (losslessLocked(t)) { openPremium("lossless"); return; }
   }
   let blob = await store.getBlob(id);
+  // (a song that comes with the app: fetched the first time it's played)
+  if (!blob && t.src) { toast("Getting the song…", 60000); try { blob = await store.blobFor(t); toast("Ready", 900); } catch (e) { toast(e.message, 3000); return; } }
   if (!blob && t.remote) {
     // (on the account, from another device: fetched now, kept here after)
     try { blob = await (await import("./cloud.js")).fetchSong(t, (k, n) => toast(n > 1 ? `Getting it from your library… ${Math.round((k / n) * 100)}%` : "Getting it from your library…", 60000)); toast("Ready", 900); }

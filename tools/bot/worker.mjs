@@ -155,6 +155,16 @@ async function app(req, env, url) {
     if (path === "/v1/library/put") { const r = await hub.libPut(acc.uid, b.item); return json(r.status === 200 ? { ok: true } : { error: r.why || r.status }, r.status, true); }
     if (path === "/v1/library/del") return json(await hub.libDel(acc.uid, b.id), 200, true);
   }
+  // a chat read (so the other phone can show "Seen"), and how far the other phones have read theirs
+  if ((path === "/v1/seen" || path === "/v1/seen/of" || path === "/v1/views/add") && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
+    if (path === "/v1/seen/of") return json({ seen: await hub.seenOf(phone, b.chats) }, 200, true);
+    const r = path === "/v1/seen" ? await hub.seenMark(phone, String(b.o || ""), String(b.l || ""), +b.at || 0) : await hub.viewsAdd(phone, b.ids);
+    return json(r.status === 200 ? { ok: true } : { error: r.status }, r.status, true);
+  }
+  // how many people have seen these posts
+  if (path === "/v1/views" && req.method === "GET") return json({ views: await hub.viewCounts(String(url.searchParams.get("ids") || "").split(",")) }, 200, true);
   // live streams
   if (path === "/v1/streams" && req.method === "GET") return json({ list: await hub.streamList() }, 200, true);
   if (path === "/v1/stream/start" && req.method === "POST") {

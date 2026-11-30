@@ -17,12 +17,14 @@ const down = () => { downUntil = Date.now() + 60e3; };
 export async function hubBase() { try { const c = await config(); return Date.now() > downUntil && c.api ? String(c.api).replace(/\/+$/, "") : ""; } catch { return ""; } }
 export async function hubOn() { return !!(await hubBase()); }
 const unavailable = () => { const e = new Error("You're offline, or the feed can't be reached."); e.down = true; return e; };
-async function call(path, opt = {}) {
+// (quiet: something in the background, like a view or a chat read; its failing doesn't mark the server down, so the
+// live connection and everything else carry on trying as usual)
+async function call(path, opt = {}, quiet = false) {
   const b = await hubBase();
   if (!b) throw unavailable();
   let r;
-  try { r = await fetch(b + path, { cache: "no-store", ...opt }); } catch { if (navigator.onLine !== false) down(); throw unavailable(); }
-  if (r.status >= 500) { down(); throw unavailable(); }
+  try { r = await fetch(b + path, { cache: "no-store", ...opt }); } catch { if (navigator.onLine !== false && !quiet) down(); throw unavailable(); }
+  if (r.status >= 500) { if (!quiet) down(); throw unavailable(); }
   return r;
 }
 
@@ -131,6 +133,7 @@ export async function startLive() {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === "v" && m.k) { if (hubVersion(m.k) !== m.v) dispatchEvent(new CustomEvent("hub:" + m.k, { detail: { v: m.v, to: m.to || null } })); }
     else if (m.t === "note") dispatchEvent(new CustomEvent("hub:note", { detail: m }));
+    else if (m.t === "seen") dispatchEvent(new CustomEvent("hub:seen", { detail: m }));
     else if (["streams", "st", "chat", "like", "viewers", "end", "unsay", "upgone", "wait", "back"].includes(m.t)) dispatchEvent(new CustomEvent("hub:stream", { detail: m }));
   };
   ws.onclose = () => {
@@ -177,6 +180,21 @@ export async function hubDmKeys(add) {
   const r = await call("/v1/dmkey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tk: await idToken(), add }) });
   if (!r.ok) throw new Error("dmkey " + r.status);
   return r.json();
+}
+
+// ---------------------------------------------------------------------------------------------------- seen and views
+const post = async (path, body) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tk: await idToken(), ...body }) }, true);
+/** This phone has read its chat with o (about listing l) up to at (the newest message it has there). */
+export async function hubSeen(o, l, at) { const r = await post("/v1/seen", { o, l, at }); if (!r.ok) throw new Error("seen " + r.status); }
+/** How far each of these phones has read its chat with this one: { "phone|listing": at }. */
+export async function hubSeenOf(chats) { const r = await post("/v1/seen/of", { chats }); if (!r.ok) throw new Error("seen " + r.status); return (await r.json()).seen || {}; }
+/** These posts were on screen here (each counts this phone once). */
+export async function hubViewsAdd(ids) { const r = await post("/v1/views/add", { ids }); if (!r.ok) throw new Error("views " + r.status); }
+/** How many people have seen these posts: { id: n }. */
+export async function hubViews(ids) {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 100) { const r = await call("/v1/views?ids=" + ids.slice(i, i + 100).join(","), {}, true); if (r.ok) Object.assign(out, (await r.json()).views || {}); }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------- live streams

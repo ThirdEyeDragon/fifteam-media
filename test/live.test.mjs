@@ -164,6 +164,17 @@ try {
   const feed = await A.until(`!!document.querySelector('#so-body .so-post img.so-img')`, 10000);
   log("Alice's feed with its picture:", feed >= 0 ? "shown" : "not shown");
   check(feed >= 0, "the feed and its picture load through the server");
+  // the post on Alice's screen for a second counts one view (each phone once); its author's own screen doesn't
+  {
+    const pid = await A.ev(`(() => { const c = document.querySelector('#so-body .so-post img.so-img').closest('.so-post'); c.scrollIntoView({ block: 'center' }); return c.dataset.id; })()`);
+    let n = 0;
+    for (let i = 0; i < 40 && !n; i++) { await sleep(250); n = ((await (await fetch(`${WK}/v1/views?ids=${pid}`)).json()).views || {})[pid] || 0; }
+    await A.ev(`document.getElementById('view-social').scrollTop = 0, 1`); await sleep(1200);
+    await A.ev(`(() => { document.querySelector('#so-body .so-post[data-id="${pid}"]').scrollIntoView({ block: 'center' }); return 1; })()`); await sleep(4500);
+    const again = ((await (await fetch(`${WK}/v1/views?ids=${pid}`)).json()).views || {})[pid];
+    log(`views on that post: ${n}, after Alice saw it again: ${again}`);
+    check(n === 1 && again === 1, "a post on screen for a second counts one view; seeing it again doesn't count twice");
+  }
   direct.length = 0;
 
   // Ben messages Alice: it reaches her phone at once (no checking every few seconds)
@@ -185,10 +196,17 @@ try {
   const chatMs = Date.now() - t0;
   log(`Alice taps Messages: the list in ${inboxMs} ms; taps Ben: the message in ${chatMs} ms`);
   check(inbox >= 0 && inboxMs < 1500 && chat >= 0 && chatMs < 1500, "Messages and the chat open in well under two seconds");
+  // Alice has read it: "Seen" under Ben's message on his phone, by itself
+  const seenOnBen = await B.until(`(() => { const s = document.querySelector('#sheet-panel .dm-seen'); return !!s && s.previousElementSibling.textContent.includes('nice picture'); })()`, 6000);
+  log(`"Seen" on Ben's phone after ${seenOnBen} ms`);
+  check(seenOnBen >= 0 && seenOnBen < 4000, "Seen: once Alice opens the chat, Ben sees Seen under his message within seconds");
   await A.ev(`(() => { const f = document.querySelector('#sheet-panel .dm-form'); f.querySelector('input').value = 'thanks Ben!'; f.requestSubmit(); return 1; })()`);
   const back = await B.until(`[...document.querySelectorAll('#sheet-panel .dm-bubble')].some(b => b.textContent.includes('thanks Ben'))`, 8000);
   log(`Alice's reply in Ben's open chat after ${back} ms`);
   check(back >= 0 && back < 4000, "a reply shows in the open chat within seconds");
+  const benSeenGone = await B.until(`!document.querySelector('#sheet-panel .dm-seen')`, 3000);
+  const seenOnAlice = await A.until(`(() => { const s = document.querySelector('#sheet-panel .dm-seen'); return !!s && s.previousElementSibling.textContent.includes('thanks Ben'); })()`, 6000);
+  check(benSeenGone >= 0 && seenOnAlice >= 0, "Seen moves on: under Alice's reply once Ben's read it (and not under Ben's any more)");
   log("requests the phones made straight to the feed service meanwhile:", direct.length ? direct.join(", ") : "none");
   check(!direct.some((x) => x.startsWith("GET")), "no reading the feed service directly: everything comes from the server");
   await A.ev(`document.getElementById('sheet').classList.remove('open'), 1`);
@@ -362,7 +380,7 @@ try {
 
   // ---------------------------------------------------------------- live streaming
   // Alice can't go live until the owner lets her (/allow streaming); then a Go live button; Ben watches, chats, likes
-  const goBtn = `!!document.querySelector('#so-body .so-golive')`;
+  const goBtn = `!!document.querySelector('#so-body .so-qlive')`;
   check(!(await A.ev(goBtn)), "nobody can go live until the owner lets them");
   replies.length = 0;
   await signed(JSON.stringify({ type: 2, id: "10", token: "t10", application_id: "app1", data: { name: "allow", options: [{ type: 1, name: "streaming", options: [{ name: "user", value: alice }] }] }, member: { user: { id: "1", username: "owner" } } }));
@@ -376,7 +394,7 @@ try {
   pushes.length = 0;
   // (LIVE_WEBM=1: a phone that can't record MP4, so it streams WebM)
   if (process.env.LIVE_WEBM) await A.ev(`(() => { const f = MediaRecorder.isTypeSupported.bind(MediaRecorder); MediaRecorder.isTypeSupported = (t) => !/mp4/.test(t) && f(t); return 1; })()`);
-  await A.ev(`(window.confirm = () => true, document.querySelector('#so-body .so-golive').click(), 1)`);
+  await A.ev(`(window.confirm = () => true, document.querySelector('#so-body .so-qlive').click(), 1)`);
   const cam = await A.until(`(() => { const v = document.querySelector('.lv .lv-v.on'); return !!v && v.videoWidth > 0 && !!document.querySelector('.lv-pre'); })()`, 10000);
   check(cam >= 0, "Go live: the camera shows, with a title to type and Go live");
   await A.ev(`(() => { document.querySelector('.lv-tin').value = 'Late night bass'; document.querySelector('.lv-pre').requestSubmit(); return 1; })()`);
@@ -531,7 +549,7 @@ try {
   for (let i = 0; i < 40 && !replies.length; i++) await sleep(150);
   const sl = replies.map((r) => { try { return JSON.parse(r).content; } catch { return r; } }).join(" ");
   await signed(JSON.stringify({ type: 2, id: "12", token: "t12", application_id: "app1", data: { name: "allow", options: [{ type: 1, name: "streaming", options: [{ name: "user", value: alice }, { name: "remove", value: true }] }] }, member: { user: { id: "1", username: "owner" } } }));
-  const noGo = await A.until(`!document.querySelector('#so-body .so-golive')`, 10000);
+  const noGo = await A.until(`!document.querySelector('#so-body .so-qlive')`, 10000);
   log("/streamers:", JSON.stringify(sl), "| removed: Go live gone after", noGo, "ms");
   check(/alicephone/.test(sl) && /1 of 1 allowed/.test(sl) && noGo >= 0, "/streamers lists who may go live; /allow streaming remove takes it away");
   // only allowed people: a phone that isn't can't start one on the server either

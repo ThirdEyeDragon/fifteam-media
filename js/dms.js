@@ -24,7 +24,7 @@ import { squareJpeg, fitJpeg } from "./image.js";
 import { openProfile } from "./profile.js";
 import { openReport } from "./report.js";
 import { blocksOf, setBlock } from "./meta.js";
-import { hubOn, hubRead, hubWrite, hubBase, live, liveSend, hubDmKeys } from "./hub.js";
+import { hubOn, hubRead, hubWrite, hubBase, live, liveSend, hubDmKeys, hubSeen, hubSeenOf } from "./hub.js";
 /** The chat open now (a phone, or "g:" and a group's id): the server doesn't send a notification for it. */
 function chatIs(c) { D.chat = c; liveSend({ t: "vis", vis: document.visibilityState === "visible", chat: c || "" }); }
 import { pushing, syncPush } from "./push.js";
@@ -510,7 +510,42 @@ async function paintChat() {
   });
   if (atBottom || list.length) box.scrollTop = box.scrollHeight;
   markRead(other, l);
+  if (!gid) { tellSeen(other, l, list); paintSeen(); askSeen(other, l); }
 }
+// ---------------------------------------------------------------------------------------------------- seen
+// A chat (not a group) open on screen tells the server how far it's been read; the other phone shows "Seen" under the
+// last message it sent once the reader has got that far. (Times are the messages' own, so phones' clocks don't matter.)
+const SEEN = { by: new Map(), sent: new Map(), asked: new Map() };
+const chatMsgs = (other, l) => mineOnly().filter((m) => !m.g && (m.f === other || m.t === other) && (m.l || "") === l).sort((a, b) => a.at - b.at);
+function tellSeen(other, l, list) {
+  if (document.visibilityState !== "visible") return;
+  const k = other + "|" + l, newest = Math.max(0, ...list.filter((m) => !m.sending && m.f === other).map((m) => m.at));
+  if (!newest || (SEEN.sent.get(k) || 0) >= newest) return;
+  SEEN.sent.set(k, newest);
+  hubSeen(other, l, newest).catch(() => SEEN.sent.delete(k));
+}
+/** How far the other phone has read this chat (asked once a minute at most; the live connection says the rest). */
+function askSeen(other, l) {
+  const k = other + "|" + l;
+  if (Date.now() - (SEEN.asked.get(k) || 0) < 60000) return;
+  SEEN.asked.set(k, Date.now());
+  hubSeenOf([{ o: other, l }]).then((r) => { const at = +r[k] || 0; if (at > (SEEN.by.get(k) || 0)) { SEEN.by.set(k, at); paintSeen(); } }).catch(() => SEEN.asked.delete(k));
+}
+/** "Seen" under the last message, when it's this phone's and the other phone has read that far. */
+function paintSeen() {
+  const box = document.querySelector("#sheet-panel .dm-msgs"), other = D.chat;
+  if (!box || !other || other.startsWith("g:")) return;
+  const l = D.l || "", list = chatMsgs(other, l), last = list[list.length - 1];
+  box.querySelectorAll(".dm-seen").forEach((x) => x.remove());
+  if (!last || last.f !== api.state.me || last.sending || (SEEN.by.get(other + "|" + l) || 0) < last.at) return;
+  const bubbles = box.querySelectorAll(".dm-bubble.me"), b = bubbles[bubbles.length - 1];
+  if (b) b.after(h("small", "dm-seen", "Seen"));
+}
+addEventListener("hub:seen", (e) => {
+  const d = e.detail || {}, k = String(d.by || "") + "|" + String(d.l || "");
+  if (+d.at > (SEEN.by.get(k) || 0)) SEEN.by.set(k, +d.at);
+  if (D.chat === d.by && (D.l || "") === (d.l || "")) paintSeen();
+});
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 async function send(other, text, l = "", extra = null) {
   let sealed;

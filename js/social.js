@@ -20,7 +20,7 @@ import { activityChanged, initActivity, openActivity } from "./activity.js";
 import { hookFetch, holdFor } from "./limiter.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { showMarket, marketOpen, loadMarket, renderMarket } from "./market.js";
-import { hubOn, hubRead, hubWrite, hubFiles, startLive, live } from "./hub.js";
+import { hubOn, hubRead, hubWrite, hubFiles, startLive, live, hubViewsAdd } from "./hub.js";
 import { openReport } from "./report.js";
 
 const NAME_KEY = "fifteam-social-name", MINE_KEY = "fifteam-social-mine", ME_KEY = "fifteam-social-me", AV_KEY = "fifteam-social-avatar";
@@ -398,28 +398,21 @@ function renderInto(body) {
   const kept = OLD.get("you");
   if (kept && kept._sig === youSig) { OLD.delete("you"); body.append(kept); }
   else body.append(youCard(youSig));
-  // who's live now (and, for the people who may, Go live): a row of circles on top of the feed
+  // who's live now: on top of the feed (Go live is the small button next to Rebass)
   const streams = streamsNow().filter((x) => !bannedPhones().has(x.by) && !blocked(S.me, x.by));
-  if (streams.length || canGoLive()) {
-    const sig = streams.map((x) => `${x.id}:${x.name}:${x.title}`).join("|") + "|" + (canGoLive() ? 1 : 0);
+  if (streams.length) {
+    const sig = streams.map((x) => `${x.id}:${x.name}:${x.title}`).join("|");
     const o = OLD.get("live");
     if (o && o._sig === sig) { OLD.delete("live"); body.append(o); } else { const n = liveRow(streams); n._key = "live"; n._sig = sig; body.append(n); }
   }
   renderFeed(body);
 }
-/** Who's live: a circle each (their picture in a red ring, LIVE under it), tapped to watch; Go live first for those
- * who may. */
+/** Who's live: a preview of the first stream, then a square each for any others (their picture, LIVE under it), tapped to watch. */
 function liveRow(streams) {
   const box = h("div", "so-livebox");
   // (the stream: a preview of it playing, tapped to watch; any others as circles)
   if (streams.length) box.append(previewCard(streams[0]));
   const row = h("div", "so-liverow"); row.setAttribute("aria-label", "Live now");
-  if (canGoLive() && !streams.some((x) => x.by === S.me)) {
-    const b = h("button", "so-lv so-golive"); b.type = "button";
-    const c = h("span", "so-lvring go"); c.append(icon("i-live"));
-    b.append(c, h("small", "", "Go live")); b.onclick = () => goLive();
-    row.append(b);
-  }
   for (const x of streams.slice(1)) {
     const b = h("button", "so-lv"); b.type = "button"; b.setAttribute("aria-label", `${x.name} is live${x.title ? ": " + x.title : ""}`);
     const ring = h("span", "so-lvring"), av = avatarEl(58, "", x.name);
@@ -594,11 +587,11 @@ function youCard(sig) {
     const pill = h("button", "so-pill so-new", `What's on your mind, ${S.name}?`); pill.onclick = () => composer({});
     row.append(me, pill);
     const quick = h("div", "so-quick");
-    const q = (ic, label, fn) => { const x = h("button", "so-qbtn"); x.append(icon(ic), h("span", "", label)); x.onclick = fn; quick.append(x); };
+    const q = (ic, label, fn) => { const x = h("button", "so-qbtn"); x.append(icon(ic), h("span", "", label)); x.onclick = fn; quick.append(x); return x; };
     q("i-image", "Photo", () => composer({ pick: "image" }));
     q("i-video", "Video", () => composer({ pick: "video" }));
     q("i-bass", "Rebass", () => pickRebass((song) => composer({ song })));
-    if (canGoLive()) { q("i-live", "Go live", () => goLive()); quick.classList.add("four"); }
+    if (canGoLive()) { q("i-live", "Go live", () => goLive()).classList.add("so-qlive"); quick.classList.add("four"); }
     you.append(row, quick);
   } else {
     const pic = h("button", "so-avbtn so-avpick"); pic.setAttribute("aria-label", "Profile picture"); pic.append(avatarEl(48, S.avatarUrl, S.name || "?"));
@@ -897,7 +890,7 @@ function postCard(p) {
   bar.append(lk, cm);
   if (p.song) {
     const vt = h("button", "so-vote"); vt.dataset.id = p.id;
-    vt.append((() => { const s = h("span", "so-fire"); s.append(icon("i-bolt")); return s; })(), h("span", "so-lbl", "Vote"));
+    vt.append((() => { const s = h("span", "so-fire"); s.append(icon("i-vote")); return s; })(), h("span", "so-lbl", "Vote"));
     vt.onclick = () => vote(p, vt);
     bar.append(vt);
   }
@@ -909,6 +902,7 @@ function postCard(p) {
   paintLike(lk, p);
   paintCount(card, p);
   doubleTap(card, p, lk);
+  if (!mineAs(p)) watchViews(card);
   // the pictures, video and song links, from the post's own message, once it is near the screen
   if (p.image || p.song || p.avatar || p.video || p.media.length || p.playlist) {
     card._fill = async () => {
@@ -1357,6 +1351,38 @@ async function like(p, btn) {
  * picture or video waits a moment first, in case a second tap is coming, then does what it always did. Buttons, links
  * and the name line aren't part of it.
  */
+// ---------------------------------------------------------------------------------------------------- views
+// A post that's mostly on screen for a second (or opened) counts one view from this phone, never its own; sent to the
+// server a few at a time. Each phone counts once a post (the server checks too).
+const VIEWED = "fifteam-viewed";
+const V = { sent: new Set(), want: new Set(), t: 0, obs: null, timers: new Map() };
+try { for (const id of JSON.parse(localStorage.getItem(VIEWED) || "[]")) V.sent.add(id); } catch {}
+function viewed(id) {
+  if (!/^\d{5,25}$/.test(id || "") || V.sent.has(id) || !S.me) return;
+  V.want.add(id);
+  clearTimeout(V.t); V.t = setTimeout(sendViews, 2500);
+}
+async function sendViews() {
+  const ids = [...V.want].slice(0, 50);
+  if (!ids.length) return;
+  try {
+    await hubViewsAdd(ids);
+    for (const id of ids) { V.want.delete(id); V.sent.add(id); }
+    try { localStorage.setItem(VIEWED, JSON.stringify([...V.sent].slice(-3000))); } catch {}
+  } catch { return; }
+  if (V.want.size) V.t = setTimeout(sendViews, 2500);
+}
+function watchViews(card) {
+  if (typeof IntersectionObserver === "undefined" || V.sent.has(card.dataset.id)) return;
+  V.obs = V.obs || new IntersectionObserver((es) => {
+    for (const x of es) {
+      const el = x.target, on = x.isIntersecting && (x.intersectionRatio >= 0.5 || x.intersectionRect.height >= innerHeight * 0.4);
+      if (on && !V.timers.has(el)) V.timers.set(el, setTimeout(() => { V.timers.delete(el); V.obs.unobserve(el); viewed(el.dataset.id); }, 1000));
+      else if (!on && V.timers.has(el)) { clearTimeout(V.timers.get(el)); V.timers.delete(el); }
+    }
+  }, { threshold: [0, 0.25, 0.5, 0.75] });
+  V.obs.observe(card);
+}
 function doubleTap(card, p, lk) {
   let last = null, replay = false;
   card.addEventListener("click", (e) => {
@@ -1513,6 +1539,7 @@ function viewImage(src) { openViewer({ src }); }
 /** Full screen: a post's picture, or its video playing with sound (from a profile, or a tap on a picture). */
 async function openViewer({ post, src, index }) {
   closeViewer();
+  if (post && !mineAs(post)) viewed(post.id);
   const v = h("div", "viewer"); v.id = "viewer"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true");
   // (no X: a tap outside the picture, the back gesture or Escape closes it)
   const stage = h("div", "viewer-stage");
@@ -1820,7 +1847,7 @@ function pickPart(t, done, back) {
     const hear = h("button", "btn small"); hear.append(icon("i-play"), "Hear it");
     hear.onclick = async () => {
       try {
-        if (!url) { const blob = await store.getBlob(t.id); if (!blob) throw new Error("missing"); url = URL.createObjectURL(blob); au.src = url; }
+        if (!url) { const blob = await store.blobFor(t); if (!blob) throw new Error("missing"); url = URL.createObjectURL(blob); au.src = url; }
         stop(); player.pause(); stopSong(); stopClip();
         au.currentTime = start; await au.play();
         stopAt = setTimeout(stop, len * 1000);
@@ -1836,7 +1863,7 @@ function pickPart(t, done, back) {
 }
 /** The part of a library song chosen for a picture, as an MP3 (128 kb/s, a short fade at each end). */
 async function clipMp3(m) {
-  const blob = await store.getBlob(m.track.id);
+  const blob = await store.blobFor(m.track);
   if (!blob) throw new Error("That song's audio is missing.");
   const ctx = getCtx(), buf = await ctx.decodeAudioData(await blob.arrayBuffer());
   const sr = buf.sampleRate, i0 = Math.floor(m.start * sr), n = Math.min(buf.length - i0, Math.floor(m.len * sr)), fade = Math.min(Math.floor(0.4 * sr), Math.floor(n / 4));
@@ -1873,7 +1900,7 @@ async function trackSong(t) {
   return { title: t.title, artist: t.artist || "", note: t.note || "", duration: t.duration || 0, cover, encode: (kbps) => libraryMp3(t, kbps) };
 }
 async function libraryMp3(t, kbps) {
-  const blob = await store.getBlob(t.id);
+  const blob = await store.blobFor(t);
   if (!blob) throw new Error("That song's audio is missing.");
   const ctx = getCtx(), buf = await ctx.decodeAudioData(await blob.arrayBuffer());
   const chs = [buf.getChannelData(0), buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0)];

@@ -207,7 +207,7 @@ async function setSource(src) {
 }
 
 async function fromTrack(t) {
-  const blob = await store.getBlob(t.id);
+  let blob = null; try { blob = await store.blobFor(t); } catch (e) { toast(e.message); return; }
   if (!blob) { toast("That song's audio is missing. Add it again from your files."); return; }
   let cover = null, art = null;
   if (t.hasArt) { art = await store.getArt(t.id); cover = artUrl(t.id, art); }

@@ -425,6 +425,31 @@ try {
     console.log("/unban-free:", un.slice(0, 140));
     check(!after[alice] && /Lifted \*\*\d+\*\*/.test(un), "/unban-free lifts the /ban-free bans");
   }
+  // "Seen": Ben reads his chat with Alice; her open app hears it at once, and can ask later; it never goes back
+  {
+    const seen = (tk, b) => api("/v1/seen", { method: "POST", body: JSON.stringify({ tk, ...b }) });
+    heard.length = 0;
+    const r1 = await seen(idToken(ben), { o: alice, l: "", at: 1700000005000 });
+    await until(() => heard.some((x) => x.t === "seen"), 3000);
+    const told = heard.find((x) => x.t === "seen");
+    await seen(idToken(ben), { o: alice, l: "", at: 1700000001000 });
+    const of = await (await api("/v1/seen/of", { method: "POST", body: JSON.stringify({ tk: idToken(alice), chats: [{ o: ben, l: "" }] }) })).json();
+    const forged = await seen(idToken(ben).slice(0, -6) + "AAAAAA", { o: alice, at: 1700000009000 });
+    console.log("seen: told", JSON.stringify(told), "| asked:", JSON.stringify(of), "| forged:", forged.status);
+    check(r1.status === 200 && told && told.by === ben && told.at === 1700000005000 && of.seen[ben + "|"] === 1700000005000 && forged.status === 401, "Seen: a chat read is told to the other phone at once, kept (never going back), and needs the account");
+  }
+  // views: each phone counts once a post, its author never; only posts that exist
+  {
+    let ix = (await stores("index")).index;
+    const pid = "900000000000000901";
+    ix.d.posts = [{ id: pid, at: Date.now(), user: "Ben", by: ben, text: "views", likes: [], comments: [] }, ...ix.d.posts];
+    await put("index", ix.v, ix.d);
+    const view = (who, ids) => api("/v1/views/add", { method: "POST", body: JSON.stringify({ tk: idToken(who), ids }) });
+    await view(alice, [pid, "900000000000999999"]); await view(alice, [pid]); await view(ben, [pid]);
+    const n1 = (await (await api(`/v1/views?ids=${pid},900000000000999999`)).json()).views;
+    console.log("views:", JSON.stringify(n1));
+    check(n1[pid] === 1 && n1["900000000000999999"] === 0, "views: Alice twice counts once, Ben's own view doesn't count, a post that isn't there isn't counted");
+  }
   ws.close();
 } catch (e) { console.log("STOPPED:", e.stack); fails++; }
 finally {

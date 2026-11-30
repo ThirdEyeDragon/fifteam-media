@@ -36,10 +36,20 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 
 export async function putTrack(meta, blob, art) {
   await tx(["tracks", "blobs", "art"], "readwrite", (t, b, a) => {
-    t.put(meta); b.put(blob, meta.id);
+    t.put(meta); if (blob) b.put(blob, meta.id);
     if (art) a.put(art, meta.id);
   });
   return meta;
+}
+/** A song's audio: on this device, or (a song that comes with the app, not fetched yet: its src) fetched now and kept. */
+export async function blobFor(t) {
+  let b = await getBlob(t.id);
+  if (b || !t || !t.src) return b || null;
+  let r; try { r = await fetch(new URL(t.src, document.baseURI)); } catch { r = null; }
+  if (!r || !r.ok) throw new Error("Couldn't get that song. Are you online?");
+  b = await r.blob();
+  await putBlob(t.id, b);
+  return b;
 }
 /** A song's audio on its own (a song fetched from the account onto this device). */
 export const putBlob = (id, blob) => tx(["blobs"], "readwrite", (b) => { b.put(blob, id); });
