@@ -7,7 +7,7 @@ import { offensive, OFFENSIVE } from "./filter.js";
 
 const NAME_KEY = "fifteam-social-name";
 const NAME_OK = /^[\p{L}\p{N} _.\-]{2,24}$/u;
-const SITE = "https://thirdeyedragon.github.io/fifteam/";
+const SITE = "https://thirdeyedragon.github.io/fifteam-media/";
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 

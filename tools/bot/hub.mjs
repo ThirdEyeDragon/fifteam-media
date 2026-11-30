@@ -252,7 +252,7 @@ export async function encryptPush(sub, payload) {
 /** One notification to one browser: the push service's answer (201 sent; 404 or 410: that sign-up is gone). */
 export async function sendPush(sub, payload, vapid) {
   const aud = new URL(sub.endpoint).origin;
-  const jh = b64u(enc(JSON.stringify({ typ: "JWT", alg: "ES256" }))), jc = b64u(enc(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "https://thirdeyedragon.github.io/fifteam/" })));
+  const jh = b64u(enc(JSON.stringify({ typ: "JWT", alg: "ES256" }))), jc = b64u(enc(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "https://thirdeyedragon.github.io/fifteam-media/" })));
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, vapid.priv, enc(`${jh}.${jc}`)));
   const r = await fetch(sub.endpoint, { method: "POST", headers: { TTL: "86400", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: `vapid t=${jh}.${jc}.${b64u(sig)}, k=${vapid.pub}` }, body: await encryptPush(sub, payload) });
   return r.status;

@@ -37,10 +37,10 @@ Saving on iPhone goes through the share sheet: choose **Save to Files**. Only re
 This copy is already live at the link above. To host another one: the app has to be on an `https://` address for phones to install it (and to allow the tilt sensor and sharing). Any free static host works. Upload **everything in this folder except `test/` and `tools/`** (including `models/` and `vendor/`: the bass separator).
 
 **GitHub Pages (free, about 5 minutes)**
-1. Make a free account at github.com, then a new public repository, for example `fifteam`.
+1. Make a free account at github.com, then a new public repository, for example `fifteam-media`.
 2. On the repository page choose **Add file > Upload files** and drag in the contents of this folder (index.html, manifest.webmanifest, sw.js, and the css, js and icons folders). Commit.
 3. **Settings > Pages**: Source **Deploy from a branch**, branch **main**, folder **/ (root)**. Save.
-4. After a minute it is live at `https://<your-name>.github.io/fifteam/`.
+4. After a minute it is live at `https://<your-name>.github.io/fifteam-media/`.
 
 **Netlify**: sign in at app.netlify.com, then drag this folder onto the "deploy manually" drop area.
 
