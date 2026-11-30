@@ -38,7 +38,7 @@ function screen(id) {
   shut(true);
   return box;
 }
-const mark = () => { const m = h("span", "acct-mark"); m.innerHTML = '<svg><use href="#i-logo"/></svg>'; return m; };
+const mark = () => { const m = h("span", "acct-mark"); m.innerHTML = '<img src="icons/fm-192.png" alt="">'; return m; };
 
 // ---------------------------------------------------------------------------------------------------- not installed
 let justInstalled = false;

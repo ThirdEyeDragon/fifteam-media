@@ -339,7 +339,7 @@ function paintBatt() {
   el.hidden = false; el.replaceChildren();
   const cell = h("span", "rd-bcell"); const lvl = h("i"); lvl.style.width = `${Math.round(b.level * 100)}%`; cell.append(lvl);
   if (b.level <= 0.2 && !b.charging) cell.classList.add("low");
-  el.append(cell, h("span", "", `${Math.round(b.level * 100)}%${b.charging ? " ⚡" : ""}`));
+  el.append(cell, h("span", "", `${Math.round(b.level * 100)}%${b.charging ? " charging" : ""}`));
 }
 function tick() {
   const c = document.getElementById("rd-clock"); if (!c) return;

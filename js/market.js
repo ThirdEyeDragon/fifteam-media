@@ -122,7 +122,7 @@ export function renderMarket() {
   // the filters, as chips
   const chips = h("div", "mk-chips");
   const chip = (label, on, fn) => { const c = h("button", "chip" + (on ? " on" : ""), label); c.onclick = fn; chips.append(c); };
-  chip(here ? (M.dist ? `Within ${M.dist} mi` : "Any distance") + " ▾" : "📍 Set your location", !!M.dist, () => distSheet());
+  chip(here ? (M.dist ? `Within ${M.dist} mi` : "Any distance") + " ▾" : "Set your location", !!M.dist, () => distSheet());
   chip(M.min != null || M.max != null ? `${M.min != null ? priceText(M.min) : "$0"} – ${M.max != null ? priceText(M.max) : "any"}` + " ▾" : "Price ▾", M.min != null || M.max != null, () => priceSheet());
   chip((M.cat || "Category") + " ▾", !!M.cat, () => catSheet());
   chip({ new: "Newest", near: "Closest", low: "Price: low", high: "Price: high" }[M.sort] + " ▾", M.sort !== "new", () => sortSheet());
@@ -175,7 +175,7 @@ function pickSheet(title, opts, cur, done, extra) {
 }
 function distSheet() {
   const where = h("div", "mk-where-box");
-  const loc = h("button", "btn small"); loc.append(here ? "📍 Update my location" : "📍 Use my location");
+  const loc = h("button", "btn small"); loc.append(here ? "Update my location" : "Use my location");
   loc.onclick = async () => { loc.disabled = true; try { await locate(); toast("Location set"); closeSheet(); renderMarket(); } catch (e) { toast(e.message, 3500); loc.disabled = false; } };
   where.append(h("p", "status", here ? "Distances are measured from your rough location." : "Set your location to see how far away things are."), loc);
   pickSheet("Distance", [[5, "Within 5 miles"], [10, "Within 10 miles"], [25, "Within 25 miles"], [50, "Within 50 miles"], [100, "Within 100 miles"], [250, "Within 250 miles"], [0, "Any distance"]], M.dist, (v) => { if (v && !here) { toast("Set your location first"); return; } M.dist = +v; }, where);
@@ -290,10 +290,10 @@ function sellSheet() {
     const where = h("div", "mk-loc");
     const paintLoc = (msg) => {
       where.replaceChildren();
-      if (here) where.append(h("span", "mk-locname", `📍 ${here.place || "Your location"}`), h("span", "status mk-privacy", "only your town and a spot about 3 miles off are shared"));
-      else { const again = h("button", "btn small", "📍 Allow location"); again.onclick = ask; where.append(again, h("span", "status mk-privacy", msg || "selling needs your location so buyers see how far it is")); }
+      if (here) where.append(h("span", "mk-locname", `${here.place || "Your location"}`), h("span", "status mk-privacy", "only your town and a spot about 3 miles off are shared"));
+      else { const again = h("button", "btn small", "Allow location"); again.onclick = ask; where.append(again, h("span", "status mk-privacy", msg || "selling needs your location so buyers see how far it is")); }
     };
-    const ask = async () => { where.replaceChildren(h("span", "status", "📍 Finding your location…")); try { await locate(); paintLoc(); } catch (e) { paintLoc(e.message); } };
+    const ask = async () => { where.replaceChildren(h("span", "status", "Finding your location…")); try { await locate(); paintLoc(); } catch (e) { paintLoc(e.message); } };
     paintLoc();
     ask();
     const err = h("p", "set-err"), go = h("button", "btn primary block", "List it");

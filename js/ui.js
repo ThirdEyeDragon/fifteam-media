@@ -162,7 +162,7 @@ function boxBlur(f, n, r) {
 const placeholders = new Map();
 export function placeholderArt(title = "", kind = "song") {
   // (a rebass with no cover of its own: the app's logo)
-  if (kind === "rebass") return new URL("../icons/icon-512.png", import.meta.url).href;
+  if (kind === "rebass") return new URL("../icons/fm-512.png", import.meta.url).href;
   const key = (title[0] || "#").toUpperCase() + kind;
   if (placeholders.has(key)) return placeholders.get(key);
   const c = document.createElement("canvas"); c.width = c.height = 512;

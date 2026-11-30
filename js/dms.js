@@ -892,7 +892,7 @@ function postBubble(id) {
   const card = h("button", "dm-post");
   if (!p || !api.visible(p)) { card.disabled = true; card.append(h("span", "dm-mid", "This post isn't available.")); wrap.append(card); return wrap; }
   const th = h("span", "dm-pth"), mid = h("span", "dm-mid");
-  const what = p.text || (p.song ? `♪ ${p.song.title}` : p.playlist ? `Playlist: ${p.playlist.name}` : p.video || (p.media && p.media.some((k) => k !== "i")) ? "A video" : p.image || (p.media && p.media.length) ? "Pictures" : "A post");
+  const what = p.text || (p.song ? p.song.title : p.playlist ? `Playlist: ${p.playlist.name}` : p.video || (p.media && p.media.some((k) => k !== "i")) ? "A video" : p.image || (p.media && p.media.length) ? "Pictures" : "A post");
   mid.append(h("small", "dm-mktag", "Post"), h("b", "", api.nameOf(p)), h("small", "", what));
   card.append(th, mid);
   card.onclick = () => { if (wasHeld(card.closest(".dm-bubble") || card)) return; closeSheet(); api.showPost(p.id); };
@@ -1065,7 +1065,7 @@ export async function sendTo(item) {
     p.classList.add("dm-panel", "dm-send");
     p.append(h("h3", "", "Send to"));
     const what = h("div", "dm-what"), mid = h("span", "dm-mid");
-    if (item.post) mid.append(h("small", "dm-mktag", "Post"), h("b", "", api.nameOf(item.post)), h("small", "", item.post.text || (item.post.song ? `♪ ${item.post.song.title}` : "")));
+    if (item.post) mid.append(h("small", "dm-mktag", "Post"), h("b", "", api.nameOf(item.post)), h("small", "", item.post.text || (item.post.song ? item.post.song.title : "")));
     else mid.append(h("small", "dm-mktag", "Rebassed song"), h("b", "", item.song.title), h("small", "", [item.song.artist, item.song.note, item.song.duration ? fmtTime(item.song.duration) : ""].filter(Boolean).join(" · ")));
     what.append(mid);
     const note = h("input", "input dm-note"); note.maxLength = 300; note.placeholder = "Add a message (optional)"; note.setAttribute("aria-label", "Add a message"); note.autocomplete = "off";
@@ -1090,7 +1090,7 @@ export async function sendTo(item) {
         const ok = canMessage(o), go = h("button", "btn small", "");
         go.dataset.who = o;
         const look = (t) => { const b = list.querySelector(`button[data-who="${o}"]`) || go; b.textContent = t; b.disabled = t !== "Send"; b.classList.toggle("primary", t === "Send"); };
-        look(sent.has(o) ? "Sent ✓" : busy.has(o) ? "Sending…" : ok ? "Send" : "Can't message");
+        look(sent.has(o) ? "Sent" : busy.has(o) ? "Sending…" : ok ? "Send" : "Can't message");
         go.onclick = async () => {
           const words = note.value.trim();
           if (words && offensive(words)) { toast(OFFENSIVE, 3500); return; }
@@ -1100,7 +1100,7 @@ export async function sendTo(item) {
             look("Sending…");
             if (await send(o, words, "", extra)) { sent.add(o); if (item.post) api.noteShare(item.post.id); }
           } catch (e) { toast(e.message === "nokey" ? `${nameOf(o)} needs to open FifTeam Media once more first.` : e.message || "Couldn't send that. Try again.", 3500); }
-          busy.delete(o); look(sent.has(o) ? "Sent ✓" : "Send");
+          busy.delete(o); look(sent.has(o) ? "Sent" : "Send");
         };
         row.append(av, nm, go);
         list.append(row);
@@ -1136,7 +1136,7 @@ async function tellNew() {
     const l = m.l || "", title = l ? `${who} · Audio Market` : who;
     if (document.visibilityState === "visible" && D.chat === m.f && (D.l || "") === l) continue;   // (reading it already)
     if (pushing()) continue;      // (the server sends it as a real notification)
-    const opts = { body: text.slice(0, 160), tag: "fifteam-dm-" + m.f + (l ? "-" + l : ""), renotify: true, icon: new URL("../icons/icon-192.png", import.meta.url).href, badge: new URL("../icons/badge-96.png", import.meta.url).href, data: { dm: m.f, l } };
+    const opts = { body: text.slice(0, 160), tag: "fifteam-dm-" + m.f + (l ? "-" + l : ""), renotify: true, icon: new URL("../icons/fm-192.png", import.meta.url).href, badge: new URL("../icons/fm-badge-96.png", import.meta.url).href, data: { dm: m.f, l } };
     try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(title, opts); }
     catch { try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); openChat(m.f, l); n.close(); }; } catch {} }
   }
@@ -1148,7 +1148,7 @@ async function tellGroup(m, r) {
   const text = `${nameOf(m.f)}: ${(await open(m)) || "New message"}`;
   if (document.visibilityState === "visible" && D.chat === "g:" + g.id) return;   // (reading it already)
   if (pushing()) return;
-  const opts = { body: text.slice(0, 160), tag: "fifteam-g-" + g.id, renotify: true, icon: new URL("../icons/icon-192.png", import.meta.url).href, badge: new URL("../icons/badge-96.png", import.meta.url).href, data: { g: g.id } };
+  const opts = { body: text.slice(0, 160), tag: "fifteam-g-" + g.id, renotify: true, icon: new URL("../icons/fm-192.png", import.meta.url).href, badge: new URL("../icons/fm-badge-96.png", import.meta.url).href, data: { g: g.id } };
   try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(g.name, opts); }
   catch { try { const n = new Notification(g.name, opts); n.onclick = () => { window.focus(); openGroup(g.id); n.close(); }; } catch {} }
 }

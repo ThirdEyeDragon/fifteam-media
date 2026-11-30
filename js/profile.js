@@ -81,7 +81,7 @@ function paint() {
   const av = api.avatarEl(92, self ? S.avatarUrl : "", name); api.showPicture(av, { by: P.phone, user: name, id: "" });
   const title = h("h3", "pf-name"); title.append(api.nameLine(name, P.phone));
   head.append(av, title);
-  if (P.phone && prefsOf(P.phone).priv) head.append(h("span", "pf-private", "🔒 Private account"));
+  if (P.phone && prefsOf(P.phone).priv) head.append(h("span", "pf-private", "Private account"));
   if (P.phone) {
     const fol = followersOf(P.phone).filter((x) => !api.hidden({ by: x })), ing = followingOf(P.phone);
     const counts = h("div", "pf-counts");
@@ -222,7 +222,7 @@ function paint() {
   // what they've posted (a private account: only for the followers it has let in)
   if (P.phone && blocked(S.me, P.phone)) { box.append(h("p", "status pf-none", "No posts to show.")); return; }
   if (P.phone && !canSee(S.me, P.phone)) {
-    const lock = h("div", "pf-locked"); lock.append(h("b", "", "🔒 This account is private"), h("p", "status", followState(S.me, P.phone) === "requested" ? "you asked to follow, their posts show once they accept" : "Follow them to ask to see their posts."));
+    const lock = h("div", "pf-locked"); lock.append(h("b", "", "This account is private"), h("p", "status", followState(S.me, P.phone) === "requested" ? "you asked to follow, their posts show once they accept" : "Follow them to ask to see their posts."));
     box.append(lock);
     return;
   }
@@ -232,8 +232,8 @@ function paint() {
   const seg = h("div", "seg pf-seg" + (self || showLikes ? " pf-seg4" : ""));
   const tab = (k, label) => { const b = h("button", P.tab === k ? "on" : "", label); b.onclick = () => { P.tab = k; paint(); }; seg.append(b); };
   tab("media", `Pics & videos · ${media.length}`); tab("songs", `Songs · ${songs.length}`);
-  if (self) tab("private", `🔒 Private · ${priv.length}`);
-  if (showLikes) tab("liked", `♥ Liked · ${liked.length}`);
+  if (self) tab("private", `Private · ${priv.length}`);
+  if (showLikes) tab("liked", `Liked · ${liked.length}`);
   box.append(seg);
   if (P.tab === "private" || P.tab === "liked") {
     const list = P.tab === "private" ? priv : liked;
@@ -272,7 +272,7 @@ function paint() {
       const b = api.songBlock(x);
       api.message(x.id).then((m) => { const c = api.fileOf(m, "cover.jpg"); if (c) b.querySelector(".so-cover").style.backgroundImage = `url("${c.url}")`; }).catch(() => {});
       const v = votesOf(x.id).length;
-      const line = h("button", "pf-songline", `${v ? `🔥 ${v} vote${v === 1 ? "" : "s"} · ` : ""}${x.likes.length ? `♥ ${x.likes.length} · ` : ""}${api.ago(x.at)} · see the post`);
+      const line = h("button", "pf-songline", `${v ? `${v} vote${v === 1 ? "" : "s"} · ` : ""}${x.likes.length ? `${x.likes.length} like${x.likes.length === 1 ? "" : "s"} · ` : ""}${api.ago(x.at)} · see the post`);
       line.onclick = () => api.showPost(x.id);
       const w = h("div", "pf-song"); w.append(b, line);
       if (self) onHold(line, () => privacyMenu(x));
@@ -288,8 +288,8 @@ function postRow(x, mine) {
   const still = x.media && x.media.length ? (x.media[0] === "i" ? "m0.jpg" : "m0.poster.jpg") : x.video ? "poster.jpg" : x.image ? "picture.jpg" : x.song || x.playlist ? "cover.jpg" : "";
   if (still) api.message(x.id).then((m) => { const f = api.fileOf(m, still); if (f) th.style.backgroundImage = `url("${f.url}")`; }).catch(() => {});
   const nm = api.nameOf(x);
-  const what = x.text || (x.song ? `♪ ${x.song.title}` : x.playlist ? `Playlist: ${x.playlist.name}` : x.video || (x.media && x.media.some((k) => k !== "i")) ? "A video" : "Pictures");
-  const mid = h("span", "dm-mid"); mid.append(h("b", "", mine ? what : nm), h("small", "", `${mine ? "🔒 only you · " : what + " · "}${x.likes.length ? `♥ ${x.likes.length} · ` : ""}${api.ago(x.at)}`));
+  const what = x.text || (x.song ? x.song.title : x.playlist ? `Playlist: ${x.playlist.name}` : x.video || (x.media && x.media.some((k) => k !== "i")) ? "A video" : "Pictures");
+  const mid = h("span", "dm-mid"); mid.append(h("b", "", mine ? what : nm), h("small", "", `${mine ? "only you · " : what + " · "}${x.likes.length ? `${x.likes.length} like${x.likes.length === 1 ? "" : "s"} · ` : ""}${api.ago(x.at)}`));
   row.append(th, mid);
   row.onclick = () => api.showPost(x.id);
   if (mine) onHold(row, () => privacyMenu(x));

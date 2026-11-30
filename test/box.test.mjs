@@ -396,19 +396,19 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   const Lp = M.layout({ ...S0, braceKind: "plank" });
   const nd = Ln.parts.filter((q) => q.kind === "dowel").length, np = Lp.parts.filter((q) => q.name === "plank").length;
   check(np === nd && np > 0 && Lp.cut.some((c) => /Brace plank/.test(c.name)) && !Lp.cut.some((c) => /Dowel/.test(c.name)), `planks instead of dowels: ${np} planks where the ${nd} dowels were, in the cut list`);
-  // port braces: across the slot at the long wall's free end (and its middle), inside the port's air, off when asked
+  // port braces: behind the port wall (the box's side), never in the port's air, off when asked
   const longP = M.layout(M.shapeBox(B0, "w", V));
   const pb = longP.parts.filter((q) => q.name === "portbrace");
   const airs = longP.parts.filter((q) => q.group === "air").map((q) => [[0, 1, 2].map((k) => Math.min(...q.c.map((c) => c[k]))), [0, 1, 2].map((k) => Math.max(...q.c.map((c) => c[k])))]);
-  const inside = pb.every((q) => { const lo = [0, 1, 2].map((k) => Math.min(...q.c.map((c) => c[k]))), hi = [0, 1, 2].map((k) => Math.max(...q.c.map((c) => c[k]))); return airs.some(([al, ah]) => [0, 1, 2].every((k) => lo[k] >= al[k] - 1e-6 && hi[k] <= ah[k] + 1e-6)); });
+  const inside = pb.some((q) => { const lo = [0, 1, 2].map((k) => Math.min(...q.c.map((c) => c[k]))), hi = [0, 1, 2].map((k) => Math.max(...q.c.map((c) => c[k]))); return airs.some(([al, ah]) => [0, 1, 2].every((k) => Math.min(hi[k], ah[k]) - Math.max(lo[k], al[k]) > 1e-4)); });
   const off = M.layout({ ...M.shapeBox(B0, "w", V), portBrace: false });
   console.log(`port braces: ${pb.length} on a ${(longP.ports[0].len / IN).toFixed(1)}″ port (${longP.ports[0].bend ? "bent" : "straight"}); in the slot: ${inside}`);
   const walls = longP.parts.filter((q) => q.name === "port" && q.group === "inner").length;
   const runs = pb.every((q) => { const e = [0, 1, 2].map((k) => Math.max(...q.c.map((c) => c[k])) - Math.min(...q.c.map((c) => c[k]))); return Math.max(...e) >= 3 * IN && Math.min(...e) <= longP.t + 1e-6; });
-  const midway = pb.every((q) => { const ys = q.c.map((c) => c[1]); return Math.abs((Math.min(...ys) + Math.max(...ys)) / 2 - longP.H / 2) < 0.01 || longP.ports[0].face === "top"; });
+  const midway = pb.every((q) => { const ys = q.c.map((c) => c[1]); const m = (Math.min(...ys) + Math.max(...ys)) / 2; return m > longP.H * 0.15 && m < longP.H * 0.85; });
   const p0 = longP.ports[0];
-  check(pb.length >= 1 && pb.length <= walls && inside && runs && midway && longP.cut.some((c) => c.name === "Port brace") && !off.parts.some((q) => q.name === "portbrace"), `the port brace: one strip down the middle of the slot (halfway up), the whole way in along each leg (${pb.length} piece${pb.length === 1 ? "" : "s"} for ${walls} wall${walls === 1 ? "" : "s"}); off when switched off`);
-  check(Math.abs(p0.S1 - p0.sw * (p0.span - longP.t)) < 1e-9 && Math.abs(off.ports[0].S1 - off.ports[0].sw * off.ports[0].span) < 1e-9, "the brace's thickness comes off the port's area (in the tuning)");
+  check(pb.length >= 1 && pb.length <= walls && !inside && runs && midway && longP.cut.some((c) => c.name === "Port brace") && !off.parts.some((q) => q.name === "portbrace"), `the port brace: a strip behind each long port wall (never in the port), the whole length (${pb.length} piece${pb.length === 1 ? "" : "s"} for ${walls} wall${walls === 1 ? "" : "s"}); off when switched off`);
+  check(Math.abs(p0.S1 - p0.sw * p0.span) < 1e-9 && Math.abs(off.ports[0].S1 - off.ports[0].sw * off.ports[0].span) < 1e-9, "braced or not, the port keeps its whole area (nothing in it)");
   check(Math.abs(longP.ports[0].fb - 32) < 0.2, "the braced port still tunes where it should");
 }
 // ---------------------------------------------------------------------------------------------------- Dreamsicle

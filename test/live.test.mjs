@@ -302,7 +302,7 @@ try {
   await sleep(300);
   const likedList = await A.ev(`[...document.querySelectorAll('#sheet-panel .pf-row')].map(r => r.textContent).join(' | ')`);
   log("Ben's page, as Alice sees it: before", JSON.stringify(before), "| after he shows his likes:", JSON.stringify(after), "|", likedList);
-  check(!before.includes("Liked") && after.includes("♥ Liked · 1") && likedList.includes("Alice"), "liked posts: hidden by default; shown on his page once he switches it on");
+  check(!before.includes("Liked") && after.includes("Liked · 1") && likedList.includes("Alice"), "liked posts: hidden by default; shown on his page once he switches it on");
   // an app from before 2.16 writing the feed and the settings can't undo a private post or the likes setting (the server keeps them)
   await A.ev(`import('./js/social.js').then(m => m.api.setPostPrivate(m.api.state.feed.find(p => p.id === ${JSON.stringify(post1)}), true)).then(() => 1)`);
   const ix = await hubStore("index"), oldFeed = { ...ix.d, posts: ix.d.posts.map(({ priv, shares, ...rest }) => rest) };

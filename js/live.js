@@ -186,7 +186,7 @@ function screen(s, mine) {
   const bar = h("form", "lv-bar");
   const inp = h("input", "lv-in"); inp.maxLength = 200; inp.placeholder = mine ? "Say something to everyone…" : "Say something…"; inp.autocomplete = "off"; inp.enterKeyHint = "send"; inp.setAttribute("aria-label", "Chat");
   const send = h("button", "lv-send"); send.type = "submit"; send.setAttribute("aria-label", "Send"); send.append(ico("i-send"));
-  const like = h("button", "lv-like"); like.type = "button"; like.setAttribute("aria-label", "Like"); like.append(h("span", "lv-heart", "♥"), h("small", "lv-likes", fmtN(s.likes || 0)));
+  const like = h("button", "lv-like"); like.type = "button"; like.setAttribute("aria-label", "Like"); like.append((() => { const s = h("span", "lv-heart"); s.innerHTML = '<svg viewBox="0 0 24 24"><use href="#i-heartf"/></svg>'; return s; })(), h("small", "lv-likes", fmtN(s.likes || 0)));
   bar.append(inp, send, like);
   root.append(stage, shade, top, wait, hearts, chat, bar);
   document.body.append(root);
@@ -196,7 +196,7 @@ function screen(s, mine) {
 /** A heart floating up from the like button (yours a little bigger). */
 function heart(ui, mine) {
   if (ui.hearts.childElementCount > 24) return;
-  const e = h("span", "lv-fh" + (mine ? " me" : ""), "♥");
+  const e = h("span", "lv-fh" + (mine ? " me" : "")); e.innerHTML = '<svg viewBox="0 0 24 24"><use href="#i-heartf"/></svg>';
   const hue = [330, 350, 10, 280, 300][Math.floor(Math.random() * 5)];
   e.style.color = `hsl(${hue} 95% 62%)`;
   e.style.setProperty("--dx", `${Math.round((Math.random() - 0.5) * 90)}px`);

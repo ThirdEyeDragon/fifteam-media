@@ -103,7 +103,7 @@ function show(mode = "signin", email = "", note = "") {
   if (!box) { box = h("div", "acct"); box.id = "acct"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); document.body.append(box); }
   shut(true);
   const card = h("form", "acct-card");
-  const logo = h("span", "acct-mark"); logo.innerHTML = '<svg><use href="#i-logo"/></svg>';
+  const logo = h("span", "acct-mark"); logo.innerHTML = '<img src="icons/fm-192.png" alt="">';
   const title = { signin: "Sign in", signup: "Create your account", verify: "Check your email", forgot: "New password", sent: "Check your email" }[mode];
   card.append(logo, h("h2", "acct-title", title));
   card.append(h("p", "acct-sub", {

@@ -254,7 +254,7 @@ try {
   const eveLikes = () => (feedNow().find((x) => x.id === eve) || {}).likes || [];
   await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').click(), 1`);
   console.log("like shown at once:", await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').textContent + ' / ' + document.querySelector('#so-body .so-post[data-id="${eve}"] .so-slikes').textContent`));
-  check((await ev(`document.querySelector('#so-body .so-post[data-id="${eve}"] .so-slikes').textContent`)) === "♥ 1" && (await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').classList.contains('on')`)), "like shown at once");
+  check((await ev(`document.querySelector('#so-body .so-post[data-id="${eve}"] .so-slikes').textContent`)) === "1 like" && (await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').classList.contains('on')`)), "like shown at once");
   for (let i = 0; i < 40 && !eveLikes().length; i++) await sleep(200);
   const me = await ev(`localStorage.getItem('fifteam-social-me')`);
   console.log("like saved:", JSON.stringify(eveLikes()), "| this phone:", me);
@@ -262,8 +262,14 @@ try {
   await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').click(), 1`);
   for (let i = 0; i < 40 && eveLikes().length; i++) await sleep(200);
   check(eveLikes().length === 0 && (await ev(`document.querySelector('#so-body .so-post[data-id="${eve}"] .so-slikes').textContent`)) === "", "unliked");
-  await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').click(), 1`);
+  // a double tap on the post likes it (a heart pops); another double tap keeps it liked
+  const dbl = `(() => { const c = document.querySelector('#so-body .so-post[data-id="${eve}"]'), t = c.querySelector('.so-text') || c, r = t.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5 }; t.dispatchEvent(new MouseEvent('click', o)); t.dispatchEvent(new MouseEvent('click', o)); return !!c.querySelector('.so-dheart'); })()`;
+  const popped = await ev(dbl);
   for (let i = 0; i < 40 && !eveLikes().length; i++) await sleep(200);
+  await sleep(400);
+  const popped2 = await ev(dbl); await sleep(600);
+  console.log("double tap:", popped, popped2, JSON.stringify(eveLikes()));
+  check(popped && popped2 && eveLikes().length === 1 && (await ev(`document.querySelector('#so-body .so-like[data-id="${eve}"]').classList.contains('on')`)), "a double tap on a post likes it (a heart pops); again, it stays liked");
 
   // votes: Alice votes for Bob's rebassed song, which makes it the rebass of the week, on top
   const bobCard = `document.querySelector('#so-body .so-post[data-id="${bob}"]')`;
@@ -756,7 +762,7 @@ try {
     await until(`document.querySelectorAll('#sheet-panel .mk-pthumb').length === 2`, 6000, "two photos");
     await ev(`(() => { const P = document.getElementById('sheet-panel'); const i = P.querySelectorAll('input.input'); i[0].value = 'Sundown SA-12 D2'; i[1].value = '250'; P.querySelector('textarea').value = 'Barely used, no blown coils. Pick up only.'; [...P.querySelectorAll('.mk-catpick .chip')].find(c => c.textContent === 'Subwoofers').click(); [...P.querySelectorAll('.mk-condpick .chip')].find(c => c.textContent === 'Used – like new').click(); return 1; })()`);
     check(!(await ev(`!!document.querySelector('#sheet-panel input[aria-label="Your town"], #sheet-panel input[placeholder*="town"]')`)), "no place to type a town");
-    await until(`(document.querySelector('#sheet-panel .mk-locname') || {}).textContent === '📍 Toledo, OH'`, 8000, "her town, from her location");
+    await until(`(document.querySelector('#sheet-panel .mk-locname') || {}).textContent === 'Toledo, OH'`, 8000, "her town, from her location");
     console.log("where (from the phone's location):", await ev(`document.querySelector('#sheet-panel .mk-loc').textContent`));
     await shot("d19_sell");
     const nListed = posted.length;
@@ -953,7 +959,7 @@ try {
   console.log("her page's tiles:", tiles, "| the video, tapped:", JSON.stringify(inViewer));
   check(inViewer.playing && inViewer.sound && inViewer.controls && inViewer.pageStillOpen, "the video plays on her page, over it, with sound");
   await shot("d17_viewer");
-  await ev(`document.querySelector('#viewer .viewer-x').click(), 1`); await sleep(300);
+  await ev(`document.getElementById('viewer').click(), 1`); await sleep(300);
   check(!(await ev(`!!document.getElementById('viewer')`)) && (await ev(`document.getElementById('sheet').classList.contains('open')`)), "closed: back on her page");
   await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
   // a picture in the feed, tapped: full screen too, with its post's words
@@ -970,7 +976,7 @@ try {
   await ev(`document.querySelector('#so-body img.so-img').click(), 1`);
   await until(`!!document.querySelector('#viewer img') && document.querySelector('#viewer img').naturalWidth > 0`, 8000, "a picture full screen");
   console.log("a feed picture, tapped:", await ev(`document.querySelector('#viewer .viewer-foot').textContent`));
-  await ev(`document.querySelector('#viewer .viewer-x').click(), 1`); await sleep(300);
+  await ev(`document.getElementById('viewer').click(), 1`); await sleep(300);
 
   // the slur filter: a comment with one isn't sent (and says why); swearing goes through
   {

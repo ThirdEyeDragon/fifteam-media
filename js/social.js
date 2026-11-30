@@ -335,7 +335,7 @@ function cardFor(p) {
     const i = S.feed.indexOf(p); if (i >= 0) S.feed[i] = c._p;
   }
   const q = c._p || p;
-  if (c._when) c._when.textContent = ago(q.at) + (q.edited ? " · edited" : "") + (q.priv ? " · 🔒 only you" : "");
+  if (c._when) c._when.textContent = ago(q.at) + (q.edited ? " · edited" : "") + (q.priv ? " · only you" : "");
   if (!S.liking.has(q.id)) { const lk = c.querySelector(".so-like"); if (lk) paintLike(lk, q); }
   paintCount(c, q);
   if (c._fill && seen && !c._filled) seen.observe(c);
@@ -657,7 +657,7 @@ function renderRebasses(body) {
 }
 function rbHead() {
   const head = h("div", "card so-rbhead"); head._key = "rbhead"; head._sig = S.rbSort;
-  const t = h("div", "so-rbtitle"); t.append(h("span", "so-rbico", "🔥"), h("div", "", null));
+  const t = h("div", "so-rbtitle"); t.append((() => { const s = h("span", "so-rbico"); s.append(icon("i-bass")); return s; })(), h("div", "", null));
   t.lastChild.append(h("b", "", "Community Rebass"), h("small", "", "Every rebassed song people have posted, in one place"));
   const sort = h("div", "chips so-rbsort");
   for (const [k, label] of [["new", "Newest"], ["top", "Top this week"], ["liked", "Most liked"]]) {
@@ -697,7 +697,7 @@ function weekBox(top) {
   const old = OLD.get("week"), oc = old && old.querySelector(".so-post");
   if (old && oc && oc._key === "p:" + top.id && oc._sig === cardSig(top)) { OLD.delete("week"); cardFor(top); return old; }
   const w = h("section", "so-week"); w._key = "week"; w._sig = top.id;
-  const t = h("div", "so-week-h"); t.append(h("span", "so-trophy", "🏆"), h("b", "", "Rebass of the week"), h("small", "", "top votes · 7 days"));
+  const t = h("div", "so-week-h"); t.append(h("b", "", "Rebass of the week"), h("small", "", "top votes · 7 days"));
   w.append(t, cardFor(top));
   return w;
 }
@@ -860,7 +860,7 @@ function postCard(p) {
   const av = avatarEl(40, "", name);
   showPicture(av, p);
   av.classList.add("tap"); av.setAttribute("role", "button"); av.setAttribute("aria-label", `${name}'s profile`);
-  const nm = h("span", "so-name tap"), when = h("small", "", ago(p.at) + (p.edited ? " · edited" : "") + (p.priv ? " · 🔒 only you" : ""));
+  const nm = h("span", "so-name tap"), when = h("small", "", ago(p.at) + (p.edited ? " · edited" : "") + (p.priv ? " · only you" : ""));
   nm.append(nameLine(name, p.by), when); card._when = when;
   av.onclick = nm.onclick = () => openProfile({ by: p.by, user: p.user });
   who.append(av, nm); head.append(who);
@@ -889,7 +889,7 @@ function postCard(p) {
   card.append(stats);
   const bar = h("div", "so-bar");
   const lk = h("button", "so-like"); lk.dataset.id = p.id;
-  lk.append(h("span", "so-heart", "♥"), h("span", "so-lbl", "Like"));
+  lk.append((() => { const s = h("span", "so-heart"); s.append(icon("i-heartf")); return s; })(), h("span", "so-lbl", "Like"));
   lk.onclick = () => like(p, lk);
   const cm = h("button", "so-cbtn"); cm.dataset.id = p.id; cm.setAttribute("aria-label", "Comments");
   cm.append(icon("i-chat"), h("span", "so-lbl", "Comment"));
@@ -897,7 +897,7 @@ function postCard(p) {
   bar.append(lk, cm);
   if (p.song) {
     const vt = h("button", "so-vote"); vt.dataset.id = p.id;
-    vt.append(h("span", "so-fire", "🔥"), h("span", "so-lbl", "Vote"));
+    vt.append((() => { const s = h("span", "so-fire"); s.append(icon("i-bolt")); return s; })(), h("span", "so-lbl", "Vote"));
     vt.onclick = () => vote(p, vt);
     bar.append(vt);
   }
@@ -908,6 +908,7 @@ function postCard(p) {
   card.append(bar);
   paintLike(lk, p);
   paintCount(card, p);
+  doubleTap(card, p, lk);
   // the pictures, video and song links, from the post's own message, once it is near the screen
   if (p.image || p.song || p.avatar || p.video || p.media.length || p.playlist) {
     card._fill = async () => {
@@ -993,7 +994,7 @@ export async function sharePlaylist(cat, tracks, cover, text, say) {
     if (f.size > room) continue;
     files.push(["song.mp4", await scramble(f)]);
     const fd = new FormData();
-    fd.append("payload_json", JSON.stringify({ content: `🎵 ${t.title}${t.artist ? " · " + t.artist : ""} (in ${S.name}'s playlist ${cat.name})`.slice(0, 1900), username: `${S.name} · FifTeam`.replace(/discord|clyde/gi, "").slice(0, 80), allowed_mentions: { parse: [] }, attachments: files.map(([n], k) => ({ id: k, filename: n })) }));
+    fd.append("payload_json", JSON.stringify({ content: `${t.title}${t.artist ? " · " + t.artist : ""} (in ${S.name}'s playlist ${cat.name})`.slice(0, 1900), username: `${S.name} · FifTeam`.replace(/discord|clyde/gi, "").slice(0, 80), allowed_mentions: { parse: [] }, attachments: files.map(([n], k) => ({ id: k, filename: n })) }));
     files.forEach(([n, b], k) => fd.append(`files[${k}]`, b, n));
     const m = await dc("?wait=true", { method: "POST", form: fd });
     items.push({ id: m.id, title: t.title.slice(0, 120), artist: (t.artist || "").slice(0, 80), note: (t.note || "").slice(0, 80), duration: Math.round(t.duration || 0) });
@@ -1047,7 +1048,7 @@ async function openPostMedia(p, start = 0) {
       if (k === "i") { const im = h("img", "pm-img"); im.alt = `Picture ${i + 1}`; im.decoding = "async"; im.onclick = () => openViewer({ post: p, index: i }); list.append(im); }
       else { const v = document.createElement("video"); v.className = "pm-vid"; v.controls = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "metadata"; list.append(v); }
     });
-    const foot = h("button", "btn small pm-foot", [p.likes.length ? `♥ ${p.likes.length}` : "", `💬 ${commentsOf(p).length ? commentsOf(p).length + " comments" : "Comment"}`].filter(Boolean).join("  ·  "));
+    const foot = h("button", "btn small pm-foot", [p.likes.length ? `${p.likes.length} like${p.likes.length === 1 ? "" : "s"}` : "", `${commentsOf(p).length ? commentsOf(p).length + " comments" : "Comment"}`].filter(Boolean).join("  ·  "));
     foot.onclick = () => openComments(p.id);
     panel.append(foot);
   });
@@ -1112,8 +1113,8 @@ function pauseVideos() { document.querySelectorAll("#so-body .so-vid video").for
 function paintCount(card, p) {
   const n = p.likes.length, v = votesOf(p.id).filter((x) => !bannedPhones().has(x)).length, c = commentsOf(p).length;
   const sl = card.querySelector(".so-slikes"), sv = card.querySelector(".so-svotes"), sc = card.querySelector(".so-scom");
-  if (sl) sl.textContent = n ? `♥ ${n}` : "";
-  if (sv) sv.textContent = p.song && v ? `🔥 ${v} vote${v === 1 ? "" : "s"}` : "";
+  if (sl) sl.textContent = n ? `${n} like${n === 1 ? "" : "s"}` : "";
+  if (sv) sv.textContent = p.song && v ? `${v} vote${v === 1 ? "" : "s"}` : "";
   if (sc) sc.textContent = c ? `${c} comment${c === 1 ? "" : "s"}` : "";
   card.classList.toggle("so-nostats", !n && !c && !(p.song && v));
   const vt = card.querySelector(".so-vote");
@@ -1273,7 +1274,7 @@ function commentRow(p, c, reply) {
   const acts = h("div", "cs-acts");
   const rp = h("button", "cs-act", "Reply"); rp.onclick = () => setReply(c);
   const lk = h("button", "cs-act cs-like" + (c.likes.includes(S.me) ? " on" : ""));
-  lk.append(h("span", "", "♥"), h("span", "", c.likes.length ? " " + c.likes.length : ""));
+  lk.append((() => { const s = h("span", "cs-heart"); s.append(icon("i-heartf")); return s; })(), h("span", "", c.likes.length ? " " + c.likes.length : ""));
   lk.setAttribute("aria-label", c.likes.includes(S.me) ? "Unlike" : "Like");
   lk.onclick = () => likeComment(p.id, c.id);
   acts.append(rp, lk);
@@ -1351,6 +1352,36 @@ async function like(p, btn) {
   const q = S.feed.find((x) => x.id === p.id);
   if (q) { p.likes = q.likes; document.querySelectorAll(`#so-body .so-like[data-id="${p.id}"]`).forEach((b) => paintLike(b, q)); }
 }
+/**
+ * Double tap a post to like it (a heart pops where it was tapped; already liked, it stays liked). A single tap on a
+ * picture or video waits a moment first, in case a second tap is coming, then does what it always did. Buttons, links
+ * and the name line aren't part of it.
+ */
+function doubleTap(card, p, lk) {
+  let last = null, replay = false;
+  card.addEventListener("click", (e) => {
+    if (replay) return;
+    const t = e.target;
+    if (t.closest("button, a, input, textarea, select, .so-head, .so-bar, .so-stats")) { last = null; return; }
+    const now = performance.now(), x = e.clientX, y = e.clientY;
+    if (last && now - last.at < 320 && Math.hypot(x - last.x, y - last.y) < 60) {
+      clearTimeout(last.timer); last = null;
+      e.stopPropagation(); e.preventDefault();
+      if (!S.me) return;
+      if (!p.likes.includes(S.me)) like(p, lk); else { lk.classList.remove("pop"); void lk.offsetWidth; lk.classList.add("pop"); }
+      const r = card.getBoundingClientRect(), hp = h("span", "so-dheart");
+      hp.append(icon("i-heart")); hp.style.left = (x - r.left) + "px"; hp.style.top = (y - r.top) + "px";
+      card.append(hp); hp.addEventListener("animationend", () => hp.remove(), { once: true }); setTimeout(() => hp.remove(), 1200);
+      return;
+    }
+    // (what this tap would open, if anything: it waits, in case it's the first of two)
+    let el = t; while (el && el !== card && !el.onclick) el = el.parentElement;
+    if (el && el !== card) {
+      e.stopPropagation(); e.preventDefault();
+      last = { at: now, x, y, timer: setTimeout(() => { last = null; replay = true; try { el.click(); } finally { replay = false; } }, 300) };
+    } else last = { at: now, x, y, timer: 0 };
+  }, true);
+}
 function songBlock(p) {
   const s = p.song;
   const b = h("div", "so-song");
@@ -1404,11 +1435,11 @@ async function playSong(p, block) {
   paintPlay();
 }
 // ---------------------------------------------------------------------------------------------------- a picture's music
-/** "♪ Title · Artist" under the poster's name. The clip plays by itself while the picture is on screen (looping), and
+/** "Title · Artist" under the poster's name. The clip plays by itself while the picture is on screen (looping), and
  * stops when it scrolls away; a tap pauses it (and it stays paused for that picture until tapped again). */
 function musicRow(p) {
   const mu = h("button", "so-music"); mu.dataset.id = p.id; mu.setAttribute("aria-label", `Play or pause the music: ${p.music.title}`);
-  mu.append(icon(S.clipOn === p.id ? "i-pause" : "i-play"), h("span", "so-mt", `♪ ${p.music.title}${p.music.artist ? " · " + p.music.artist : ""}`), h("span", "so-eq", ""));
+  mu.append(icon(S.clipOn === p.id ? "i-pause" : "i-play"), h("span", "so-mt", `${p.music.title}${p.music.artist ? " · " + p.music.artist : ""}`), h("span", "so-eq", ""));
   mu.onclick = (e) => {
     e.stopPropagation();
     S.clipPaused = S.clipPaused || new Set();
@@ -1483,20 +1514,21 @@ function viewImage(src) { openViewer({ src }); }
 async function openViewer({ post, src, index }) {
   closeViewer();
   const v = h("div", "viewer"); v.id = "viewer"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true");
-  const x = h("button", "viewer-x"); x.setAttribute("aria-label", "Close"); x.textContent = "×"; x.onclick = () => closeViewer();
+  // (no X: a tap outside the picture, the back gesture or Escape closes it)
   const stage = h("div", "viewer-stage");
-  v.append(stage, x);
+  v.append(stage);
   if (post) {
     const foot = h("div", "viewer-foot");
     const who = h("div", "viewer-who"); who.append(nameLine(nameOf(post), post.by), h("small", "", ago(post.at)));
     foot.append(who);
     if (post.text) foot.append(h("p", "", post.text));
     const go = h("button", "btn small", "See the post"); go.onclick = () => { closeViewer(); showPost(post.id); };
-    const n = h("span", "viewer-n", [post.likes.length ? `♥ ${post.likes.length}` : "", commentsOf(post).length ? `💬 ${commentsOf(post).length}` : ""].filter(Boolean).join("  "));
+    const n = h("span", "viewer-n", [post.likes.length ? `${post.likes.length} like${post.likes.length === 1 ? "" : "s"}` : "", commentsOf(post).length ? `${commentsOf(post).length} comment${commentsOf(post).length === 1 ? "" : "s"}` : ""].filter(Boolean).join("  "));
     const row = h("div", "viewer-row"); row.append(n, go); foot.append(row);
     v.append(foot);
   }
-  v.onclick = (e) => { if (e.target === v || e.target === stage) closeViewer(); };
+  // (a tap on the picture or around it closes it; videos and buttons work as usual)
+  v.onclick = (e) => { const t = e.target; if (t === v || t === stage || t.matches(".viewer-strip, .viewer-slide, .viewer-stage > img, .viewer-slide > img")) closeViewer(); };
   document.body.append(v);
   pushLayer("viewer", () => closeViewer(true));
   document.body.classList.add("viewing");   // (nothing behind it shows: the app and any open page are hidden meanwhile)
@@ -1670,11 +1702,11 @@ function composer(preset) {
         prev.append(strip, h("p", "status", `${items.length} of ${MAX_ITEMS}${big ? " · videos are made smaller to fit" : ""}`));
         // music for pictures (not with videos: they have their own sound)
         if (pics() && !vids().length) {
-          const mb = h("button", "btn small so-addmusic"); mb.append(h("span", "", "♪"), music ? "Change music" : "Add music");
+          const mb = h("button", "btn small so-addmusic"); mb.append(icon("i-note"), music ? "Change music" : "Add music");
           mb.onclick = () => pickMusic((m) => { music = m; again(); }, () => again());
           prev.append(mb);
           if (music) {
-            const chip = h("div", "so-mchip"); chip.append(h("span", "", `♪ ${music.track.title}${music.track.artist ? " · " + music.track.artist : ""} · ${fmtTime(music.start)}–${fmtTime(music.start + music.len)}`));
+            const chip = h("div", "so-mchip"); chip.append(h("span", "", `${music.track.title}${music.track.artist ? " · " + music.track.artist : ""} · ${fmtTime(music.start)}–${fmtTime(music.start + music.len)}`));
             const rm = h("button", "cs-x", "×"); rm.setAttribute("aria-label", "No music"); rm.onclick = () => { music = null; paint(); };
             chip.append(rm); prev.append(chip);
           }
@@ -1716,7 +1748,7 @@ function composer(preset) {
     addRow.append(ai, av, as);
     // who sees it: everyone, or only you (you can change it later, from the post or your page)
     const who = h("div", "seg so-who-seg"); who.setAttribute("role", "radiogroup");
-    for (const [k, label] of [["pub", "🌐 Public"], ["priv", "🔒 Only me"]]) { const b = h("button", (preset.priv ? k === "priv" : k === "pub") ? "on" : "", label); b.dataset.k = k; b.type = "button"; who.append(b); }
+    for (const [k, label] of [["pub", "Public"], ["priv", "Only me"]]) { const b = h("button", (preset.priv ? k === "priv" : k === "pub") ? "on" : "", label); b.dataset.k = k; b.type = "button"; who.append(b); }
     who.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; preset.priv = b.dataset.k === "priv"; who.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); };
     const err = h("p", "set-err"), go = h("button", "btn primary block", "Post");
     go.onclick = async () => {
@@ -1899,9 +1931,9 @@ async function post(text, items, song, say, music, priv = false, box = "") {
   // the post's own message
   const lines = [`**${S.name}**`];
   if (entry.text) lines.push(entry.text);
-  if (entry.music) lines.push(`♪ ${entry.music.title}${entry.music.artist ? " · " + entry.music.artist : ""}`);
-  if (entry.box) lines.push("📦 Sub box design");
-  if (entry.song) lines.push(`🎵 ${entry.song.title}${entry.song.artist ? " · " + entry.song.artist : ""}${entry.song.note ? " · " + entry.song.note : ""}`);
+  if (entry.music) lines.push(`Music: ${entry.music.title}${entry.music.artist ? " · " + entry.music.artist : ""}`);
+  if (entry.box) lines.push("Sub box design");
+  if (entry.song) lines.push(`${entry.song.title}${entry.song.artist ? " · " + entry.song.artist : ""}${entry.song.note ? " · " + entry.song.note : ""}`);
   const f = new FormData();
   f.append("payload_json", JSON.stringify({
     content: lines.join("\n").slice(0, 1900), username: `${S.name} · FifTeam`.replace(/discord|clyde/gi, "").slice(0, 80) || "FifTeam",

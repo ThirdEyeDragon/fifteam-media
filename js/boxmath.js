@@ -467,6 +467,7 @@ export function layout(B, quick = false, lite = false) {
   const brR = (brMode === "heavy" ? 0.875 : 0.625) * IN;
   // (planks instead of dowels: strips of the box's wood, 1 1/2" wide (2 1/2" heavy), edge on)
   const portBraced = B.portBrace !== false && !bp;
+  const PB_W = 1.5 * IN;                                                    // (the port brace: a strip this deep, edge on)
   const plank = B.braceKind === "plank", plW = (brMode === "heavy" ? 2.5 : 1.5) * IN, brHalf = plank ? plW / 2 : brR;
   const gridOf = (a0, a1, b0, b1) => { const A = a1 - a0, Bb = b1 - b0, o = []; if (Math.min(A, Bb) <= Lmax) return o; const na = Math.ceil(A / Lmax), nb = Math.ceil(Bb / Lmax); for (let i = 1; i < na; i++) for (let j = 1; j < nb; j++) o.push([a0 + (A * i) / na, b0 + (Bb * j) / nb]); return o; };
   const braces = [];
@@ -536,8 +537,8 @@ export function layout(B, quick = false, lite = false) {
     let kind = P.kind === "round" ? "round" : "slot", n = 1, sw = 0, dia = 0, S1;
     const top = kind === "slot" && !inner && !F && inst[0].wall === "top", center = kind === "slot" && !inner && inst[0].wall === "center";
     const span = kind === "slot" ? (F ? F.v[1] - F.v[0] : top ? inst[0].room.x[1] - inst[0].room.x[0] : Hi) : 0;
-    // (a braced slot: the brace down its middle takes the wood's thickness off its open height)
-    const spanEff = kind === "slot" && portBraced && !top && !inner ? Math.max(0.01, span - t) : span;
+    // (the port brace is behind the port wall, on the box's side: the slot keeps its whole height, open end to end)
+    const spanEff = span;
     if (kind === "slot") { sw = Math.max(0.005, P.w || 0.05); S1 = sw * spanEff; }
     else { n = Math.max(1, Math.min(8, P.n | 0 || 1)); dia = Math.max(0.02, P.dia || 0.1); S1 = Math.PI * (dia / 2) ** 2; }
     const copies = inst.length, S = S1 * (kind === "round" ? n : 1) * copies;
@@ -567,7 +568,8 @@ export function layout(B, quick = false, lite = false) {
     if (p.kind === "round") return p.copies * p.n * Math.PI * (p.dia / 2 + TUBE_WALL) ** 2 * lin;
     const bends = bendsOf(p, lin);
     const panel = (p.center ? 2 : 1) * t * p.span * Math.max(0, lin - bends * (p.sw + t));      // (up the middle: a wall each side)
-    return p.copies * (p.sw * p.span * lin + panel);
+    const rib = portBraced && !p.inner && !p.top ? (p.center ? 2 : 1) * t * PB_W * lin : 0;       // (the port brace, behind its wall)
+    return p.copies * (p.sw * p.span * lin + panel + rib);
   };
   // (each chamber has one port at most.) The length for the tuning wanted: the port's length sets the room it takes,
   // which sets the volume, which sets the length; the first length that agrees with itself. None: the port would eat
@@ -843,36 +845,7 @@ export function layout(B, quick = false, lite = false) {
   }
 
   for (const p of ports) if (p.pto == null) p.pto = parts.length;
-  // the port brace: one strip of the box's wood down the middle of a slot port (halfway across its height), from the
-  // port's wall to the wall facing it, the whole way in along every leg: it ties the long port wall to the box so it
-  // can't flex or buzz. Its thickness comes off the port's area (counted in the tuning).
   const portBraces = [];
-  if (portBraced) for (const p of ports) {
-    if (p.kind !== "slot") continue;
-    const mine = parts.slice(p.pfrom, p.pto);
-    const walls = mine.filter((q) => q.kind === "hex" && q.group === "inner" && q.name === "port").map((q) => aabbOf(q.c));
-    const airs = mine.filter((q) => q.kind === "hex" && q.group === "air").map((q) => aabbOf(q.c));
-    for (const [lo, hi] of walls) {
-      const ext = [0, 1, 2].map((k) => hi[k] - lo[k]), ta = ext.findIndex((e) => Math.abs(e - t) < 1e-6);
-      if (ta < 0) continue;
-      const others = [0, 1, 2].filter((k) => k !== ta);
-      const sa = others.find((k) => Math.abs(ext[k] - p.span) < 2e-3) ?? (ext[others[0]] >= ext[others[1]] ? others[0] : others[1]), fa = others.find((k) => k !== sa);
-      if (ext[fa] < 3 * IN) continue;
-      // (the slot beside it: the air against one face of the wall)
-      let gap = null;
-      for (const [alo, ahi] of airs) {
-        const over = (k) => Math.min(hi[k], ahi[k]) - Math.max(lo[k], alo[k]) > 0.02;
-        if (!over(fa) || !over(sa)) continue;
-        if (Math.abs(alo[ta] - hi[ta]) < 1e-5) gap = [hi[ta], ahi[ta]]; else if (Math.abs(ahi[ta] - lo[ta]) < 1e-5) gap = [alo[ta], lo[ta]];
-        if (gap) break;
-      }
-      if (!gap || gap[1] - gap[0] < 0.005) continue;
-      const mid = (lo[sa] + hi[sa]) / 2, bl = [0, 0, 0], bh = [0, 0, 0];
-      bl[ta] = gap[0]; bh[ta] = gap[1]; bl[fa] = lo[fa]; bh[fa] = hi[fa]; bl[sa] = mid - t / 2; bh[sa] = mid + t / 2;
-      parts.push({ kind: "hex", group: "brace", name: "portbrace", c: boxC(bl[0], bl[1], bl[2], bh[0], bh[1], bh[2]) });
-      portBraces.push({ w: gap[1] - gap[0], len: ext[fa], p });
-    }
-  }
 
   // the subs: on the front (sealed, ported) beside the ports, or on the divider(s) (bandpass), firing into chamber 1
   const subs = [];
@@ -957,6 +930,42 @@ export function layout(B, quick = false, lite = false) {
     portBoxes.push(cyl(tb.at, a, f, f + tb.dir[a] * tb.len, tb.r + TUBE_WALL), cyl(tb.at, a, f - tb.dir[a] * 0.004, f, tb.r + 0.022));
   }
   const subBoxes = subs.flatMap(subBodies);
+  // the port brace: a strip of the box's wood glued edge on along the back of each long port wall (the box's side of
+  // it, never in the slot), halfway up if that's clear of the subs, else as near it as it fits: it stiffens the wall so
+  // it can't flex or buzz, and the port stays open its whole way. Its wood comes out of the box's air (counted).
+  if (portBraced && !lite) for (const p of ports) {
+    if (p.kind !== "slot" || p.inner || p.top) continue;
+    const mine = parts.slice(p.pfrom, p.pto);
+    const walls = mine.filter((q) => q.kind === "hex" && q.group === "inner" && q.name === "port").map((q) => aabbOf(q.c));
+    const airs = mine.filter((q) => q.kind === "hex" && q.group === "air").map((q) => aabbOf(q.c));
+    for (const [lo, hi] of walls) {
+      const ext = [0, 1, 2].map((k) => hi[k] - lo[k]), ta = ext.findIndex((e) => Math.abs(e - t) < 1e-6);
+      if (ta < 0) continue;
+      const others = [0, 1, 2].filter((k) => k !== ta);
+      const sa = others.find((k) => Math.abs(ext[k] - p.span) < 2e-3) ?? (ext[others[0]] >= ext[others[1]] ? others[0] : others[1]), fa = others.find((k) => k !== sa);
+      if (ext[fa] < 3 * IN) continue;
+      // (which face is the slot's: the brace goes on the other one)
+      const touch = (side) => airs.some(([alo, ahi]) => [fa, sa].every((k) => Math.min(hi[k], ahi[k]) - Math.max(lo[k], alo[k]) > 0.02) && (side > 0 ? Math.abs(alo[ta] - hi[ta]) < 1e-5 : Math.abs(ahi[ta] - lo[ta]) < 1e-5));
+      const up = touch(1), down = touch(-1);
+      if (up === down) continue;                                          // (slot on both sides, or neither: leave it)
+      const face = up ? lo[ta] : hi[ta], dirn = up ? -1 : 1;
+      let placed = null;
+      for (const fr of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+        const mid = lo[sa] + fr * ext[sa], bl = [0, 0, 0], bh = [0, 0, 0];
+        bl[ta] = Math.min(face, face + dirn * PB_W); bh[ta] = Math.max(face, face + dirn * PB_W);
+        bl[fa] = lo[fa]; bh[fa] = hi[fa]; bl[sa] = mid - t / 2; bh[sa] = mid + t / 2;
+        const box = [bl, bh];
+        if (bl[0] < t - 1e-6 || bh[0] > W - t + 1e-6 || bl[1] < y0 - 1e-6 || bh[1] > y1 + 1e-6 || bl[2] < tf - 1e-6 || bh[2] > Math.min(zi(bl[1]), zi(bh[1])) + 1e-6) continue;
+        if (subBoxes.some((q) => hit(box, q)) || portBoxes.some((q) => hit(box, q))) continue;
+        placed = box; break;
+      }
+      if (!placed) continue;
+      const [bl, bh] = placed;
+      parts.push({ kind: "hex", group: "brace", name: "portbrace", c: boxC(bl[0], bl[1], bl[2], bh[0], bh[1], bh[2]) });
+      portBoxes.push(placed);
+      portBraces.push({ w: PB_W, len: ext[fa], p });
+    }
+  }
   if (subBoxes.some((sb) => portBoxes.some((pb) => hit(sb, pb)))) warn.push(`${N > 1 ? "A sub runs" : "The sub runs"} into the port: ${bp ? "make the box deeper or taller, or the port narrower" : "make the box deeper or wider, or the port narrower"}.`);
   // the dowels: each moved off anything in its way (a sub, a port, another dowel), up to 8″; left out if it can't be
   const dowels = [];
@@ -1083,7 +1092,7 @@ export function layout(B, quick = false, lite = false) {
   }
   for (const p of ports) if (p.fillets) cut.push({ name: `${cap(portName(B, p))} bend strips`, n: p.fillets, a: p.top ? p.xb - p.xa : Hi, b: filletOf(p.sw), note: `small 45° strips (a square ${fmtLenSI(filletOf(p.sw))} on a side, cut corner to corner), one in each bend's outer corner, just filling it; round over the port's mouth too` });
   // (port braces, by the slot they go across)
-  for (const b of portBraces) cut.push({ name: "Port brace", n: 1, a: b.w, b: b.len, note: `one strip of the box's wood down the middle of the slot (halfway up), from the port wall to the wall facing it, the whole length of the port${portBraces.length > 1 ? " (a piece for each leg)" : ""}: glued and pinned` });
+  for (const b of portBraces) cut.push({ name: "Port brace", n: 1, a: b.w, b: b.len, note: `a strip of the box's wood glued edge on along the back of the port wall (the box side, not in the port), about halfway up, the whole length of the wall${portBraces.length > 1 ? " (a piece for each wall)" : ""}: glued and pinned` });
   // (dowels by length)
   const dl = new Map(); for (const d of dowels) { const k = d.len.toFixed(3); dl.set(k, (dl.get(k) || 0) + 1); }
   // wood area (to buy enough)

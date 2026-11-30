@@ -90,7 +90,7 @@ export async function importFiles(files) {
 
 const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function itemHtml(t) {
-  const qb = (t.q && t.q.lossless ? `<span class="badge q-ll" title="${esc(qualityText(t.q))}">Lossless${losslessLocked(t) ? '<span class="pm-lock" aria-label="Premium"><svg><use href="#i-lock"/></svg></span>' : ""}</span>` : "") + (t.remote ? `<span class="badge q-cloud" title="On your other device: plays from your library online">☁</span>` : "");
+  const qb = (t.q && t.q.lossless ? `<span class="badge q-ll" title="${esc(qualityText(t.q))}">Lossless${losslessLocked(t) ? '<span class="pm-lock" aria-label="Premium"><svg><use href="#i-lock"/></svg></span>' : ""}</span>` : "") + (t.remote ? `<span class="badge q-cloud" title="On your other device: plays from your library online">online</span>` : "");
   const sub = qb + (t.kind === "rebass" ? `<span class="badge">Rebass</span>${esc(t.note)}` : t.kind === "tone" ? `<span class="badge">Tone</span>${esc(t.note)}` : esc(t.artist || "Unknown artist"));
   return `<div class="thumb" data-art="${t.id}"></div>
     <div class="meta"><div class="t"></div><div class="a">${sub} · ${fmtTime(t.duration)}</div></div>
@@ -182,7 +182,7 @@ function render() {
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.57"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.58"; });
 }
 
 function menu(t) {

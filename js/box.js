@@ -474,7 +474,7 @@ function paintResults() {
     const stick = Math.max(0, st.drv.depth - st.layers * st.t);
     ok.push(`Inverted: the magnet sticks out about ${cutLen(stick)} in front of the box: leave room for it, and guard it (a grille or a cage). It plays in reverse polarity to a normal sub: if it shares a box or a car with normally mounted subs, wire it the other way round (+ to −).`);
   }
-  if (st.portBrace !== false && R.L.cut.some((c) => c.name === "Port brace")) ok.push(`The port is braced: one strip down the middle of the slot, the whole way in (in the cut list). Its thickness is counted in the port's size and tuning.`);
+  if (st.portBrace !== false && R.L.cut.some((c) => c.name === "Port brace")) ok.push(`The port wall is braced from behind (in the cut list), so the port stays open the whole way.`);
   if (st.fit === "blow") ok.push(`Blow-thru: bolt the flange to the cab with a foam gasket between, so the sound only goes into the cab. The holes to cut in the cab wall are in the cut list.`);
   if (big.length) W.unshift(`It doesn't fit your space: ${big.map(([k, word, v]) => `${cutLen(v - st.lim[k])} too ${word}`).join(", ")}. A smaller box, fewer subs, or a sealed box would fit.`);
   if (drv.guessedQms) W.push("Qes has to be bigger than Qts: Qms was taken as 8 until the sub's real Qes is entered.");
