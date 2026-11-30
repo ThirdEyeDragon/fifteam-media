@@ -1,0 +1,19 @@
+{
+  "hook": "1572803645697826826",
+  "key": "VDgyT3JTbGlJLWhKblZGQlNpU0ZRcFpRclQzZEpYb1pyb2U2Nk9JdUJRYTMxaG05VHk1eVQtanItNFZKbm9xMlZ3Tk8=",
+  "index": "1572803950812471378",
+  "dm": "1573541316372078643",
+  "meta": "1574590806046547988",
+  "presence": "1574590808601006183",
+  "mod": "1574590811176181902",
+  "links": "1574624232363528302",
+  "market": "1574640462659321958",
+  "auth": "wXU_KupL8s3WpBO0j7zelgSrnfVZOo1C3rSTBLJN_oc.pb3TvloC-ZJ18olU0mvmWSAl94gVCz-o5ee9hqAgU1c",
+  "firebase": {
+    "apiKey": "AIzaSyAHaP6-MWkh7DMmXBwguQutGVRfzhOyZg8",
+    "projectId": "fifteam-media-26"
+  },
+  "accounts": "1574978988437282936",
+  "push": "BAxMqMduSOB6ljak95Uw5p04roX3eYma-bTHSoDfn-IwXluvXz2Ca_3fFixP8Oskf341f8Eh_qfaeCqLuMDYD4U",
+  "api": "https://fifteam-bot.fifteam-media.workers.dev"
+}

@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script>
+  // Android draws installed apps edge to edge, under the status bar, without always saying how tall the bar is: there the
+  // app is kept below it (iPhones say, so the app can run up behind theirs).
+  if (/Android/i.test(navigator.userAgent)) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");
+  // (an iPhone lets a page be pinched bigger whatever it says: its pinch is stopped here; the note grid's own pinch, which
+  // is drawn by the app, still works)
+  for (const g of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
+</script>
+<title>FifTeam Media</title>
+<meta name="description" content="Your music, a rebass studio, a tone generator and a sub box designer, in one app.">
+<meta name="theme-color" content="#0b0a24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FifTeam">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4a1 1 0 0 0 0-1.8l-10-6.4C8.9 4.3 8 4.8 8 5.6z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect fill="currentColor" x="6" y="5" width="4.2" height="14" rx="1.4"/><rect fill="currentColor" x="13.8" y="5" width="4.2" height="14" rx="1.4"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 6.3v11.4c0 .8.9 1.3 1.6.8l8.3-5.7a1 1 0 0 0 0-1.6L6.6 5.5C5.9 5 5 5.5 5 6.3z"/><rect fill="currentColor" x="16.5" y="5" width="2.6" height="14" rx="1.2"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M19 6.3v11.4c0 .8-.9 1.3-1.6.8l-8.3-5.7a1 1 0 0 1 0-1.6l8.3-5.7c.7-.5 1.6 0 1.6.8z"/><rect fill="currentColor" x="4.9" y="5" width="2.6" height="14" rx="1.2"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l7-7M16 20h4v-4M20 20l-5-5M4 4l5 5"/></g></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></g></symbol>
+    <symbol id="i-repeat1" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/><path d="M11 10l1.5-1v6"/></g></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></g></symbol>
+    <symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5v14M9 5v14"/><path d="M14 5.5l4.5 13"/></g></symbol>
+    <symbol id="i-bass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/><path d="M3 20h18" opacity=".5"/></g></symbol>
+    <symbol id="i-tone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></g></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></g></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></g></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-tilt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5" transform="rotate(-14 12 12)"/><path d="M3 9c-.8 2-.8 4 0 6M21 9c.8 2 .8 4 0 6"/></g></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M18 14v6l4-3z" fill="currentColor"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></g></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></g></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v8M9 12l3 3 3-3"/></g></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></g></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 3 10.2 13.8M21 3l-6.6 18-4.2-7.2L3 9.6 21 3z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></g></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></g></symbol>
+    <symbol id="i-social" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.8 14.2c2.4-.3 4.3 1.2 4.8 4.3"/></g></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></g></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></g></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></g></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5"/></g></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></g></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.6"/><circle cx="12" cy="13.5" r="1.3" fill="currentColor"/><circle cx="12" cy="6.4" r="0.9" fill="currentColor"/></g></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/></g></symbol>
+    <symbol id="i-port" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 8v8M7 16h10"/><path d="M11 8h6"/></g></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7.5 15.5 11 11l3 2.5 5-6.5"/></g></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/></g></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M13.5 2.5 4.5 14h7l-1 7.5 9-11.5h-7z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z"/><path d="M12 13v7.5"/></g></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></g></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.6M14.5 14.5a3 3 0 0 1-5 1.6"/><path d="M14.6 9.6v1.6H13M9.4 17.4v-1.6H11"/></g></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></g></symbol>
+    <symbol id="i-logo" viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 19V5h7M6 12h5"/><path d="M15 19v-5M18.5 19v-9" /></g></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <div class="backdrop"></div>
+  <div class="ambient" id="ambient"></div>
+
+  <header class="top">
+    <div class="brand"><span class="brand-mark"><svg><use href="#i-logo"/></svg></span><span>FifTeam <b>Media</b></span></div>
+    <div class="top-act">
+      <button class="btn small" id="btn-install" aria-label="Install" hidden><svg><use href="#i-install"/></svg><span class="inst-txt">Install</span></button>
+      <button class="icon-btn glass me-btn" id="btn-me" aria-label="Your profile"><span class="me-av"></span></button>
+      <button class="icon-btn glass dm-btn" id="btn-activity" aria-label="Activity"><svg style="width:21px;height:21px"><use href="#i-bell"/></svg><span class="dm-badge" id="act-badge" hidden>0</span></button>
+      <button class="icon-btn glass dm-btn" id="btn-dms" aria-label="Messages"><svg style="width:21px;height:21px"><use href="#i-chat"/></svg><span class="dm-badge" id="dm-badge" hidden>0</span></button>
+      <button class="icon-btn glass" id="btn-find" type="button" aria-label="Search people"><svg style="width:21px;height:21px"><use href="#i-search"/></svg></button>
+      <button class="icon-btn glass" id="btn-settings" aria-label="Settings"><svg style="width:21px;height:21px"><use href="#i-gear"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================================================== now playing -->
+    <section class="view" id="view-player" aria-label="Now playing">
+      <div class="np">
+        <div class="art-stage" id="art-stage">
+          <div class="art-glow" id="art-glow"></div>
+          <div class="art" id="art"><img id="art-img" alt=""><div class="art-sheen" id="art-sheen"></div></div>
+        </div>
+        <div class="np-meta"><h1 id="np-title">Nothing playing</h1><p id="np-artist">Add songs in your library to start</p><p class="np-q" id="np-q" hidden></p></div>
+        <div class="scrub">
+          <input type="range" id="np-seek" min="0" max="1000" value="0" aria-label="Position in song">
+          <div class="times"><span id="np-cur">0:00</span><span id="np-dur">0:00</span></div>
+        </div>
+        <div class="transport">
+          <button class="icon-btn" id="np-shuffle" aria-label="Shuffle"><svg><use href="#i-shuffle"/></svg></button>
+          <button class="icon-btn" id="np-prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+          <button class="play-big" id="np-play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+          <button class="icon-btn" id="np-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+          <button class="icon-btn" id="np-repeat" aria-label="Repeat"><svg><use href="#i-repeat"/></svg></button>
+        </div>
+        <div class="knobs" id="np-knobs" aria-label="Tone">
+          <button class="knob-lock" id="np-knob-lock" aria-pressed="false" aria-label="Lock the knobs"><svg><use href="#i-lock"/></svg></button>
+          <div id="kn-bass"></div><div id="kn-mids"></div><div id="kn-highs"></div>
+        </div>
+        <div class="geq" id="np-geq">
+          <div class="geq-head"><b>EQ</b><small class="geq-read" id="geq-read">Flat</small><button class="btn small geq-flat" id="geq-flat" type="button">Flat</button></div>
+          <canvas class="geq-cv" id="geq-cv" aria-label="20-band EQ: drag a band up or down"></canvas>
+        </div>
+        <div class="np-extra">
+          <button class="btn small" id="np-motion" hidden><svg><use href="#i-tilt"/></svg>Turn on tilt</button>
+          <button class="btn small" id="np-rebass"><svg><use href="#i-bass"/></svg>Rebass this song</button>
+          <button class="btn small" id="np-queue"><svg><use href="#i-queue"/></svg>Up next</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== library -->
+    <section class="view" id="view-library" aria-label="Library">
+      <div class="view-inner">
+        <div class="row between">
+          <h2>Library</h2>
+          <button class="btn small primary" id="lib-add"><svg><use href="#i-plus"/></svg>Add music</button>
+        </div>
+        <div class="search"><svg><use href="#i-search"/></svg><input class="input" id="lib-search" type="search" placeholder="Search songs and artists" autocomplete="off"></div>
+        <div class="seg" id="lib-seg" role="tablist">
+          <button class="on" data-k="song">Songs</button><button data-k="rebass">Rebassed</button><button data-k="tone">Tones</button>
+        </div>
+        <div class="cats" id="lib-cats" hidden></div>
+        <ul class="list" id="lib-list"></ul>
+        <div class="empty" id="lib-empty" hidden>
+          <div class="big"><svg><use href="#i-lib"/></svg></div>
+          <h3 id="lib-empty-h">Bring your music in</h3>
+          <p id="lib-empty-p">Pick songs from your phone. They are copied into FifTeam Media, so they are here every time you open it, even offline.</p>
+          <div class="row wrap" style="justify-content:center">
+            <button class="btn primary" id="lib-add-2"><svg><use href="#i-plus"/></svg>Choose songs</button>
+            <button class="btn" id="lib-add-dir"><svg><use href="#i-folder"/></svg>A whole folder</button>
+          </div>
+        </div>
+        <div class="card hint-card" id="ios-hint" hidden>
+          <svg><use href="#i-install"/></svg>
+          <p><b>Put FifTeam Media on your home screen.</b> Tap the Share button in Safari, then <b>Add to Home Screen</b>. It opens full screen, like an app.</p>
+        </div>
+        <p class="foot" id="lib-foot"></p>
+      </div>
+    </section>
+
+    <!-- ======================================================== rebass -->
+    <section class="view" id="view-rebass" aria-label="Rebass">
+      <div class="view-inner">
+        <div><h2>Rebass</h2></div>
+        <div class="seg so-tabs rb-how" id="rb-how" role="tablist"><button class="on" data-k="auto">Auto bass</button><button data-k="custom">Custom notes</button></div>
+
+        <div class="card sec">
+          <div class="src" id="rb-src">
+            <div class="thumb" id="rb-thumb"></div>
+            <div class="grow"><div class="t" id="rb-title">No song chosen</div><div class="a" id="rb-artist">Pick one from your library or your files</div></div>
+          </div>
+          <div class="row">
+            <button class="btn small grow" id="rb-pick-lib"><svg><use href="#i-lib"/></svg>From library</button>
+            <button class="btn small grow" id="rb-pick-file"><svg><use href="#i-folder"/></svg>From files</button>
+          </div>
+        </div>
+
+        <div class="card sec" id="rb-range-card">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-bass"/></svg></span><div class="sec-t"><b>Bass range</b></div></div>
+          <div class="row between"><span class="label">Range</span><span class="val" id="rb-range-val">25–45<small>Hz</small></span></div>
+          <div class="dual" id="rb-dual">
+            <div class="rail"></div><div class="fill" id="rb-fill"></div>
+            <input type="range" id="rb-lo" min="10" max="120" step="1" value="25" aria-label="Bass frequency">
+            <input type="range" id="rb-hi" min="10" max="120" step="1" value="45" aria-label="Bass frequency">
+          </div>
+          <div class="scale"><span>10 Hz</span><span>30</span><span>50</span><span>70</span><span>90</span><span>120 Hz</span></div>
+          <div class="chips" id="rb-presets">
+            <button class="chip" data-r="20,35">20–35 Hz</button><button class="chip on" data-r="25,45">25–45 Hz</button>
+            <button class="chip" data-r="30,55">30–55 Hz</button><button class="chip" data-r="25,60">25–60 Hz</button>
+          </div>
+        </div>
+
+        <div class="card sec" id="rb-notes" hidden>
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-tone"/></svg></span><div class="sec-t"><b>Your notes</b></div></div>
+          <p class="status" id="rb-ne-hint">Pick a song and tap Take the bass out. Then tap the grid to place a note, drag it to move it, drag its right edge to make it longer, and pinch to zoom.</p>
+          <div class="ne" id="rb-ne" hidden></div>
+          <div class="ne-sel" id="rb-ne-sel" hidden>
+            <span class="ne-what" id="rb-ne-what"></span>
+            <div class="ne-btns">
+              <button class="btn small" data-a="down" aria-label="Note down a semitone">▼</button><button class="btn small" data-a="up" aria-label="Note up a semitone">▲</button>
+              <button class="btn small" data-a="shorter" aria-label="Shorter">−</button><button class="btn small" data-a="longer" aria-label="Longer">+</button>
+              <button class="btn small danger" data-a="delete">Delete</button>
+            </div>
+          </div>
+          <div class="ne-tools" id="rb-ne-tools" hidden>
+            <button class="btn small" id="rb-ne-play"><svg><use href="#i-play"/></svg>Play</button>
+            <button class="btn small" id="rb-ne-song"><svg><use href="#i-bass"/></svg>Song's notes</button>
+            <button class="btn small" id="rb-ne-undo">Undo</button>
+            <button class="btn small" id="rb-ne-clear">Clear</button>
+            <span class="status grow ne-count" id="rb-ne-count"></span>
+          </div>
+        </div>
+
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-vol"/></svg></span><div class="sec-t"><b>Bass level</b></div></div>
+          <div class="row between"><span class="label">Level</span><span class="val" id="rb-db-val">−5.0<small>dB</small></span></div>
+          <input type="range" id="rb-db" min="-7.5" max="0" step="0.5" value="-5" aria-label="Bass level in decibels">
+          <div class="scale"><span>−7.5 dB</span><span>−5</span><span>−2.5</span><span>0 dB</span></div>
+        </div>
+
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-spark"/></svg></span><div class="sec-t"><b>Effects</b></div></div>
+          <label class="switch"><span class="txt">Slowed</span><input type="checkbox" id="rb-slow"></label>
+          <div class="stack" id="rb-slow-box" hidden>
+            <div class="row between"><span class="label">Speed</span><span class="val" id="rb-speed-val">80<small>%</small></span></div>
+            <input type="range" id="rb-speed" min="60" max="95" step="1" value="80" aria-label="Speed in percent">
+            <div class="scale"><span>60%</span><span>70</span><span>80</span><span>95%</span></div>
+            <div class="chips" id="rb-speed-presets">
+              <button class="chip" data-s="90">90%</button><button class="chip" data-s="85">85%</button><button class="chip on" data-s="80">80%</button>
+              <button class="chip" data-s="75">75%</button><button class="chip" data-s="70">70%</button>
+            </div>
+            <span class="status" id="rb-speed-hint"></span>
+          </div>
+          <label class="switch"><span class="txt">Reverb</span><input type="checkbox" id="rb-reverb"></label>
+          <label class="switch"><span class="txt">Intro</span><input type="checkbox" id="rb-intro"></label>
+        </div>
+
+        <button class="btn primary block" id="rb-go" disabled><svg><use href="#i-bass"/></svg>Rebass it</button>
+        <div class="card sec" id="rb-busy" hidden>
+          <div class="row between"><span class="status" id="rb-stage">Reading the song</span><span class="status" id="rb-pct">0%</span></div>
+          <div class="progress"><i id="rb-bar"></i></div>
+          <button class="btn small" id="rb-quick" hidden>Quick way instead</button>
+        </div>
+
+        <div class="card sec" id="rb-result" hidden>
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-play"/></svg></span><div class="sec-t"><b>Listen</b></div></div>
+          <div class="row between"><span class="label">Live bass</span>
+            <div class="seg" id="rb-ab" style="min-width:210px"><button data-k="orig">Original</button><button class="on" data-k="rebass">Rebassed</button></div>
+          </div>
+          <canvas class="graph" id="rb-spec"></canvas>
+          <div class="legend"><span><i style="background:linear-gradient(90deg,#2f78ff,#bb4dff)"></i>Bass added</span><span><i style="background:#9fb3ff"></i>Whole song</span><span><i style="background:rgba(255,255,255,.18)"></i>Your range</span></div>
+          <div class="readout">
+            <div><span class="label">Now</span><b id="rb-now-f">–</b></div>
+            <div><span class="label">Bass level</span><b id="rb-now-l">–</b></div>
+          </div>
+          <canvas class="graph roll" id="rb-map" aria-label="The bass line around the play position"></canvas>
+          <canvas class="overview" id="rb-ov" aria-label="The whole song: drag or tap to move through it"></canvas>
+          <div class="legend"><span><i style="background:linear-gradient(90deg,#2f78ff,#bb4dff)"></i>New bass</span><span><i style="background:rgba(159,179,255,.55)"></i>Old bass</span></div>
+          <div class="pl-row">
+            <button class="play-big" id="rb-play" style="width:56px;height:56px" aria-label="Play preview"><svg style="width:24px;height:24px"><use href="#i-play"/></svg></button>
+            <div class="times"><span id="rb-cur">0:00</span> / <span id="rb-dur">0:00</span></div>
+          </div>
+          <div class="stats" id="rb-stats"></div>
+        </div>
+
+        <div class="card sec" id="rb-export" hidden>
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-save"/></svg></span><div class="sec-t"><b>Save and share</b></div></div>
+          <div class="cover-row">
+            <div class="cover" id="rb-cover"></div>
+            <div class="grow stack-sm"><span class="status" id="rb-cover-note">Cover: the song's own</span>
+              <div class="row wrap"><button class="btn small" id="rb-cover-pick"><svg><use href="#i-image"/></svg>Choose image</button><button class="btn small" id="rb-cover-reset" hidden>Use the song's</button></div>
+            </div>
+          </div>
+          <div class="field"><label for="rb-name" class="status">Name</label><input class="input" id="rb-name" maxlength="120" autocomplete="off"></div>
+          <div class="seg" id="rb-format"><button class="on" data-k="wav16">WAV 16</button><button data-k="wav24">WAV 24</button><button data-k="flac">FLAC</button><button data-k="mp3">MP3 320</button></div>
+          <span class="status" id="rb-size"></span>
+          <button class="btn primary block" id="rb-save"><svg><use href="#i-save"/></svg>Save to phone</button>
+          <div class="row">
+            <button class="btn grow" id="rb-share"><svg><use href="#i-share"/></svg>Share</button>
+            <button class="btn grow" id="rb-keep"><svg><use href="#i-plus"/></svg>Add to library</button>
+          </div>
+          <button class="btn block" id="rb-post"><svg><use href="#i-social"/></svg>Post to FifTeam Social</button>
+          <button class="btn block" id="rb-dm"><svg><use href="#i-send"/></svg>Send in a message</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== tones -->
+    <section class="view" id="view-social" aria-label="Social">
+      <div class="ptr" id="so-ptr" aria-hidden="true"><span class="ptr-ring"></span></div>
+      <div class="view-inner">
+        <div><h2>Social</h2></div>
+        <div class="seg so-tabs" id="so-tabs" role="tablist"><button class="on" data-k="feed">Feed</button><button data-k="rebass">Rebasses</button><button data-k="market">Audio Market</button></div>
+        <div class="stack" id="so-body"></div>
+        <div class="mk" id="mk-body" hidden></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-box" aria-label="Sub box designer">
+      <div class="view-inner" id="bx-root"><div><h2>Box</h2></div></div>
+    </section>
+
+    <section class="view" id="view-tones" aria-label="Tone generator">
+      <div class="view-inner">
+        <div><h2>Tones</h2></div>
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-tone"/></svg></span><div class="sec-t"><b>Tone</b></div></div>
+          <div class="freq"><span class="num" id="tg-num">40.0</span><span class="unit">Hz</span><div class="note" id="tg-note">E1 −14¢</div></div>
+          <input type="range" id="tg-freq" min="0" max="1000" step="1" value="372" aria-label="Frequency">
+          <div class="scale"><span>1 Hz</span><span>10</span><span>100</span><span>1k</span><span>20k Hz</span></div>
+          <div class="nudge" id="tg-nudge">
+            <button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.1">−0.1</button>
+            <button data-d="0.1">+0.1</button><button data-d="1">+1</button><button data-d="10">+10</button>
+          </div>
+          <div class="chips" id="tg-presets">
+            <button class="chip" data-f="20">20</button><button class="chip" data-f="25">25</button><button class="chip" data-f="30">30</button>
+            <button class="chip" data-f="35">35</button><button class="chip on" data-f="40">40</button><button class="chip" data-f="50">50</button>
+            <button class="chip" data-f="60">60</button><button class="chip" data-f="80">80</button><button class="chip" data-f="100">100</button>
+            <button class="chip" data-f="1000">1k</button>
+          </div>
+          <canvas class="scope" id="tg-scope"></canvas>
+          <button class="play-big" id="tg-play" style="align-self:center" aria-label="Play tone"><svg><use href="#i-play"/></svg></button>
+        </div>
+        <div class="card sec pr-card" id="tg-roll">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-note"/></svg></span><div class="sec-t"><b>Piano roll</b></div></div>
+          <div class="seg" id="pr-mode"><button data-k="hz">Every … Hz</button><button data-k="notes">Notes</button><button data-k="list">My list</button></div>
+          <div class="inline-inputs" id="pr-range">
+            <label>From (Hz)<input class="input" id="pr-from" inputmode="decimal" value="25"></label>
+            <label>To (Hz)<input class="input" id="pr-to" inputmode="decimal" value="80"></label>
+            <label id="pr-step-l">Every (Hz)<input class="input" id="pr-step" inputmode="decimal" value="5"></label>
+          </div>
+          <label class="pr-list-l" id="pr-list-l" hidden>Frequencies (Hz), any order<input class="input" id="pr-list" inputmode="decimal" autocomplete="off" placeholder="28, 32, 36.5, 41, 45"></label>
+          <small class="status" id="pr-info"></small>
+          <div class="pr-keys" id="pr-keys" role="group" aria-label="Piano roll keys"></div>
+          <div class="row pr-tools">
+            <button class="btn grow pr-lock" id="pr-lock" type="button" aria-pressed="false"><svg><use href="#i-lock"/></svg><span>Lock</span></button>
+            <button class="btn grow" id="pr-stop" type="button"><svg><use href="#i-close"/></svg>Stop all</button>
+          </div>
+          <small class="status" id="pr-hint">Hold a key to test it and lock it to hold. Make sure to check the level before testing frequencies.</small>
+        </div>
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-vol"/></svg></span><div class="sec-t"><b>Sound</b></div></div>
+          <div class="seg" id="tg-wave"><button class="on" data-k="sine">Sine</button><button data-k="square">Square</button><button data-k="triangle">Triangle</button><button data-k="sawtooth">Saw</button></div>
+          <div class="seg" id="tg-noise"><button data-k="white">White noise</button><button data-k="pink">Pink noise</button></div>
+          <div class="row between"><span class="label">Level</span><span class="val" id="tg-db-val">−12<small>dBFS</small></span></div>
+          <input type="range" id="tg-db" min="-40" max="0" step="1" value="-12" aria-label="Level">
+          <div class="warn" id="tg-warn" hidden><svg><use href="#i-warn"/></svg>Loud</div>
+          <span class="label">Speakers</span>
+          <div class="seg" id="tg-ch"><button class="on" data-k="both">Both</button><button data-k="left">Left</button><button data-k="right">Right</button></div>
+          <label class="switch"><span class="txt">Reverse polarity</span><input type="checkbox" id="tg-flip"></label>
+        </div>
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-repeat"/></svg></span><div class="sec-t"><b>Sweep</b></div></div>
+          <div class="inline-inputs">
+            <label>From (Hz)<input class="input" id="tg-sw-a" inputmode="decimal" value="20"></label>
+            <label>To (Hz)<input class="input" id="tg-sw-b" inputmode="decimal" value="120"></label>
+            <label>Seconds<input class="input" id="tg-sw-t" inputmode="decimal" value="20"></label>
+          </div>
+          <div class="seg" id="tg-sw-k"><button class="on" data-k="log">Log</button><button data-k="lin">Linear</button></div>
+          <label class="switch"><span class="txt">Loop</span><input type="checkbox" id="tg-sw-loop"></label>
+          <button class="btn block" id="tg-sweep"><svg><use href="#i-tone"/></svg>Play sweep</button>
+        </div>
+        <div class="card sec">
+          <div class="sec-head"><span class="sec-ico"><svg><use href="#i-save"/></svg></span><div class="sec-t"><b>Save this tone</b></div></div>
+          <div class="chips" id="tg-len"><button class="chip" data-s="10">10 s</button><button class="chip on" data-s="30">30 s</button><button class="chip" data-s="60">1 min</button><button class="chip" data-s="300">5 min</button></div>
+          <div class="cover-row">
+            <div class="cover" id="tg-cover"></div>
+            <div class="grow stack-sm"><span class="status" id="tg-cover-note">Cover: FifTeam's tone art</span>
+              <div class="row wrap"><button class="btn small" id="tg-cover-pick"><svg><use href="#i-image"/></svg>Choose image</button><button class="btn small" id="tg-cover-reset" hidden>Use the default</button></div>
+            </div>
+          </div>
+          <div class="field"><label for="tg-name" class="status">Name</label><input class="input" id="tg-name" maxlength="120" autocomplete="off"></div>
+          <div class="seg" id="tg-format"><button class="on" data-k="wav16">WAV 16</button><button data-k="wav24">WAV 24</button><button data-k="flac">FLAC</button><button data-k="mp3">MP3 320</button></div>
+          <button class="btn primary block" id="tg-save"><svg><use href="#i-save"/></svg>Save to phone</button>
+          <div class="row">
+            <button class="btn grow" id="tg-keep"><svg><use href="#i-plus"/></svg>Add to library</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="mini hide" id="mini">
+    <div class="thumb" id="mini-thumb"></div>
+    <div class="meta"><div class="t" id="mini-t"></div><div class="a" id="mini-a"></div></div>
+    <button class="icon-btn" id="mini-play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+    <button class="icon-btn" id="mini-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+    <div class="bar" id="mini-bar"></div>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <a href="#player" data-v="player"><svg><use href="#i-disc"/></svg>Player</a>
+    <a href="#library" data-v="library"><svg><use href="#i-lib"/></svg>Library</a>
+    <a href="#rebass" data-v="rebass"><svg><use href="#i-bass"/></svg>Rebass</a>
+    <a href="#social" data-v="social"><svg><use href="#i-social"/></svg>Social</a>
+    <a href="#tones" data-v="tones"><svg><use href="#i-tone"/></svg>Tones</a>
+    <a href="#box" data-v="box"><svg><use href="#i-box"/></svg>Box</a>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet"><div class="sheet-panel" id="sheet-panel"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file-in" accept="audio/*,video/mp4,.mp3,.m4a,.m4b,.mp4,.aac,.wav,.flac,.ogg,.oga,.opus,.webm,.aif,.aiff,.caf,.3gp,.amr" multiple hidden>
+<input type="file" id="dir-in" webkitdirectory multiple hidden>
+<input type="file" id="lock-in" hidden>
+<input type="file" id="one-in" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
