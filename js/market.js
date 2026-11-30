@@ -285,13 +285,13 @@ function sellSheet() {
     for (const c of CATS) { const b = h("button", "chip", c); b.onclick = () => { cat = c; catRow.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); }; catRow.append(b); }
     const condRow = h("div", "chips mk-condpick");
     for (const c of CONDS) { const b = h("button", "chip", c); b.onclick = () => { cond = c; condRow.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); }; condRow.append(b); }
-    const desc = h("textarea", "input so-compose"); desc.rows = 4; desc.maxLength = 1500; desc.placeholder = "Describe it: what it is, how it's been used, what's included, pick-up or shipping"; desc.setAttribute("aria-label", "Description");
+    const desc = h("textarea", "input so-compose"); desc.rows = 4; desc.maxLength = 1500; desc.placeholder = "what it is, condition, what's included, pickup or shipping"; desc.setAttribute("aria-label", "Description");
     // where: from the phone's location (it asks), never typed; only the town and a rough spot are shared
     const where = h("div", "mk-loc");
     const paintLoc = (msg) => {
       where.replaceChildren();
-      if (here) where.append(h("span", "mk-locname", `📍 ${here.place || "Your location"}`), h("span", "status mk-privacy", "Only your town and a spot rounded to about 3 miles are shared."));
-      else { const again = h("button", "btn small", "📍 Allow location"); again.onclick = ask; where.append(again, h("span", "status mk-privacy", msg || "Buyers see how far away it is, so selling needs your location.")); }
+      if (here) where.append(h("span", "mk-locname", `📍 ${here.place || "Your location"}`), h("span", "status mk-privacy", "only your town and a spot about 3 miles off are shared"));
+      else { const again = h("button", "btn small", "📍 Allow location"); again.onclick = ask; where.append(again, h("span", "status mk-privacy", msg || "selling needs your location so buyers see how far it is")); }
     };
     const ask = async () => { where.replaceChildren(h("span", "status", "📍 Finding your location…")); try { await locate(); paintLoc(); } catch (e) { paintLoc(e.message); } };
     paintLoc();

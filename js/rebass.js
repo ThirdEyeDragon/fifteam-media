@@ -141,7 +141,7 @@ function buildIntroBox() {
   const pitch = slider("rb-my-pitch", "Pitch", -12, 12, 1, t.pitch, (x) => (x === 0 ? "Normal" : `${x > 0 ? "+" : ""}${x} semitone${Math.abs(x) === 1 ? "" : "s"}`));
   const row = h("div", "row wrap"), hear = h("button", "btn small", "Hear it"), del = h("button", "btn small", "Delete"); hear.type = del.type = "button";
   row.append(hear, del);
-  mine.append(rec, st, slow.w, pitch.w, row, h("small", "status", "Your voice before every song you rebass with the intro on: saved, posted and sent with it. Only on this phone."));
+  mine.append(rec, st, slow.w, pitch.w, row, h("small", "status", "plays before your rebassed songs when intro is on"));
   box.append(seg, mine);
   sw.after(box);
   // which intro
@@ -470,8 +470,8 @@ function paintHow() {
   const ready = custom && S.loaded && S.guide && S.origBuf;
   $("rb-ne").hidden = $("rb-ne-tools").hidden = !ready;
   if (!ready) $("rb-ne-sel").hidden = true;
-  $("rb-ne-hint").textContent = ready ? "Tap the grid to place a note. Drag a note to move it, drag its right edge to make it longer, drag the grid to move along the song, pinch to zoom. Tap the time strip to play from there."
-    : "Pick a song and tap Take the bass out. Then place your own notes, one by one, over the song.";
+  $("rb-ne-hint").textContent = ready ? "tap to add a note, drag to move it, drag its end to make it longer, pinch to zoom"
+    : "pick a song and tap take the bass out, then add your notes";
   if (!S.loaded && !S.busy) $("rb-go").innerHTML = custom ? '<svg><use href="#i-bass"/></svg>Take the bass out' : '<svg><use href="#i-bass"/></svg>Rebass it';
   paintNe();
 }

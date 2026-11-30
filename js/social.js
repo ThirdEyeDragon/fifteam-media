@@ -1681,7 +1681,7 @@ function composer(preset) {
         }
       }
       if (preset.box) {
-        const bc = h("div", "so-mchip so-boxchip"); bc.append(icon("i-box"), h("span", "", "Your box design comes with it: anyone can open it in the box creator"));
+        const bc = h("div", "so-mchip so-boxchip"); bc.append(icon("i-box"), h("span", "", "anyone can open your box from the post"));
         const rm = h("button", "cs-x", "×"); rm.setAttribute("aria-label", "Don't attach the design"); rm.onclick = () => { preset.box = ""; paint(); };
         bc.append(rm); prev.append(bc);
       }
@@ -1820,7 +1820,7 @@ function pickRebass(done) {
   const list = library.all().filter((t) => t.kind === "rebass").sort((a, b) => (b.added || 0) - (a.added || 0));
   openSheet((p) => {
     p.append(h("h3", "", "Choose a rebass"));
-    if (!list.length) { p.append(h("p", "status", "Your library has no rebasses yet. Make one on the Rebass tab and tap Add to library.")); return; }
+    if (!list.length) { p.append(h("p", "status", "no rebasses yet, make one in rebass and add it to your library")); return; }
     const ul = h("ul", "list"); p.append(ul);
     for (const t of list) {
       const li = h("li", "item"), th = h("div", "thumb");

@@ -710,9 +710,9 @@ function paintPorts() {
   }
 }
 const FIT_INFO = {
-  any: "A box for anywhere: the trunk, the hatch, behind the seat.",
-  seat: "Under a truck's rear seat (a crew cab): low and wide, its back sloped like the seat. Measure the space under your seat and put it in Measurements > The space you have (typical numbers are filled in). Shallow-mount subs fit best.",
-  blow: "Blow-thru, for a truck: the box sits in the bed against the cab, the subs (and the port) firing through holes cut in the cab's back wall. The front's outer layer is a flange that bolts to the cab, sealed with a foam gasket; the cut list has the holes to cut in the cab. Seal and weatherproof the box (bedliner or paint) since it lives outside.",
+  any: "",
+  seat: "measure the space under your seat and put it in measurements",
+  blow: "the subs and port fire through holes cut in the cab's back wall",
 };
 /** Where the box goes: its shape and the space to fit (only filled in where none was given), the port out the front for
  * a blow-thru (it has to fire through the cab too). */
@@ -747,7 +747,7 @@ function paintLocks() {
   const mark = (b, on) => { let l = b.querySelector(".pm-lock"); if (on && !l) { l = h("span", "pm-lock"); l.append(icon("i-lock")); b.append(l); b.setAttribute("aria-label", `${b.firstChild.textContent} (Premium)`); } if (!on && l) { l.remove(); b.removeAttribute("aria-label"); } };
   document.querySelectorAll("#bx-type button").forEach((b) => mark(b, !pro && (b.dataset.k === "bp4" || b.dataset.k === "bp6")));
   document.querySelectorAll("#bx-quick .chip").forEach((b) => { const q = QUICK.find((x) => x[0] === b.dataset.k); mark(b, !pro && q && (q[3].type === "bp4" || q[3].type === "bp6")); });
-  const bar = $("bx-probar"); if (bar) bar.hidden = pro;
+  const bar = $("bx-probar"); if (bar) bar.hidden = true;
 }
 function paintAll() {
   document.querySelectorAll("#bx-type button").forEach((b) => b.classList.toggle("on", b.dataset.k === st.type));
@@ -786,7 +786,7 @@ function paintAll() {
 // ---------------------------------------------------------------------------------------------------- the screen, once
 function buildScreen(root) {
   root.replaceChildren();
-  const head = h("div"); head.append(h("h2", "", "Box"));
+  const head = h("div"); head.append(h("h2", "", "Box designer"));
   root.append(head);
 
   // the 3D view (stays at the top while you change things below, unless unpinned)
@@ -862,8 +862,8 @@ function buildScreen(root) {
     h("span", "label", "For fitting it in"),
     grid(3, field("drv.cutout", "Cutout", "len"), field("drv.depth", "Mounting depth", "len"), field("drv.disp", "Displacement", "vol", { zero: true })),
     grid(2, field("power", "Amp power (total RMS)", "w", { on: () => {} }), field("drv.size", "Size (frame)", "len")),
-    (() => { const q = sw("Square sub", "A square frame and cone (like Kicker's L7s): the cutout is a square, its side the cutout above", st.drv.shape === "sq", (on) => { st.drv.shape = on ? "sq" : "round"; paintAll(); }); q.querySelector("input").id = "bx-square"; return q; })(),
-    (() => { const q = sw("Inverted (magnet out)", "The sub mounted the other way round: its motor outside the box, the cone facing in. More room inside, and the magnet on show", st.invert, (on) => { st.invert = on; if (!st.fixed) { compute(); reshape(); } paintAll(); }); q.querySelector("input").id = "bx-invert"; q.id = "bx-invert-row"; return q; })());
+    (() => { const q = sw("Square sub", "like kicker L7s", st.drv.shape === "sq", (on) => { st.drv.shape = on ? "sq" : "round"; paintAll(); }); q.querySelector("input").id = "bx-square"; return q; })(),
+    (() => { const q = sw("Inverted (magnet out)", "", st.invert, (on) => { st.invert = on; if (!st.fixed) { compute(); reshape(); } paintAll(); }); q.querySelector("input").id = "bx-invert"; q.id = "bx-invert-row"; return q; })());
   sD.querySelector(".bx-drvnote").id = "bx-drv-note";
   root.append(sD);
 
@@ -914,7 +914,7 @@ function buildScreen(root) {
   un.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.units = b.dataset.k; paintAll(); };
   const shp = seg("bx-shape", [["rect", "Box"], ["wedge", "Wedge (sloped back)"]], st.shape);
   shp.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.shape = b.dataset.k; if (st.shape === "wedge" && st.dt >= st.d) st.dt = st.d * 0.65; paintAll(); };
-  const fixedSw = sw("I have exact measurements", "Keep my sizes: the volume comes from them", st.fixed, (on) => { st.fixed = on; paintAll(); });
+  const fixedSw = sw("I have exact measurements", "keeps your sizes, the volume comes from them", st.fixed, (on) => { st.fixed = on; paintAll(); });
   fixedSw.querySelector("input").id = "bx-fixed";
   const solveRow = h("div", "stack-sm"); solveRow.id = "bx-solve-row";
   const solve = seg("bx-solve", [["w", "Width"], ["h", "Height"], ["d", "Depth"]], st.solve);
@@ -960,9 +960,9 @@ function buildScreen(root) {
   const braceInfo = h("small", "status bx-braceinfo"); braceInfo.id = "bx-brace-info";
   const braceKind = seg("bx-bracekind", [["dowel", "Dowels"], ["plank", "Planks"]], st.braceKind || "dowel");
   braceKind.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.braceKind = b.dataset.k; paintAll(); };
-  const portBraceSw = sw("Brace the port", "One strip of wood down the middle of a slot port, the whole way in: the long port wall can't flex or buzz", st.portBrace !== false, (on) => { st.portBrace = on; if (!st.fixed) { compute(); sizePorts(true); reshape(); } paintAll(); });
+  const portBraceSw = sw("Brace the port", "", st.portBrace !== false, (on) => { st.portBrace = on; if (!st.fixed) { compute(); sizePorts(true); reshape(); } paintAll(); });
   portBraceSw.querySelector("input").id = "bx-portbrace";
-  const roundSw = sw("Round the port's bends", "A 45° strip in each bend, so the air never turns a square 90°: smoother, quieter", st.round, (on) => { st.round = on; paintAll(); });
+  const roundSw = sw("Round the port's bends", "45° strips in the bends", st.round, (on) => { st.round = on; paintAll(); });
   roundSw.querySelector("input").id = "bx-round";
   sM.append(un, shp, fixedSw, solveRow, dims, h("span", "label", "The space you have (optional: 0 is no limit)"), space, gapF, h("span", "label", "Wood thickness"), thick, grid(2, field("t", "Wood", "len"), field("brace", "Other bracing (volume)", "vol", { zero: true })), layersRow,
     h("span", "label", "Bracing"), brace, h("span", "label", "Brace with"), braceKind, braceInfo, portBraceSw, roundSw, splitRow, h("span", "label", "Finish (for the 3D view)"), fin, paintRow);
@@ -977,7 +977,7 @@ function buildScreen(root) {
     kind.onclick = (e) => { const b = e.target.closest("button"); if (!b || b.dataset.k === st[key].kind) return; st[key].kind = b.dataset.k; st[key].autoRound = false; compute(); sizePorts(true); const moved = reshape(); if (M.misfits(res.L)) toast(b.dataset.k === "round" ? "A round port that long can't fit straight here: a slot port can bend" : "The port still doesn't fit: see the notes under How it plays", 4000); else if (moved) toast("Box re-shaped so the port fits"); paintAll(); };
     const slot = grid(2, field(key + ".w", "Slot width", "len")); slot.classList.add("bx-pslot");
     const round = grid(2, field(key + ".dia", "Diameter (inside)", "len"), field(key + ".n", "How many", "n", { min: 1, max: 8 })); round.classList.add("bx-pround");
-    const auto = sw("Length from the tuning", "Off: type the length and see the tuning", st[key].auto, (on) => { st[key].auto = on; schedule(); });
+    const auto = sw("Length from the tuning", "off: type the length yourself", st[key].auto, (on) => { st[key].auto = on; schedule(); });
     auto.querySelector("input").classList.add("bx-pauto");
     const len = grid(2, field(key + ".len", "Length (with the wood)", "len", { ro: () => st[key].auto }));
     // (a ported box: where the port opens, out of the front, back, top or a side, and where on it)
@@ -1044,7 +1044,7 @@ function buildScreen(root) {
   cvs.addEventListener("pointerdown", (e) => { cvs.setPointerCapture && cvs.setPointerCapture(e.pointerId); pt(e); });
   cvs.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType !== "mouse") pt(e); });
   cvs.addEventListener("pointerleave", () => { hover = null; paintChart(); });
-  const cab = sw("Cabin gain", "A car's cabin boosts the low end: 12 dB an octave under its corner", st.cab, (on) => { st.cab = on; paintAll(); });
+  const cab = sw("Cabin gain", "", st.cab, (on) => { st.cab = on; paintAll(); });
   cab.querySelector("input").id = "bx-cab";
   const cabf = chips("bx-cabf", [["70", "Truck 70 Hz"], ["60", "Hatch 60 Hz"], ["50", "Sedan 50 Hz"], ["40", "SUV/van 40 Hz"]], (k) => { st.cabF = +k; paintAll(); });
   const warn = h("div", "stack-sm bx-warn"); warn.id = "bx-warn";

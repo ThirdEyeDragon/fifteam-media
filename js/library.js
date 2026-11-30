@@ -173,16 +173,16 @@ function render() {
   empty.hidden = list.length > 0;
   if (!list.length) {
     const msgs = {
-      song: ["Bring your music in", "Pick songs from your phone. They are copied into FifTeam Media, so they are here every time you open it, even offline."],
-      rebass: ["No rebasses yet", "Make one on the Rebass tab, then tap Add to my library to keep it here."],
-      tone: ["No saved tones yet", "Build a tone on the Tones tab and add it to your library to keep it here."],
+      song: ["No songs yet", "add songs from your phone"],
+      rebass: ["No rebasses yet", "make one in rebass and add it to your library"],
+      tone: ["No tones yet", "make one in tones and add it to your library"],
     };
-    const [h, p] = kind === "rebass" && cat && !q ? [`Nothing in ${(categories.get(cat) || {}).name || "this category"} yet`, "Tap the dots next to a rebass and choose Categories to put it here."] : q ? ["Nothing matches", `No ${kind === "song" ? "songs" : kind === "rebass" ? "rebasses" : "tones"} match "${q}".`] : msgs[kind];
+    const [h, p] = kind === "rebass" && cat && !q ? [`Nothing in ${(categories.get(cat) || {}).name || "this category"} yet`, "tap the dots on a rebass and pick categories"] : q ? ["Nothing matches", `No ${kind === "song" ? "songs" : kind === "rebass" ? "rebasses" : "tones"} match "${q}".`] : msgs[kind];
     $("lib-empty-h").textContent = h; $("lib-empty-p").textContent = p;
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.56"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.57"; });
 }
 
 function menu(t) {
@@ -253,7 +253,6 @@ function openAdd() {
       dir.onclick = () => { const d = $("dir-in"); d.value = ""; d.click(); closeSheet(); };
       p.append(dir);
     }
-    p.append(h("small", "status", "Songs already in your library are skipped. Anything that isn't a song is left out."));
   });
 }
 

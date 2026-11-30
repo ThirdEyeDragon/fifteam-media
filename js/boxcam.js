@@ -94,7 +94,7 @@ export function openBoxCamera(L, look = {}, opts = {}) {
   const hi = slide("Phone height above where the box sits", 0.15, 2, 0.01, pf.h, (m) => len(m));
   const ki = slide("Size match", 0.7, 1.3, 0.01, pf.k, (k) => `${Math.round(k * 100)}%`);
   const tune = h("div", "bc-tune"); tune.append(hi.w, ki.w);
-  const HOW = "Hold the phone at that height and turn it to look around: the box stays put. If something you know the size of looks off next to the box, nudge Size match.";
+  const HOW = "hold the phone at that height and turn to look around. if the size looks off, nudge size match";
   const how = h("small", "bc-how", HOW);
   tune.append(how);
   panel.append(hint, row, tune);
@@ -143,7 +143,7 @@ export function openBoxCamera(L, look = {}, opts = {}) {
     const viewer = await session.requestReferenceSpace("viewer");
     const src = await session.requestHitTestSource({ space: viewer });
     shotB.hidden = true; tune.hidden = true; placeB.hidden = true;
-    hint.textContent = "Point the phone at the floor (or the trunk floor) and move it slowly, so it can find it.";
+    hint.textContent = "point at the floor and move the phone slowly";
     // (taps on the buttons aren't taps on the world)
     panel.addEventListener("beforexrselect", (e) => e.preventDefault());
     top.addEventListener("beforexrselect", (e) => e.preventDefault());
@@ -177,7 +177,7 @@ export function openBoxCamera(L, look = {}, opts = {}) {
   }
   function setPlaced(on) {
     S.placed = on; moveB.hidden = !on;
-    hint.textContent = on ? "That's its real size. Walk around it; Move it to put it somewhere else." : "Point at where it should go, then tap to set it down.";
+    hint.textContent = on ? "that's its real size" : "Point at where it should go, then tap to set it down.";
   }
 
   // ------------------------------------------------------------------ the camera, with the box over it
@@ -202,8 +202,8 @@ export function openBoxCamera(L, look = {}, opts = {}) {
     const dr = gl && meshDrawer(gl);
     if (!dr) { hint.textContent = "This device can't draw the box in 3D."; return; }
     dr.upload(mesh);
-    hint.textContent = "Aim the middle at where it should go and tap Place here. Drag it to move it, two fingers to turn it.";
-    setTimeout(() => { if (!S.gyro && !S.closed) how.textContent = "No motion sensor here, so the camera's taken as tipped a little down. Drag the box to move it; set the height to match."; }, 1500);
+    hint.textContent = "aim the middle where it goes and tap place here. drag to move, two fingers to turn";
+    setTimeout(() => { if (!S.gyro && !S.closed) how.textContent = "no motion sensor here, drag the box to move it"; }, 1500);
     const sizes = () => {
       const r = root.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       const w = Math.max(1, Math.round(r.width * dpr)), hh = Math.max(1, Math.round(r.height * dpr));

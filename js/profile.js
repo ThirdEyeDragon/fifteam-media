@@ -222,7 +222,7 @@ function paint() {
   // what they've posted (a private account: only for the followers it has let in)
   if (P.phone && blocked(S.me, P.phone)) { box.append(h("p", "status pf-none", "No posts to show.")); return; }
   if (P.phone && !canSee(S.me, P.phone)) {
-    const lock = h("div", "pf-locked"); lock.append(h("b", "", "🔒 This account is private"), h("p", "status", followState(S.me, P.phone) === "requested" ? "You've asked to follow. Their posts show here once they say yes." : "Follow them to ask to see their posts."));
+    const lock = h("div", "pf-locked"); lock.append(h("b", "", "🔒 This account is private"), h("p", "status", followState(S.me, P.phone) === "requested" ? "you asked to follow, their posts show once they accept" : "Follow them to ask to see their posts."));
     box.append(lock);
     return;
   }
@@ -237,7 +237,7 @@ function paint() {
   box.append(seg);
   if (P.tab === "private" || P.tab === "liked") {
     const list = P.tab === "private" ? priv : liked;
-    if (!list.length) { box.append(h("p", "status pf-none", P.tab === "private" ? "Posts only you can see show up here. Hold one of your posts down to make it private." : self ? "Posts you like show up here." : "Nothing liked yet.")); return; }
+    if (!list.length) { box.append(h("p", "status pf-none", P.tab === "private" ? "hold one of your posts to make it private" : self ? "Posts you like show up here." : "Nothing liked yet.")); return; }
     const grid = h("div", "pf-list");
     for (const x of list) grid.append(postRow(x, self && P.tab === "private"));
     box.append(grid);

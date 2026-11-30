@@ -161,6 +161,8 @@ function boxBlur(f, n, r) {
 /** Cover for songs without one: the brand gradient with the first letter of the title. */
 const placeholders = new Map();
 export function placeholderArt(title = "", kind = "song") {
+  // (a rebass with no cover of its own: the app's logo)
+  if (kind === "rebass") return new URL("../icons/icon-512.png", import.meta.url).href;
   const key = (title[0] || "#").toUpperCase() + kind;
   if (placeholders.has(key)) return placeholders.get(key);
   const c = document.createElement("canvas"); c.width = c.height = 512;
@@ -172,14 +174,8 @@ export function placeholderArt(title = "", kind = "song") {
   g.globalAlpha = 0.16; g.strokeStyle = "#fff"; g.lineWidth = 3;
   for (let r = 60; r < 760; r += 44) { g.beginPath(); g.arc(512, 512, r, 0, Math.PI * 2); g.stroke(); }
   g.globalAlpha = 0.95; g.fillStyle = "#fff";
-  if (kind === "song") { g.font = "700 220px Sora, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(key[0], 256, 270); }
-  else if (kind === "rebass") {
-    // (a rebass: the app's own logo, as the top bar shows it)
-    g.save(); g.translate(256 - 12 * 13, 256 - 12 * 13); g.scale(13, 13);
-    g.lineWidth = 2.4; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#fff";
-    g.stroke(new Path2D("M6 19V5h7M6 12h5")); g.stroke(new Path2D("M15 19v-5M18.5 19v-9"));
-    g.restore();
-  } else {
+  if (kind === "song") { g.font = "700 240px Oswald, Sora, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(key[0], 256, 270); }
+  else {
     g.lineWidth = 16; g.lineCap = "round"; g.beginPath();
     for (let x = 96; x <= 416; x += 4) { const y = 256 + Math.sin((x - 96) / 320 * Math.PI * (kind === "tone" ? 4 : 2)) * (kind === "tone" ? 70 : 110) * (kind === "tone" ? 1 : Math.exp(-((x - 256) ** 2) / 26000)); x === 96 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.strokeStyle = "#fff"; g.stroke();

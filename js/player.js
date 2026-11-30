@@ -92,7 +92,7 @@ async function load(id, autoplay) {
 }
 
 async function coverFor(t) {
-  if (!t) return placeholderArt("FifTeam", "song");
+  if (!t) return new URL("../icons/icon-512.png", import.meta.url).href;
   if (t.hasArt) { const b = await store.getArt(t.id); const u = artUrl(t.id, b); if (u) return u; }
   return placeholderArt(t.title, t.kind || "song");
 }

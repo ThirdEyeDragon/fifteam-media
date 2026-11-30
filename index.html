@@ -23,7 +23,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&family=Oswald:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -36,6 +36,7 @@
     <symbol id="i-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l7-7M16 20h4v-4M20 20l-5-5M4 4l5 5"/></g></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></g></symbol>
     <symbol id="i-repeat1" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/><path d="M11 10l1.5-1v6"/></g></symbol>
+    <symbol id="i-playpause" viewBox="0 0 24 24"><g fill="currentColor"><path d="M2.5 5.5v13l9-6.5z"/><rect x="14" y="5.5" width="2.8" height="13"/><rect x="19" y="5.5" width="2.8" height="13"/></g></symbol>
     <symbol id="i-disc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></g></symbol>
     <symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5v14M9 5v14"/><path d="M14 5.5l4.5 13"/></g></symbol>
     <symbol id="i-bass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/><path d="M3 20h18" opacity=".5"/></g></symbol>
@@ -90,7 +91,7 @@
   <div class="ambient" id="ambient"></div>
 
   <header class="top">
-    <div class="brand"><span class="brand-mark"><svg><use href="#i-logo"/></svg></span><span>FifTeam <b>Media</b></span></div>
+    <div class="brand"><span class="brand-mark"><img src="icons/logo-96.png" alt=""></span><span>FifTeam <b>Media</b></span></div>
     <div class="top-act">
       <button class="btn small" id="btn-install" aria-label="Install" hidden><svg><use href="#i-install"/></svg><span class="inst-txt">Install</span></button>
       <button class="icon-btn glass me-btn" id="btn-me" aria-label="Your profile"><span class="me-av"></span></button>
@@ -176,7 +177,7 @@
         <div class="card sec">
           <div class="src" id="rb-src">
             <div class="thumb" id="rb-thumb"></div>
-            <div class="grow"><div class="t" id="rb-title">No song chosen</div><div class="a" id="rb-artist">Pick one from your library or your files</div></div>
+            <div class="grow"><div class="t" id="rb-title">No song chosen</div><div class="a" id="rb-artist"></div></div>
           </div>
           <div class="row">
             <button class="btn small grow" id="rb-pick-lib"><svg><use href="#i-lib"/></svg>From library</button>
@@ -201,7 +202,7 @@
 
         <div class="card sec" id="rb-notes" hidden>
           <div class="sec-head"><span class="sec-ico"><svg><use href="#i-tone"/></svg></span><div class="sec-t"><b>Your notes</b></div></div>
-          <p class="status" id="rb-ne-hint">Pick a song and tap Take the bass out. Then tap the grid to place a note, drag it to move it, drag its right edge to make it longer, and pinch to zoom.</p>
+          <p class="status" id="rb-ne-hint">pick a song and tap take the bass out, then add your notes</p>
           <div class="ne" id="rb-ne" hidden></div>
           <div class="ne-sel" id="rb-ne-sel" hidden>
             <span class="ne-what" id="rb-ne-what"></span>
@@ -306,7 +307,7 @@
     </section>
 
     <section class="view" id="view-box" aria-label="Sub box designer">
-      <div class="view-inner" id="bx-root"><div><h2>Box</h2></div></div>
+      <div class="view-inner" id="bx-root"><div><h2>Box designer</h2></div></div>
     </section>
 
     <section class="view" id="view-tones" aria-label="Tone generator">
@@ -398,7 +399,7 @@
   </div>
 
   <nav class="tabs" id="tabs">
-    <a href="#player" data-v="player"><svg><use href="#i-disc"/></svg>Player</a>
+    <a href="#player" data-v="player"><svg><use href="#i-playpause"/></svg>Player</a>
     <a href="#library" data-v="library"><svg><use href="#i-lib"/></svg>Library</a>
     <a href="#rebass" data-v="rebass"><svg><use href="#i-bass"/></svg>Rebass</a>
     <a href="#social" data-v="social"><svg><use href="#i-social"/></svg>Social</a>

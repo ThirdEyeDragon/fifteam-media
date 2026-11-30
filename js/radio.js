@@ -141,7 +141,7 @@ function build() {
   const rail = h("nav", "rd-rail");
   const clock = h("div", "rd-clock"); clock.append(h("b", "", ""), h("small", "", "")); clock.id = "rd-clock";
   const nav = h("div", "rd-nav");
-  for (const [k, ico, label] of [["home", "i-disc", "Home"], ["music", "i-lib", "Music"], ["sound", "i-bass", "Sound"]]) {
+  for (const [k, ico, label] of [["home", "i-playpause", "Home"], ["music", "i-lib", "Music"], ["sound", "i-bass", "Sound"]]) {
     const b = btn("rd-navb", ico, label); b.dataset.k = k; b.append(h("span", "", label));
     b.onclick = () => { R.page = k; paintPage(); };
     nav.append(b);
@@ -290,8 +290,7 @@ function soundPage() {
   const side = h("div", "rd-sside");
   const flat = btn("rd-pill", null); flat.textContent = "Flat (all at 5)";
   flat.onclick = () => { eq.engageIfNeeded(); for (const b of ["bass", "mids", "highs"]) { eq.set(b, 5); bus.emit("eq-set", { band: b, v: 5 }); } paintSound(); };
-  const note = h("small", "rd-snote", "The same Bass, Mids and Highs as the player's knobs. The 20-band EQ is on the player screen.");
-  side.append(h("b", "", "Sound"), note, flat);
+  side.append(h("b", "", "Sound"), flat);
   pg.append(faders, side);
   return pg;
 }

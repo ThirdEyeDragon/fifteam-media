@@ -60,12 +60,10 @@ export function openSettings() {
       if (!$("set-dm-why")) return;   // (Settings closed meanwhile)
       const me = api.state.me, pr = prefsOf(me);
       pvSec.querySelectorAll("#set-dm button").forEach((b) => { b.classList.toggle("on", b.dataset.v === pr.dm); b.setAttribute("aria-checked", String(b.dataset.v === pr.dm)); });
-      $("set-dm-why").textContent = pr.dm === "all" ? "Anyone can message you."
-        : pr.dm === "req" ? "People ask first, and you say yes or no in Messages. People you follow, and people you've written to, can always message you."
-        : "Nobody can message you, and messages sent to you aren't shown.";
+      $("set-dm-why").textContent = pr.dm === "all" ? "" : pr.dm === "req" ? "people have to ask first" : "nobody can message you";
       $("set-priv").checked = !!pr.priv;
       $("set-lk").checked = !!pr.lk;
-      $("set-lk-why").textContent = pr.lk ? "Everyone who can see your page sees a Liked tab with the posts you've liked." : "Only you see the posts you've liked (the Liked tab on your page).";
+      $("set-lk-why").textContent = "";
       // the people this phone has blocked: unblock from here (or from their page)
       const bx = $("set-blocked"); bx.replaceChildren();
       const bl = blocksOf(me);
@@ -79,7 +77,7 @@ export function openSettings() {
           row.append(nm, un); bx.append(row);
         }
       }
-      $("set-priv-why").textContent = pr.priv ? "Only followers you let in see your posts and your page. New followers ask first; answer them under the bell." : "Everyone sees your posts.";
+      $("set-priv-why").textContent = pr.priv ? "only followers you accept can see your page" : "";
     };
     paintPv();
     loadMeta(15000).then(paintPv, () => {});
@@ -104,7 +102,7 @@ export function openSettings() {
     import("./cloud.js").then((cl) => {
       const why = () => {
         const st = cl.cloudStatus();
-        $("set-cloud-why").textContent = !cl.cloudOn() ? "Off: your songs stay on this device only." : st || "On: your songs are kept on your account (sealed, only your account can open them), so they're in your library on every phone and computer you sign in on. Lossless files stay lossless.";
+        $("set-cloud-why").textContent = cl.cloudOn() ? st || "" : "";
       };
       $("set-cloud").checked = cl.cloudOn();
       $("set-cloud").onchange = (e) => { cl.setCloud(e.target.checked); why(); };
@@ -126,9 +124,8 @@ export function openSettings() {
       $("set-act").checked = actWanted() && perm === "granted";
       const pill = $("set-nt-pill"); pill.textContent = on ? "On" : "Off"; pill.classList.toggle("on", on);
       $("set-nt-why").textContent = perm === "none"
-        ? (isIOS() ? "On iPhone, add FifTeam Media to your Home Screen first (Share, then Add to Home Screen), then turn this on from there." : "This browser can't show notifications.")
-        : perm === "denied" ? "Notifications are blocked for FifTeam Media. Allow them in your phone's settings, then turn this on."
-        : on || (actWanted() && perm === "granted") ? (canPush() ? "You'll get notifications even when FifTeam Media is closed." : "You'll get notifications while FifTeam Media is open or in the background.") : "";
+        ? (isIOS() ? "add the app to your home screen first (share, add to home screen)" : "this browser can't do notifications")
+        : perm === "denied" ? "notifications are blocked, turn them on in your phone settings" : "";
     };
     paintNt();
     $("set-nt").onchange = async (e) => {

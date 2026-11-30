@@ -367,7 +367,7 @@ async function paintInbox(list) {
     }
     if (convs.length) list.append(h("p", "label dm-reqh", "Messages"));
   }
-  if (!convs.length && !reqs.length) { list.append(h("p", "status", box === "market" ? "No Audio Market chats yet. Tap Message seller on a listing." : "No messages yet. Tap someone's picture in Social and choose Message, or start a group.")); return; }
+  if (!convs.length && !reqs.length) { list.append(h("p", "status", box === "market" ? "No Audio Market chats yet. Tap Message seller on a listing." : "no messages yet")); return; }
   for (const [, last] of convs) {
     if (last.g) { const g = groupOf(last.g); if (g) list.append(groupRow(g, last, r, list)); continue; }
     const other = last.f === api.state.me ? last.t : last.f, l = last.l || "";
@@ -878,7 +878,7 @@ function openGroupInfo(id) {
     const leave = h("button", "btn block dm-leave", "Leave group"); leave.type = "button"; leave.onclick = () => leaveGroup(id);
     p.append(leave);
     if (owner) { const del = h("button", "btn block danger dm-gdel", "Delete group for everyone"); del.type = "button"; del.onclick = () => deleteGroup(id); p.append(del); }
-    p.append(h("p", "status", admin ? "Admins can rename the group, add and remove people, make admins and delete any message. Messages are sealed: only the people in the group can read them." : "Messages are sealed: only the people in the group can read them. Admins can delete any message and remove people."));
+    p.append(h("p", "status", admin ? "only people in the group can read it" : "only people in the group can read it"));
   });
 }
 
