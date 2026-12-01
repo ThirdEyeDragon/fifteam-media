@@ -188,7 +188,7 @@ function build() {
   // a tap is a tap: finger down and up on the same button, hardly moved, acts at once (a browser can swallow the click
   // that should follow, e.g. straight after a fader's flicked); the click that does follow isn't counted twice
   let down = null, synth = null, synthAt = 0;
-  el.addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); down = b ? { b, x: e.clientX, y: e.clientY, t: Date.now() } : null; if (player.playing) eq.analyser(true); }, true);
+  el.addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); down = b ? { b, x: e.clientX, y: e.clientY, t: Date.now() } : null; }, true);
   el.addEventListener("pointercancel", () => (down = null), true);
   el.addEventListener("pointerup", (e) => {
     const d = down; down = null;
@@ -428,8 +428,9 @@ function loop() {
     if (!W || !H) { R.raf = requestAnimationFrame(frame); return; }
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext("2d"); g.clearRect(0, 0, W, H);
-    // (always on: the song measured as it plays, from the first moment the phone allows it)
-    const an = player.playing ? eq.analyser(true) : null;
+    // (the song's levels: read from the song itself where the knobs already have it on their path; otherwise from the
+    // song's file, at the play position, so the music itself is never moved (moving it is a gap in the music))
+    const an = player.playing ? eq.analyser(false) || fileLevels() : null;
     if (an) {
       if (!data || data.length !== an.frequencyBinCount) data = new Uint8Array(an.frequencyBinCount);
       an.getByteFrequencyData(data);
@@ -458,13 +459,50 @@ function loop() {
     g.save(); g.beginPath(); path(); g.lineWidth = 2.5 * dpr; g.lineJoin = "round"; g.lineCap = "round"; g.strokeStyle = across;
     g.shadowColor = "rgba(160, 110, 255, 0.9)"; g.shadowBlur = 12 * dpr; g.stroke(); g.restore();
     g.fillStyle = "rgba(190, 196, 255, 0.12)"; g.fillRect(0, base, W, 1 * dpr);
-    if (!an && player.playing) {
-      g.fillStyle = "rgba(190, 196, 255, 0.6)"; g.font = `600 ${12 * dpr}px Inter, system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText("Tap anywhere to show the levels", W / 2, H / 2);
-    }
     if (player.playing || R.bars.some((v) => v > 0.01)) R.raf = requestAnimationFrame(frame);
   };
   R.raf = requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------------------------------- levels from the file
+// The song playing, decoded once (one channel, 24 kHz: enough for the levels), and at each frame the spectrum of the
+// moment it's at, like an analyser on the music would give, without touching the music.
+const FL = { id: "", pcm: null, sr: 24000, busy: "", re: new Float32Array(2048), im: new Float32Array(2048), win: null };
+function fileLevels() {
+  const t = player.current;
+  if (!t) return null;
+  if (FL.id !== t.id) {
+    if (FL.busy !== t.id) {
+      FL.busy = t.id; FL.pcm = null;
+      store.blobFor(t).then(async (blob) => {
+        if (!blob) return;
+        const ctx = new OfflineAudioContext(1, 1, FL.sr), buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+        const pcm = new Float32Array(buf.length);
+        for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) pcm[i] += d[i] / buf.numberOfChannels; }
+        if (FL.busy === t.id) { FL.pcm = pcm; FL.id = t.id; }
+      }).catch(() => {});
+    }
+    return null;
+  }
+  const N = 2048;
+  if (!FL.win) { FL.win = new Float32Array(N); for (let i = 0; i < N; i++) FL.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)); }
+  return {
+    frequencyBinCount: N / 2, context: { sampleRate: FL.sr },
+    getByteFrequencyData(out) {
+      const end = Math.floor((player.audio.currentTime || 0) * FL.sr), pcm = FL.pcm, re = FL.re, im = FL.im;
+      for (let i = 0; i < N; i++) { const k = end - N + i; re[i] = (k >= 0 && k < pcm.length ? pcm[k] : 0) * FL.win[i]; im[i] = 0; }
+      for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x; } }
+      for (let len = 2; len <= N; len <<= 1) {
+        const a = (-2 * Math.PI) / len, wr = Math.cos(a), wi = Math.sin(a);
+        for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) {
+          const p = i + k, q = p + len / 2, vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr;
+          re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi;
+          const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
+      }
+      // (as an analyser shows it: -95 to -6 dB across 0 to 255)
+      for (let k = 0; k < out.length; k++) { const m = Math.hypot(re[k], im[k]) / (N / 4), db = 20 * Math.log10(m + 1e-12); out[k] = Math.max(0, Math.min(255, Math.round(((db + 95) / 89) * 255))); }
+    },
+  };
 }
 
 export function initRadio() {

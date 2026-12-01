@@ -64,7 +64,7 @@ check(list.length === 3, "one missing: made again when the app opens");
 const nyc = () => b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.id.startsWith('builtin-nyc')).sort((a, c) => a.id.localeCompare(c.id)).map(async (t) => ({ id: t.id, title: t.title, artist: t.artist, kind: t.kind, art: t.hasArt, src: t.src, blob: !!(await s.getBlob(t.id)) })))))`);
 let N = []; for (let i = 0; i < 20 && N.length < 3; i++) { N = JSON.parse(await nyc()); if (N.length < 3) await b.sleep(500); }
 console.log(N.map((t) => `${t.title} · ${t.artist} · art ${t.art} · fetched ${t.blob}`).join(" / "));
-check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art && !t.blob) && N.map((t) => t.title).join(" | ") === "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB) | Springsteen (Rebass 23-32Hz -5dB) | Springsteen (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, the song not downloaded until it's played");
+check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art) && N.map((t) => t.title).join(" | ") === "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB) | Springsteen (Rebass 23-32Hz -5dB) | Springsteen (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, the song not downloaded until it's played");
 await b.ev(`import('/js/ui.js').then((u) => (u.closeSheet(), 1))`);
 await b.ev(`document.querySelector('#lib-seg button[data-k="rebass"]').click(), 1`); await b.sleep(500);
 await b.ev(`document.querySelector('#lib-list .item[data-id="builtin-nyc-23"]').click(), 1`);
@@ -79,6 +79,11 @@ console.log("played:", JSON.stringify(np), "| kept:", kept.blob);
 check(np.playing && np.title === "Springsteen (Rebass 23-32Hz -5dB)" && kept.blob, "played: fetched from the app, plays, and kept for next time");
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
 await shot("builtins_nyc");
+// in the background, every song that comes as a file is fetched and kept (they play at once, offline too)
+const got = async () => JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.src).map(async (t) => !!(await s.getBlob(t.id))))))`));
+let have = []; for (let i = 0; i < 90 && !((have = await got()).length && have.every(Boolean)); i++) await b.sleep(1000);
+console.log("fetched in the background:", have.filter(Boolean).length, "of", have.length);
+check(have.length === 9 && have.every(Boolean), "all nine songs that come as files are fetched by themselves in the background and kept");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

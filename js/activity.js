@@ -93,7 +93,7 @@ function paintList(box, list, read) {
 /** Where it happened: their page (a follow), the post's comments, or (a like on the post) the post itself. */
 function go(it) {
   if (it.kind === "follow") { openProfile({ by: it.who, user: it.name }); return; }
-  if (it.kind === "like" || it.kind === "share" || it.kind === "post") { api.showPost(it.post.id); return; }
+  if (it.kind === "like" || it.kind === "share" || it.kind === "post") { api.goToPost(it.post.id, it.kind); return; }
   location.hash = "#social";
   api.openComments(it.post.id);
 }

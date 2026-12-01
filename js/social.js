@@ -4,7 +4,7 @@
 //   own message when it comes into view (file links expire, so they are always fetched fresh). A message deleted on
 //   the service is gone from the feed.
 //   Everything from other people is shown as text (textContent), never as markup. @mentions never ping anyone.
-import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer, chooseMedia } from "./ui.js";
 import { downloadAllowed, noteDownload } from "./premium.js";
 import * as store from "./store.js";
 import { library } from "./library.js";
@@ -48,13 +48,15 @@ async function config() {
   const c = await r.json();
   if (!c.hook || !c.key || !c.index) throw new Error("setup");
   // (the key is kept reversed in the file, so robots that search code for links don't pick it up)
-  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", accounts: c.accounts || "" };
+  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", accounts: c.accounts || "",
+    // (#flood: the songs people load into their libraries, kept out of the main channel)
+    flood: c.flood && c.flood.hook && c.flood.key ? `https://discord.com/api/v10/webhooks/${c.flood.hook}/${atob(c.flood.key).split("").reverse().join("")}` : "" };
   return S.cfg;
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A request to the feed service, waiting and trying again if it says "slow down". */
-async function dc(path, { method = "GET", form, json, low = false } = {}) {
-  const { base } = await config();
+async function dc(path, { method = "GET", form, json, low = false, ch = "" } = {}) {
+  const cfg = await config(), base = ch === "flood" && cfg.flood ? cfg.flood : cfg.base;
   for (let attempt = 0; attempt < 5; attempt++) {
     let r;
     try {
@@ -1198,6 +1200,30 @@ function postMenu(p) {
   });
 }
 const postNow = (id) => S.feed.find((x) => x.id === id);
+/**
+ * Straight to a post from a notification (or Activity), not down the feed: a comment or a reply, its comments; a like
+ * or a share of your post, that post on your page; anything else (someone you follow posted), the post on its own.
+ */
+async function goToPost(id, how = "") {
+  location.hash = "#social";
+  try { await ensureProfiles(); } catch {}
+  if (how === "c") { openComments(id); return; }
+  let p = postNow(id);
+  if (!p) { try { await refresh(); } catch {} p = postNow(id); }
+  if (!p || !visible(p)) { showPost(id); return; }
+  const onPage = p.image || p.video || (p.media && p.media.length) || p.song || p.playlist;
+  if ((how === "like" || how === "share") && mineAs(p) && onPage) { (await import("./profile.js")).openPostOnProfile(p); return; }
+  openPostSheet(p);
+}
+/** One post on its own, over everything. */
+function openPostSheet(p) {
+  openSheet((panel) => {
+    panel.classList.add("so-onepost");
+    const c = postCard(p);
+    panel.append(c);
+    if (c._fill && !c._filled) { c._filled = true; c._fill(); }
+  });
+}
 /** A post's comments, in a panel: each with its replies under it, likes, Reply; your own can be deleted. */
 function openComments(id) {
   S.cs = { id, reply: null };
@@ -1754,7 +1780,7 @@ function composer(preset) {
     const ai = h("button", "btn small"); ai.append(icon("i-image"), "Pictures");
     ai.onclick = async () => {
       if (items.length >= MAX_ITEMS) { toast(`Up to ${MAX_ITEMS} pictures and videos`); return; }
-      const fs = await pickMany("image/*");
+      const fs = await chooseMedia({ video: false, many: true });
       for (const f of fs.slice(0, MAX_ITEMS - items.length)) { try { items.push({ k: "i", blob: await fitJpeg(f, 1600) }); } catch { toast("Couldn't read that picture"); } }
       if (fs.length > MAX_ITEMS - items.length + fs.length) toast(`Up to ${MAX_ITEMS} pictures and videos`);
       paint();
@@ -1763,7 +1789,7 @@ function composer(preset) {
     av.onclick = async () => {
       if (items.length >= MAX_ITEMS) { toast(`Up to ${MAX_ITEMS} pictures and videos`); return; }
       if (song) { toast("A post can have videos or a song"); return; }
-      const f = await pickAny("video/*"); if (!f) return;
+      const f = (await chooseMedia({ photo: false }))[0]; if (!f) return;
       try {
         const d = await videoInfo(f);
         if (d.duration + vids().reduce((a, v) => a + v.duration, 0) > MAX_VIDEO_SEC) { toast(`Videos up to ${MAX_VIDEO_SEC / 60} minutes in all`); return; }
@@ -2136,13 +2162,13 @@ export function initSocial() {
   // a tap on a notification: that post (or its comments), the requests, or the activity
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
     const d = e.data || {};
-    if (d.type === "open-post" && /^\d{5,25}$/.test(d.post || "")) { location.hash = "#social"; ensureProfiles().catch(() => {}).then(() => (d.c ? openComments(d.post) : showPost(d.post))); }
+    if (d.type === "open-post" && /^\d{5,25}$/.test(d.post || "")) { location.hash = "#social"; goToPost(d.post, d.c ? "c" : String(d.k || "")); }
     else if (d.type === "open-activity") { location.hash = "#social"; openActivity(); }
   });
   const q = new URLSearchParams(location.search), wantPost = q.get("post");
   if ((wantPost && /^\d{5,25}$/.test(wantPost)) || q.has("act")) {
     history.replaceState(null, "", location.pathname + "#social");
-    setTimeout(async () => { try { await ensureProfiles(); } catch {} if (wantPost) { if (q.has("c")) openComments(wantPost); else showPost(wantPost); } else openActivity(); }, 1200);
+    setTimeout(async () => { try { await ensureProfiles(); } catch {} if (wantPost) goToPost(wantPost, q.has("c") ? "c" : q.get("k") || ""); else openActivity(); }, 1200);
   }
 }
 /** The profiles (and this phone's on them, with its key for messages), loaded if they haven't been (fresh: unless just now). */
@@ -2188,5 +2214,5 @@ function showPost(id) {
   }, 350);
 }
 function editName() { closeSheet(); S.editingName = true; if (location.hash !== "#social") location.hash = "#social"; render(); setTimeout(() => { const i = document.querySelector("#so-body .so-nameform input"); if (i) { i.focus(); i.select(); } }, 120); }
-export const api = { setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
+export const api = { goToPost, setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
 export const social = { state: S, prepareVideo };

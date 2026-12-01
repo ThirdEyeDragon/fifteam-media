@@ -130,7 +130,10 @@ function discord(method, url, headers, body) {
 }
 
 const b = await browser({ profile: mkdtempSync(join(tmpdir(), "ft-so-")) });
-const { ev, send, sleep } = b;
+const { send, sleep } = b;
+// (the photo/video menu, when something opens it: "Choose from your phone" tapped, as a person would, so the file
+// chooser opens and is answered here)
+const ev = async (x) => { const r = await b.ev(x); if (((await b.send("Runtime.evaluate", { expression: `!!document.querySelector('.media-pick') && !window.__noAutoPick`, returnByValue: true })).result || {}).result?.value) await b.ev(`[...document.querySelectorAll('.media-pick-item')].find((x) => /Choose from your phone/.test(x.textContent)).click(), 1`); return r; };
 const CORS = [{ name: "Access-Control-Allow-Origin", value: "*" }, { name: "Access-Control-Allow-Headers", value: "Content-Type" }, { name: "Access-Control-Allow-Methods", value: "GET, POST, PATCH, DELETE, OPTIONS" }];
 b.on(async (m) => {
   if (m.method !== "Fetch.requestPaused") return;
@@ -1273,6 +1276,37 @@ try {
   await ev(`document.getElementById('np-knob-lock').click(), 1`);
   await turn("ArrowUp"); const v2 = await knob(); await turn("ArrowDown");
   console.log(`knob lock: locked ${v0} -> ${v1} (no change), unlocked -> ${v2}`);
+  // the photo/video menu: a new photo or video from the camera, or one from the phone
+  {
+    await ev(`(window.__noAutoPick = true, import('./js/ui.js').then((u) => { window.__mp = u.chooseMedia({ video: true }); return 1; }))`); await sleep(300);
+    const items = await ev(`[...document.querySelectorAll('.media-pick-item')].map((x) => x.textContent).join(' | ')`);
+    await ev(`[...document.querySelectorAll('.media-pick-item')].find((x) => x.textContent === 'Cancel').click(), 1`);
+    const left = await ev(`window.__mp.then((f) => f.length)`);
+    const photoOnly = await ev(`import('./js/ui.js').then((u) => { u.chooseMedia({ video: false }); return [...document.querySelectorAll('.media-pick-item')].map((x) => x.textContent).join(' | '); })`);
+    await ev(`(document.querySelector('.media-pick').remove(), window.__noAutoPick = false, 1)`);
+    console.log("photo/video menu:", items, "| pictures only:", photoOnly);
+    check(items === "Take a photo | Record a video | Choose from your phone | Cancel" && left === 0 && !/Record a video/.test(photoOnly), "posts and messages: take a photo, record a video, or choose from the phone (pictures only: no video)");
+  }
+  // a notification tapped: straight to it (not down the feed): comments; your post on your page (a like); the post on its own
+  {
+    const mineP = await ev(`import('./js/social.js').then((m) => (m.api.state.feed.find((p) => m.api.mineAs(p) && (p.image || p.media.length || p.song)) || {}).id || '')`);
+    const otherP = await ev(`import('./js/social.js').then((m) => (m.api.state.feed.find((p) => !m.api.mineAs(p)) || {}).id || '')`);
+    await ev(`import('./js/social.js').then((m) => m.api.goToPost(${JSON.stringify(otherP)}, 'c')).then(() => 1)`); await sleep(1200);
+    const toComments = await ev(`!!document.querySelector('#sheet.open .cs-list, #sheet.open .cs-form, #sheet.open [class*="cs-"]')`);
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+    await ev(`import('./js/social.js').then((m) => m.api.goToPost(${JSON.stringify(otherP)}, 'post')).then(() => 1)`); await sleep(1200);
+    const alone = await ev(`!!document.querySelector('#sheet.open .so-onepost .so-post[data-id="${otherP}"]')`);
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+    let onPage = "no post of hers with a picture or song";
+    if (mineP) {
+      await ev(`import('./js/social.js').then((m) => m.api.goToPost(${JSON.stringify(mineP)}, 'like')).then(() => 1)`); await sleep(1800);
+      onPage = await ev(`(!!document.querySelector('#sheet.open .pf-body') ? 'her page' : '') + (document.getElementById('viewer') ? ' + the post full screen' : document.querySelector('.pf-flash') ? ' + the song picked out' : '')`);
+      await ev(`(document.getElementById('viewer') && document.getElementById('viewer').click(), 1)`); await sleep(300);
+      await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+    }
+    console.log("notification taps: comments", toComments, "| a new post on its own", alone, "| a like on hers:", onPage);
+    check(toComments && alone && (!mineP || /her page \+/.test(onPage)), "a notification goes straight there: the comments, the post on its own, or (a like) her post on her page");
+  }
   check(v0 === v1 && v2 !== v1, "the lock holds the knobs");
   console.log(b.errors.length ? "ERRORS:\n" + b.errors.join("\n") : "errors: none");
   check(!b.errors.filter((e) => !/Failed to load resource|play\(\)|NotSupportedError|no supported source/i.test(e)).length, "browser errors");

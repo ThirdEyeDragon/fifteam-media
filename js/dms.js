@@ -13,7 +13,7 @@
 // whoever sealed it; its messages are sealed with it. Admins rename it, add people, remove members (a new key then, for
 // the members left), make admins and delete any message; members leave; the owner deletes it. The server checks every
 // change against the account that made it.
-import { $, toast, openSheet, closeSheet, fmtTime, placeholderArt, bus } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, placeholderArt, bus, chooseMedia } from "./ui.js";
 import { api } from "./social.js";
 import { dmState, dmRequests, answerDm, blocked, followingOf } from "./meta.js";
 import { bannedPhones } from "./ban.js";
@@ -441,9 +441,8 @@ export async function openChat(other, l = "") {
     const go = h("button", "btn primary small", "Send"); go.type = "submit";
     const at = h("button", "btn small dm-attach"); at.type = "button"; at.setAttribute("aria-label", "Send a photo or video"); at.append(api.icon("i-image"));
     at.onclick = () => {
-      const pick = document.createElement("input"); pick.type = "file"; pick.accept = "image/*,video/*";
-      pick.onchange = async () => {
-        const file = pick.files && pick.files[0]; if (!file) return;
+      chooseMedia().then(async (fs) => {
+        const file = fs[0]; if (!file) return;
         const words = inp.value.trim();
         if (words && offensive(words)) { toast(OFFENSIVE, 3500); return; }
         at.disabled = true; const was = inp.placeholder;
@@ -454,8 +453,7 @@ export async function openChat(other, l = "") {
           await send(other, words, l, { i });
         } catch (e) { toast(e.message === "nokey" ? `${nameOf(other)} needs to open FifTeam Media once more first.` : e.message || "Couldn't send that. Try again.", 3500); }
         at.disabled = false; inp.placeholder = was;
-      };
-      pick.click();
+      });
     };
     f.append(at, inp, go);
     f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; if (offensive(v)) { toast(OFFENSIVE, 3500); return; } inp.value = ""; send(other, v, l); };
@@ -695,17 +693,15 @@ export async function openGroup(id) {
     const go = h("button", "btn primary small", "Send"); go.type = "submit";
     const at = h("button", "btn small dm-attach"); at.type = "button"; at.setAttribute("aria-label", "Send a photo or video"); at.append(api.icon("i-image"));
     at.onclick = () => {
-      const pick = document.createElement("input"); pick.type = "file"; pick.accept = "image/*,video/*";
-      pick.onchange = async () => {
-        const file = pick.files && pick.files[0]; if (!file) return;
+      chooseMedia().then(async (fs) => {
+        const file = fs[0]; if (!file) return;
         const words = inp.value.trim();
         if (words && offensive(words)) { toast(OFFENSIVE, 3500); return; }
         at.disabled = true; const was = inp.placeholder;
         try { const i = await upMedia(to, file, (x) => { inp.placeholder = x; }); inp.value = ""; await send(to, words, "", { i }); }
         catch (e) { toast(e.message === "nokey" ? "This group's key isn't on this phone yet." : e.message || "Couldn't send that. Try again.", 3500); }
         at.disabled = false; inp.placeholder = was;
-      };
-      pick.click();
+      });
     };
     f.append(at, inp, go);
     f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; if (offensive(v)) { toast(OFFENSIVE, 3500); return; } inp.value = ""; send(to, v); };

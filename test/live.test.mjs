@@ -372,7 +372,7 @@ try {
   check(moreMenu.includes("See their page") && moreMenu.includes("Report Alice") && moreMenu.includes("Block Alice"), "in a chat: ⋯ to see their page, report or block them");
   await B.send("Page.setInterceptFileChooserDialog", { enabled: true });
   let chooser = null; B.on((m) => { if (m.method === "Page.fileChooserOpened") chooser = m.params; });
-  await B.ev(`document.querySelector('#sheet-panel .dm-attach').click(), 1`);
+  await B.ev(`document.querySelector('#sheet-panel .dm-attach').click(), 1`); await sleep(300); await B.ev(`[...document.querySelectorAll('.media-pick-item')].find((x) => /Choose from your phone/.test(x.textContent)).click(), 1`);
   for (let i = 0; i < 40 && !chooser; i++) await sleep(100);
   const picFile = join(dir, "photo.jpg");
   const png = await B.ev(`(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 320, 0); gr.addColorStop(0, '#2f78ff'); gr.addColorStop(1, '#bb4dff'); g.fillStyle = gr; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.fillText('FT', 110, 140); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; })()`);

@@ -48,7 +48,7 @@ check(st1.playing && st1.title === st1.cur && st1.icon === "#i-pause", "Play: it
   const route = await b.ev(`import('/js/eq.js').then(({ eq }) => eq.route + ' ' + JSON.stringify(eq.values))`);
   console.log("levels with nothing set:", r.toFixed(2), "of the height |", route);
   check(r > 0.25, "the levels move by themselves (no Sound setting changed first)");
-  check(/^direct/.test(route), "and the song plays as it is (nothing added: the direct route)");
+  check(/^untouched/.test(route), "and the song plays as it is: not even moved onto a sound path (the levels come from its file)");
   await shot("radio_levels_default"); }
 // hold preset 1: saved there
 const p = await tap("#rd-presets .rd-pre"); await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p.x, y: p.y }] }); await b.sleep(900); await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await b.sleep(400);
@@ -220,6 +220,19 @@ await tilt(0, -90);                                      // (the top turned to t
 check((await radioOn()) && /rotate\(90deg\)/.test(await rotOf()), "sideways the other way: turned the other way");
 await tilt(0, 0);
 check(!(await radioOn()), "laid flat: the app");
+await sideways(false); await b.sleep(800);
+// playing upright first: turned sideways, the music carries straight on (no gap: it's already on the path the radio's
+// levels read, and the audio isn't moved)
+await b.ev(`import('/js/player.js').then(({ player }) => { const L = player; return import('/js/library.js').then((Lib) => { const t = Lib.library.songs()[0]; player.playFrom([t.id], t.id); window.__au = player.audio; return 1; }); })`);
+await b.sleep(1500);
+const rBefore = JSON.parse(await b.ev(`import('/js/eq.js').then(({ eq }) => JSON.stringify({ route: eq.route, t: window.__au.currentTime }))`));
+const gaps = await b.ev(`(() => { window.__gaps = 0; const a = window.__au; a.addEventListener('waiting', () => window.__gaps++); a.addEventListener('pause', () => window.__gaps++); return 1; })()`);
+await sideways(true); await b.sleep(1500);
+const rAfter = JSON.parse(await b.ev(`import('/js/eq.js').then(({ eq }) => JSON.stringify({ route: eq.route, t: window.__au.currentTime, gaps: window.__gaps, playing: !window.__au.paused }))`));
+console.log("upright then sideways:", JSON.stringify(rBefore), "->", JSON.stringify(rAfter));
+check(rAfter.route === rBefore.route && rAfter.playing && rAfter.gaps === 0 && rAfter.t > rBefore.t + 1, "playing, then turned to radio mode: the music carries straight on (the music isn't moved at all, no pause)");
+await sideways(false); await b.sleep(500);
+await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`); await b.sleep(300);
 const errs = b.errors.filter((e) => !/favicon|net::ERR|Failed to load resource/.test(e));
 console.log("errors:", errs.join(" | ") || "none");
 check(!errs.length, "no errors");

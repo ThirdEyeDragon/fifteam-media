@@ -54,6 +54,8 @@ async function upload(meta) {
   const a = await social(); await a.config();
   const parts = [], ivs = [];
   let art = null;
+  // (into #flood when the app has it; songs that went up before stay where they are, and say which channel they're in)
+  const ch = (await a.config()).flood ? "flood" : "";
   try {
     for (let off = 0, k = 0; off < blob.size; off += PART, k++) {
       const s = await seal(await blob.slice(off, off + PART).arrayBuffer());
@@ -65,19 +67,19 @@ async function upload(meta) {
       const fd = new FormData();
       fd.append("payload_json", JSON.stringify({ content: "FifTeam library file (sealed: only its owner's account can open it)", username: "FifTeam", allowed_mentions: { parse: [] }, attachments: files.map(([n], i) => ({ id: i, filename: n })) }));
       files.forEach(([n, b], i) => fd.append(`files[${i}]`, b, n));
-      const msg = await a.dc("?wait=true", { method: "POST", form: fd, low: true });
+      const msg = await a.dc("?wait=true", { method: "POST", form: fd, low: true, ch });
       parts.push(msg.id); ivs.push(s.iv);
       if (k === 0 && art) art.m = msg.id;
     }
     const item = { id: meta.id, kind: meta.kind || "song", title: meta.title, artist: meta.artist || "", album: meta.album || "", duration: meta.duration || 0, size: blob.size,
-      type: meta.type || blob.type || "", fileName: meta.fileName || "", added: meta.added || Date.now(), note: meta.note || "", parts, ivs, part: PART, ...(art ? { art } : {}), ...(meta.q ? { q: meta.q } : {}) };
+      type: meta.type || blob.type || "", fileName: meta.fileName || "", added: meta.added || Date.now(), note: meta.note || "", parts, ivs, part: PART, ...(ch ? { ch } : {}), ...(art ? { art } : {}), ...(meta.q ? { q: meta.q } : {}) };
     await call("/v1/library/put", { item });
     C.items.set(item.id, item);
     meta.cloud = 1; await store.updateTrack(meta);
     return true;
   } catch (e) {
     // (not taken: the parts that went up come down again)
-    for (const m of parts) a.dc(`/messages/${m}`, { method: "DELETE", low: true }).catch(() => {});
+    for (const m of parts) a.dc(`/messages/${m}`, { method: "DELETE", low: true, ch }).catch(() => {});
     throw e;
   }
 }
@@ -91,7 +93,7 @@ export async function fetchSong(meta, onProgress) {
   const chunks = [];
   for (let k = 0; k < it.parts.length; k++) {
     onProgress && onProgress(k, it.parts.length);
-    const msg = await a.dc(`/messages/${it.parts[k]}`);
+    const msg = await a.dc(`/messages/${it.parts[k]}`, { ch: it.ch || "" });
     const f = (msg.attachments || []).find((x) => x.filename && x.filename.startsWith(`l${k}-`));
     if (!f) throw new Error("Part of that song is missing.");
     const r = await fetch(f.url, { cache: "no-store" });
@@ -116,7 +118,7 @@ export async function removeSong(id) {
   try {
     const r = await call("/v1/library/del", { id });
     const a = await social(); await a.config();
-    for (const m of r.parts || []) a.dc(`/messages/${m}`, { method: "DELETE", low: true }).catch(() => {});
+    for (const m of r.parts || []) a.dc(`/messages/${m}`, { method: "DELETE", low: true, ch: r.ch || "" }).catch(() => {});
     C.items.delete(id);
   } catch {}
 }
@@ -169,7 +171,7 @@ async function fetchCovers(list, refresh) {
   for (const t of list) {
     const it = C.items.get(t.id);
     try {
-      const msg = await a.dc(`/messages/${it.art.m}`), c = (msg.attachments || []).find((x) => x.filename === "c-x.mp4");
+      const msg = await a.dc(`/messages/${it.art.m}`, { ch: it.ch || "" }), c = (msg.attachments || []).find((x) => x.filename === "c-x.mp4");
       if (!c) continue;
       const r = await fetch(c.url, { cache: "no-store" });
       if (!r.ok) continue;

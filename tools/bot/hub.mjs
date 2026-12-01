@@ -48,7 +48,7 @@ export function cleanLibItem(x) {
   return {
     id, kind: ["song", "rebass", "tone"].includes(x.kind) ? x.kind : "song", title: s(x.title, 200), artist: s(x.artist, 200), album: s(x.album, 200),
     duration: Math.max(0, +x.duration || 0), size: Math.max(0, Math.min(6e9, +x.size || 0)), type: s(x.type, 60), fileName: s(x.fileName, 200),
-    added: +x.added || Date.now(), note: s(x.note, 120), parts, ivs, part: Math.max(1, +x.part || 0),
+    added: +x.added || Date.now(), note: s(x.note, 120), parts, ivs, part: Math.max(1, +x.part || 0), ...(x.ch === "flood" ? { ch: "flood" } : {}),
     ...(x.art && POST.test(String(x.art.m || "")) ? { art: { m: String(x.art.m), iv: s(x.art.iv, 24) } } : {}),
     ...(q.codec ? { q: { lossless: !!q.lossless, codec: s(q.codec, 16), bits: +q.bits || 0, rate: +q.rate || 0, ch: +q.ch || 0, kbps: +q.kbps || 0 } } : {}),
   };
@@ -579,8 +579,8 @@ export class Hub extends DurableObject {
         // (a new post, made just now: its poster's followers, below)
         if (!was) { if (p && PHONE.test(p.by || "") && Date.now() - (+p.at || 0) < 15 * 60e3 && !banned[p.by]) fresh.push(p); continue; }
         const owner = p.by, liked = new Set(arr(was.likes)), shared = new Set(arr(was.shares));
-        for (const who of arr(p.likes)) if (!liked.has(who) && ok(who, owner)) notes.push({ to: owner, kind: "act", title: name(who), body: "Liked your post", tag: `like-${p.id}`, data: { post: p.id } });
-        for (const who of arr(p.shares)) if (!shared.has(who) && ok(who, owner)) notes.push({ to: owner, kind: "act", title: name(who), body: "Shared your post", tag: `share-${p.id}`, data: { post: p.id } });
+        for (const who of arr(p.likes)) if (!liked.has(who) && ok(who, owner)) notes.push({ to: owner, kind: "act", title: name(who), body: "Liked your post", tag: `like-${p.id}`, data: { post: p.id, k: "like" } });
+        for (const who of arr(p.shares)) if (!shared.has(who) && ok(who, owner)) notes.push({ to: owner, kind: "act", title: name(who), body: "Shared your post", tag: `share-${p.id}`, data: { post: p.id, k: "share" } });
         const old = new Set(arr(was.comments).map((c) => c.id)), comments = arr(p.comments);
         for (const c of comments) {
           if (old.has(c.id)) continue;
@@ -605,7 +605,7 @@ export class Hub extends DurableObject {
     for (const p of posts) {
       const by = p.by, priv = obj(prefs[by]).priv;
       const what = p.text ? `Posted: ${String(p.text).replace(/\s+/g, " ").slice(0, 100)}` : p.song ? `Posted a song: ${String(p.song.title || "").slice(0, 80)}` : p.playlist ? "Shared a playlist" : p.box ? "Shared a box" : p.video || (p.media && p.media.length) ? "Posted a video or pictures" : p.image ? "Posted a picture" : "Made a new post";
-      const note = { title: name(by, p.user), body: what, tag: `post-${p.id}`, data: { post: p.id } };
+      const note = { title: name(by, p.user), body: what, tag: `post-${p.id}`, data: { post: p.id, k: "post" } };
       for (const [who, list] of Object.entries(follows)) {
         if (!arr(list).includes(by) || !ok(by, who) || arr(pmute[who]).includes(by)) continue;
         if (priv && !arr(fok[by]).includes(who)) continue;                       // (a private account: only those let in)
@@ -876,7 +876,7 @@ export class Hub extends DurableObject {
     await this.ctx.storage.put(`libx:${uid}:${String(id || "").slice(0, 40)}`, Date.now());
     if (!it) return { status: 200, parts: [] };
     await this.ctx.storage.delete(k);
-    return { status: 200, parts: [...arr(it.parts), ...(it.art && it.art.m ? [it.art.m] : [])] };
+    return { status: 200, parts: [...arr(it.parts), ...(it.art && it.art.m ? [it.art.m] : [])], ...(it.ch ? { ch: it.ch } : {}) };
   }
 
   // ---------------------------------------------------------------- live streams

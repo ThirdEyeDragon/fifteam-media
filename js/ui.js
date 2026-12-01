@@ -200,3 +200,28 @@ export function onSeg(seg, fn) {
   });
 }
 export function setSeg(seg, k) { seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.k === k)); }
+
+/**
+ * A photo or video for a post or a message: take a new one with the camera, or choose from the phone. `photo` and
+ * `video` say which can be taken; `many` lets several be chosen. Resolves with the files (none if cancelled).
+ */
+export function chooseMedia({ photo = true, video = true, many = false } = {}) {
+  return new Promise((res) => {
+    const pick = (accept, capture) => {
+      const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = many && !capture;
+      if (capture) i.setAttribute("capture", "environment");
+      let done = false; const end = (fs) => { if (!done) { done = true; res(fs); } };
+      i.onchange = () => end([...(i.files || [])]); i.addEventListener("cancel", () => end([])); i.click();
+    };
+    const m = document.createElement("div"); m.className = "media-pick";
+    const box = document.createElement("div"); box.className = "media-pick-box";
+    const close = () => m.remove();
+    const item = (label, ico, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "media-pick-item"; b.innerHTML = `<svg><use href="#${ico}"/></svg>`; b.append(label); b.onclick = () => { close(); fn(); }; box.append(b); };
+    if (photo) item("Take a photo", "i-camera", () => pick("image/*", true));
+    if (video) item("Record a video", "i-video", () => pick("video/*", true));
+    item("Choose from your phone", "i-image", () => pick([photo && "image/*", video && "video/*"].filter(Boolean).join(","), false));
+    const no = document.createElement("button"); no.type = "button"; no.className = "media-pick-item media-pick-no"; no.textContent = "Cancel"; no.onclick = () => { close(); res([]); }; box.append(no);
+    m.append(box); m.onclick = (e) => { if (e.target === m) { close(); res([]); } };
+    document.body.append(m);
+  });
+}

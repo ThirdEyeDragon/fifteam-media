@@ -87,3 +87,22 @@ async function ensureSongs(have) {
   }
   return n;
 }
+
+/**
+ * The songs that come as files, all fetched in the background once the app has settled, one at a time, so they're on
+ * the phone and play at once (offline too) instead of loading the first time. Not over mobile data where the phone says
+ * so (it waits for Wi-Fi), not with Data Saver on, and only with room to spare. Each one is kept from then on.
+ */
+export async function preloadSongs() {
+  const c = navigator.connection || {};
+  if (c.saveData || c.type === "cellular") return 0;
+  try { const e = await navigator.storage.estimate(); const need = SONGS.reduce((n, b) => n + b.size, 0); if (e.quota && e.quota - e.usage < need * 1.5) return 0; } catch {}
+  let n = 0;
+  for (const b of SONGS) {
+    let t; try { t = (await store.listTracks()).find((x) => x.id === b.id); } catch { return n; }
+    if (!t || !t.src || (await store.getBlob(t.id))) continue;
+    try { await store.blobFor(t); n++; } catch { return n; }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return n;
+}

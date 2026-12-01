@@ -1,6 +1,6 @@
 // FifTeam Media's service worker: the app works offline, and audio files shared to it from other apps (Android) land in
 // its inbox. Bump VERSION whenever the app's files change.
-const VERSION = "fifteam-v82";
+const VERSION = "fifteam-v83";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
@@ -54,12 +54,12 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const data = e.notification.data || {}, dm = data.dm, l = data.l || "", post = data.post || "", g = data.g || "";
-  const msg = data.live ? { type: "open-live", live: data.live } : g ? { type: "open-group", g } : dm ? { type: "open-dm", dm, l } : post ? { type: "open-post", post, c: !!data.c } : data.inbox ? { type: "open-inbox" } : { type: "open-activity" };
+  const msg = data.live ? { type: "open-live", live: data.live } : g ? { type: "open-group", g } : dm ? { type: "open-dm", dm, l } : post ? { type: "open-post", post, c: !!data.c, k: String(data.k || "") } : data.inbox ? { type: "open-inbox" } : { type: "open-activity" };
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const w = wins.find((c) => c.url.startsWith(self.registration.scope)) || wins[0];
     if (w) { try { await w.focus(); } catch {} w.postMessage(msg); return; }
-    const q = data.live ? "?live=" + encodeURIComponent(data.live) : g ? "?g=" + encodeURIComponent(g) : dm ? "?dm=" + encodeURIComponent(dm) + (l ? "&l=" + encodeURIComponent(l) : "") : post ? "?post=" + encodeURIComponent(post) + (data.c ? "&c=1" : "") : data.inbox ? "?inbox=1" : "?act=1";
+    const q = data.live ? "?live=" + encodeURIComponent(data.live) : g ? "?g=" + encodeURIComponent(g) : dm ? "?dm=" + encodeURIComponent(dm) + (l ? "&l=" + encodeURIComponent(l) : "") : post ? "?post=" + encodeURIComponent(post) + (data.c ? "&c=1" : data.k ? "&k=" + encodeURIComponent(data.k) : "") : data.inbox ? "?inbox=1" : "?act=1";
     await self.clients.openWindow(self.registration.scope + q + "#social");
   })());
 });

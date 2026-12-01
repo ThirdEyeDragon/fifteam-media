@@ -332,3 +332,17 @@ function people(title, list) {
     }
   });
 }
+
+/** Your post (from a like or a share of it): your page, open on its tab, the post shown (a picture or video, full
+ * screen over the page; a song, picked out in the list). */
+export function openPostOnProfile(p) {
+  openProfile({ by: p.by, user: p.user });
+  const media = !!(p.image || p.video || (p.media && p.media.length));
+  P.tab = media ? "media" : "songs";
+  paint();
+  setTimeout(() => {
+    if (media) { api.openViewer({ post: p }); return; }
+    const el = document.querySelector(`#sheet-panel .pf-vn[data-id="${p.id}"]`), w = el && el.closest(".pf-song");
+    if (w) { w.scrollIntoView({ block: "center" }); w.classList.add("pf-flash"); }
+  }, 450);
+}
