@@ -97,11 +97,12 @@ export function setCapImage(id, url) {
   const im = new Image();
   im.onload = () => {
     try {
-      const n = 96, cv = document.createElement("canvas"); cv.width = cv.height = n;
-      const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n);
-      const a = g.getImageData(0, 0, n, n).data, d = new Uint8Array(n * n * 3);
-      for (let i = 0, j = 0; i < a.length; i += 4, j += 3) { d[j] = a[i]; d[j + 1] = a[i + 1]; d[j + 2] = a[i + 2]; }
-      CAPS.set(id, { n, d });
+      // (square, 512 px: sharp on the cap, and a size the 3D can smooth at any zoom)
+      const n = 512, cv = document.createElement("canvas"); cv.width = cv.height = n;
+      const g = cv.getContext("2d"); g.imageSmoothingQuality = "high";
+      const sz = Math.min(im.naturalWidth, im.naturalHeight), sx = (im.naturalWidth - sz) / 2, sy = (im.naturalHeight - sz) / 2;
+      g.drawImage(im, sx, sy, sz, sz, 0, 0, n, n);
+      CAPS.set(id, { canvas: cv, v: Date.now() });
       for (const f of capWatch) try { f(); } catch {}
     } catch { CAPS.delete(id); }
   };
@@ -181,7 +182,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   };
   const tint = (col) => (HI ? [...col.slice(0, 3).map((v, i) => v * 0.45 + TINT[i] * 0.55), col[3]] : col);
   const W = (p) => [p[0] - L.W / 2 + OFF[0], p[1] - L.H / 2 + OFF[1], (L.D + L.Dt) / 4 - p[2] + OFF[2]];   // layout (z from the front) -> world (front toward +z)
-  const opaque = [], clear = [], lines = [];
+  const opaque = [], clear = [], lines = [], caps = [];
   const tri = (a, b, c, n, col) => {
     const v = [...a, ...n, ...col, ...b, ...n, ...col, ...c, ...n, ...col];
     if (col[3] < 0.999) clear.push({ v, c: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3] });
@@ -342,19 +343,23 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     }
     // the dust cap: a dome, inverted, or flat; its colour, or a picture on it; a thin trim ring where it meets the cone
     const capH = K.cap === "flat" ? 0.002 : K.cap === "inverted" ? -z * 0.022 : z * 0.03;
-    const capPx = K.capImg ? CAPS.get(K.capImg) : null, capC = [...rgbOf(K.capColor || "#1c1c20"), 1.5];
-    const R = 14, A = 64, capAt = (i) => { const ph = (i / R) * (Math.PI / 2), rr = rdc * Math.sin(ph); return [rr, coneTo + capH * Math.cos(ph)]; };
+    const capPic = K.capImg ? CAPS.get(K.capImg) : null, capC = [...rgbOf(K.capColor || "#1c1c20"), 1.5];
+    const R = 18, A = 96, capAt = (i) => { const ph = (i / R) * (Math.PI / 2), rr = rdc * Math.sin(ph); return [rr, coneTo + capH * Math.cos(ph)]; };
     const capProf = Array.from({ length: R + 1 }, (_, i) => capAt(R - i));   // (edge to middle)
-    if (capPx) {
-      // (the picture: each little piece of the cap coloured from the spot of the picture under it, upright as seen)
+    if (capPic) {
+      // (upright as seen: the picture's top toward the world's up, or (a sub firing up or down) toward the back)
       const up0 = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [0, 0, -1], dU = up0[0] * ax[0] + up0[1] * ax[1] + up0[2] * ax[2];
       const up = norm(up0.map((v, q) => v - ax[q] * dU)), right = cross(up, ax);
-      const sample = (r, ph) => {
-        const q = pt(r, 0, ph).map((v, k) => v - at[k]), x = (q[0] * right[0] + q[1] * right[1] + q[2] * right[2]) / rdc, y = (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) / rdc;
-        const u = Math.max(0, Math.min(capPx.n - 1, Math.round(((x + 1) / 2) * (capPx.n - 1)))), w = Math.max(0, Math.min(capPx.n - 1, Math.round(((1 - y) / 2) * (capPx.n - 1))));
-        const o = (w * capPx.n + u) * 3; return [capPx.d[o] / 255, capPx.d[o + 1] / 255, capPx.d[o + 2] / 255, 1.35];
+      const v = [], P = (i, k) => {
+        const [rr, hh] = capProf[i], ph = (k / A) * 2 * Math.PI, q = pt(rr, hh, ph), d = q.map((x, j) => x - at[j]);
+        // (the way it faces: from the profile's slope there)
+        const i0 = Math.max(0, i - 1), i1 = Math.min(R, i + 1), dr = capProf[i1][0] - capProf[i0][0], dh = capProf[i1][1] - capProf[i0][1], l = Math.hypot(dr, dh) || 1;
+        const er = [0, 1, 2].map((j) => bu[j] * Math.cos(ph) + bv[j] * Math.sin(ph)), n = norm([0, 1, 2].map((j) => er[j] * (dh / l) - ax[j] * (dr / l)));
+        const x = (d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / rdc, y = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / rdc;
+        return [...q, ...n, (x + 1) / 2, (1 - y) / 2];
       };
-      lathe(capProf, at, dir, (i, k) => { const rr = (capProf[i][0] + capProf[i + 1][0]) / 2, ph = ((k + 0.5) / A) * 2 * Math.PI; return sample(rr, ph); }, A);
+      for (let i = 0; i < R; i++) for (let k = 0; k < A; k++) { const a1 = P(i, k), b1 = P(i, k + 1), c1 = P(i + 1, k + 1), d1 = P(i + 1, k); v.push(...a1, ...b1, ...c1, ...a1, ...c1, ...d1); }
+      caps.push({ id: K.capImg, pic: capPic, v: new Float32Array(v) });
     } else lathe(capProf, at, dir, capC, 56);
     lathe([[rdc * 1.04, coneTo + 0.0012], [rdc * 1.04, coneTo - 0.0006], [rdc * 0.985, coneTo - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56);
     // behind the wood: the basket and the motor. The basket: a rim under the surround, its arms curving in and down to
@@ -387,13 +392,6 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const skirt = curve(rsp * 1.06, hsLo - 0.006, rtp, top + 0.005, 8);
     for (let k = 0; k < arms; k++) arm(skirt, ((k + 0.5) / arms) * 2 * Math.PI, (2 * Math.PI / arms) * 0.78, Math.max(0.004, z * 0.012), basketC);
     lathe([[rtp * 1.04, top + 0.007], [rtp * 1.04, top], [rtp * 0.8, top]], at, dir, basketC, 56);
-    // the terminals: a red and a black one on the basket's side
-    if (!s.inv) for (const [k, col] of [[-0.18, [0.75, 0.08, 0.1, 1.5]], [0.18, [0.06, 0.06, 0.07, 1.5]]]) {
-      const ph = Math.PI * 1.5 + k, c = pt(rsp * 1.12 + 0.006, (hs + hsLo) / 2 - 0.012, ph);
-      const er = [0, 1, 2].map((q) => bu[q] * Math.cos(ph) + bv[q] * Math.sin(ph));
-      lathe([[0.0055, 0], [0.0055, 0.011], [0.004, 0.0135], [0, 0.0135]], c, er, col, 14);
-      lathe([[0.0022, 0.0135], [0.0022, 0.017], [0, 0.017]], c, er, chrome, 10);
-    }
     // the spiders (corrugated cloth, stacked) and the voice coil's former inside
     for (let j = 0; j < nsp; j++) {
       const hj = hs - j * 0.008, spider = Array.from({ length: 15 }, (_, k) => [rvc * 1.05 + ((rsp * 0.94 - rvc * 1.05) * k) / 14, hj + (k % 2 ? 0.0035 : -0.0005)]);
@@ -443,7 +441,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     lines.push([i * step, y, -ext], [i * step, y, ext], [0.6, 0.55, 1, a]);
     lines.push([-ext, y, i * step], [ext, y, i * step], [0.6, 0.55, 1, a]);
   }
-  return { opaque: new Float32Array(opaque), clear, lines };
+  return { opaque: new Float32Array(opaque), clear, lines, caps };
 }
 
 // ---------------------------------------------------------------------------------------------------- the view
@@ -459,6 +457,53 @@ void main() {
   vec3 spec = vec3(0.55 * s1 + 0.25 * s2) * gloss * gloss * lit;
   gl_FragColor = vec4(vc.rgb * k + spec, a);
 }`;
+
+// (a dust cap's picture: drawn with it as a texture, lit like the rest, a little gloss)
+const VS_T = `attribute vec3 p; attribute vec3 n; attribute vec2 t; uniform mat4 mvp; uniform mat4 mv; varying vec2 vt; varying vec3 vn;
+void main() { gl_Position = mvp * vec4(p, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vt = t; }`;
+const FS_T = `precision mediump float; varying vec2 vt; varying vec3 vn; uniform sampler2D tex;
+void main() {
+  vec3 N = normalize(vn + vec3(1e-5)), L1 = normalize(vec3(-0.45, 0.75, 0.55)), L2 = normalize(vec3(0.7, 0.1, 0.6));
+  float k = 0.55 + 0.4 * abs(dot(N, L1)) + 0.15 * abs(dot(N, L2));
+  float s = pow(abs(dot(N, normalize(L1 + vec3(0.0, 0.0, 1.0)))), 36.0) * 0.3;
+  gl_FragColor = vec4(texture2D(tex, vt).rgb * k + vec3(s), 1.0);
+}`;
+/** Draws the dust caps that carry a picture (after the solid pass; the caller's own program is in use again after). */
+function capDrawer(gl) {
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+  const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS_T)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS_T)); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return () => {};
+  const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), t: gl.getAttribLocation(prog, "t"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), tex: gl.getUniformLocation(prog, "tex") };
+  const texs = new Map(), bufs = new WeakMap();
+  return (caps, mv, mvp) => {
+    if (!caps || !caps.length) return;
+    gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv); gl.uniform1i(loc.tex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    for (const c of caps) {
+      let tx = texs.get(c.id);
+      if (!tx || tx.pic !== c.pic) {
+        if (tx) gl.deleteTexture(tx.t);
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c.pic.canvas);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        const ext = gl.getExtension("EXT_texture_filter_anisotropic") || gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+        if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+        tx = { t, pic: c.pic }; texs.set(c.id, tx);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tx.t);
+      let b = bufs.get(c); if (!b) { b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.STATIC_DRAW); bufs.set(c, b); } else gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(loc.t); gl.vertexAttribPointer(loc.t, 2, gl.FLOAT, false, 32, 24);
+      gl.drawArrays(gl.TRIANGLES, 0, c.v.length / 8);
+    }
+    // (its inputs off again: the main pass turns on what it uses)
+    gl.disableVertexAttribArray(loc.p); gl.disableVertexAttribArray(loc.n); gl.disableVertexAttribArray(loc.t);
+  };
+}
 
 /** The box's mesh on its own (no floor grid: for the camera view, where the real floor is under it), with its bounds
  * (in metres: x and z across, y up). */
@@ -476,7 +521,7 @@ export function meshDrawer(gl) {
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
   const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit") };
-  const buf = gl.createBuffer(), cbuf = gl.createBuffer(), lbuf = gl.createBuffer();
+  const buf = gl.createBuffer(), cbuf = gl.createBuffer(), lbuf = gl.createBuffer(), drawCaps = capDrawer(gl);
   let mesh = null, nLines = 0;
   const attrib = () => {
     gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 40, 0);
@@ -496,6 +541,7 @@ export function meshDrawer(gl) {
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true); gl.uniform1f(loc.lit, 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); attrib(); gl.drawArrays(gl.TRIANGLES, 0, mesh.opaque.length / 10);
+      if (mesh.caps && mesh.caps.length) { drawCaps(mesh.caps, mv, mvp); gl.useProgram(prog); }
       gl.uniform1f(loc.lit, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, lbuf); attrib(); gl.drawArrays(gl.LINES, 0, nLines);
       if (mesh.clear.length) {
@@ -517,14 +563,14 @@ export function boxView(canvas, overlay) {
   const V = { yaw: -0.62, pitch: 0.38, zoom: 1, mode: "solid", finish: "mdf", L: null, labels: [], vy: 0, vp: 0, raf: 0, mesh: null, dirty: true };
   let gl = null;
   try { gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: false }) || canvas.getContext("experimental-webgl"); } catch {}
-  let prog = null, buf = null, cbuf = null, lbuf = null, loc = {};
+  let prog = null, buf = null, cbuf = null, lbuf = null, loc = {}, drawCaps = () => {};
   const setup = () => {
     if (!gl) return;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl = null; return; }
     loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit") };
-    buf = gl.createBuffer(); cbuf = gl.createBuffer(); lbuf = gl.createBuffer();
+    buf = gl.createBuffer(); cbuf = gl.createBuffer(); lbuf = gl.createBuffer(); drawCaps = capDrawer(gl);
     V.dirty = true;
   };
   setup();
@@ -571,6 +617,8 @@ export function boxView(canvas, overlay) {
       // solid things
       gl.depthMask(true); gl.uniform1f(loc.lit, 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); attrib(10); gl.drawArrays(gl.TRIANGLES, 0, V.mesh.opaque.length / 10);
+      // the dust caps with a picture on them
+      if (V.mesh.caps && V.mesh.caps.length) { drawCaps(V.mesh.caps, mv, mvp); gl.useProgram(prog); }
       // panel edges and the floor
       gl.uniform1f(loc.lit, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, lbuf); attrib(10); gl.drawArrays(gl.LINES, 0, V.lineData.length / 10);

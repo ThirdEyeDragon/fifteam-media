@@ -105,7 +105,7 @@ export function openBuilder(editing, onSave) {
     const paintPic = () => { picB.textContent = m.look.capImg ? "Change the picture" : "Put a picture on it"; picX.hidden = !m.look.capImg; };
     picB.onclick = async () => {
       const f = (await chooseMedia({ video: false }))[0]; if (!f) return;
-      try { const b = await squareJpeg(f, 192); capData = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); m.look.capImg = true; setCapImage("preview-" + m.id + "-" + capData.length, capData); paintSw(); paintPic(); redraw(); }
+      try { const b = await squareJpeg(f, 640); capData = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); m.look.capImg = true; setCapImage("preview-" + m.id + "-" + capData.length, capData); paintSw(); paintPic(); redraw(); }
       catch { toast("Couldn't read that picture"); }
     };
     picX.onclick = () => { m.look.capImg = false; capData = ""; paintSw(); paintPic(); redraw(); };
