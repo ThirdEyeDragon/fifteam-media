@@ -511,6 +511,25 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   }
   console.log(`built subs designed for: ${ok} of ${n} boxes fine`);
   check(n >= 5 && ok === n, "a built sub's box: designed around it, its look carried to the 3D, nothing in the port");
+  // (what a build starts with follows its power, as real subs are built: more power, more and bigger magnets, more
+  // Xmax, deeper)
+  const { typicalBuild, magnetFor, meshOf } = await import("../js/box3d.js");
+  const t250 = typicalBuild(250, 12), t1500 = typicalBuild(1500, 15), t8000 = typicalBuild(8000, 15);
+  const dep = (pe, t) => buildDepth({ size: 15 * IN, cutout: 13.9 * IN, pe, xmax: t.xmax / 1000, slugs: t.slugs, spiders: t.spiders });
+  const m250 = magnetFor(12 * IN, 5.55 * IN, 250), m1500 = magnetFor(15 * IN, 6.95 * IN, 1500), m8000 = magnetFor(15 * IN, 6.95 * IN, 8000);
+  console.log(`typical builds: 250 W ${t250.slugs} x ${(m250 / IN).toFixed(1)}″, ${t250.xmax} mm | 1500 W ${t1500.slugs} x ${(m1500 / IN).toFixed(1)}″, ${t1500.xmax} mm, ${(dep(1500, t1500) / IN).toFixed(1)}″ deep | 8000 W ${t8000.slugs} x ${(m8000 / IN).toFixed(1)}″, ${t8000.xmax} mm, ${(dep(8000, t8000) / IN).toFixed(1)}″ deep`);
+  check(t250.slugs === 1 && t250.xmax <= 10 && m250 < 5.2 * IN && t1500.slugs >= 2 && t1500.slugs <= 3 && t1500.xmax > t250.xmax + 6 && t8000.slugs >= 4 && t8000.xmax > t1500.xmax + 10 && m8000 > m1500 + 2 * IN && dep(8000, t8000) > dep(1500, t1500) * 1.4,
+    "a build follows its power: 250 W one small magnet and little Xmax, 1500 W two or three bigger ones, 8000 W four or more, much bigger, much deeper");
+  // (a square sub: square out front with its corners rounded, the dust cap square too)
+  const sqSub = (look) => ({ preview: true, parts: [], ports: [], subs: [{ at: [0.25, 0.25, 0], dir: [0, 0, -1], size: 12 * IN, cutout: 11.06 * IN, depth: 6.7 * IN, pe: 750, xmax: 0.0165, panel: 0.019, sq: true, ...(look ? { look } : {}) }], W: 0.5, H: 0.5, D: 0.4, Dt: 0.4 });
+  const mm = meshOf(sqSub({ capColor: "#c8102e" })).opaque, front = { x: 0, s: 0 }, cap = { x: 0, s: 0 };
+  for (let i = 0; i < mm.length; i += 10) {
+    const x = Math.abs(mm[i]), y = Math.abs(mm[i + 1]);
+    if (mm[i + 2] > 0.2005) { front.x = Math.max(front.x, x); front.s = Math.max(front.s, x + y); }
+    if (Math.abs(mm[i + 6] - 200 / 255) < 0.01 && Math.abs(mm[i + 7] - 16 / 255) < 0.01) { cap.x = Math.max(cap.x, x); cap.s = Math.max(cap.s, x + y); }
+  }
+  console.log(`square sub: frame ${(2 * front.x / IN).toFixed(2)}″ across, corner reach ${(front.s / front.x).toFixed(3)} (sharp 2, round 1.414); dust cap ${(2 * cap.x / IN).toFixed(2)}″, corner reach ${(cap.s / cap.x).toFixed(3)}`);
+  check(front.s / front.x > 1.8 && front.s / front.x < 1.95 && cap.x > 0 && cap.s / cap.x > 1.6 && cap.s / cap.x < 1.9, "a square sub: square out front with rounded corners, its dust cap square with rounder ones");
 }
 console.log(failed ? "FAIL" : "box: all ok");
 process.exit(failed ? 1 : 0);

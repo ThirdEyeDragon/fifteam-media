@@ -1355,6 +1355,8 @@ function open() {
   if (built) { view && view.redraw(); paintChart(); if (pendingShare) { const c = pendingShare; pendingShare = null; openShared(c); } return; }
   built = true;
   st = load();
+  // (a sub of yours in use: its look as it's saved now (what follows its power, say), not as it was when picked)
+  try { const mine = st.mysub && mySub(st.mysub); if (mine) st.look = lookFor(mine); } catch {}
   if (pendingShare) { try { const s = merge(defaults(), decodeBox(pendingShare)); if ((s.type !== "bp4" && s.type !== "bp6") || requirePremium(s.type)) st = s; } catch {} pendingShare = null; }
   if ((st.type === "bp4" || st.type === "bp6") && !premiumNow()) { st.type = "ported"; st.quick = null; }
   buildScreen($("bx-root"));

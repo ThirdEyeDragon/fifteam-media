@@ -12,47 +12,60 @@ const AIR = [0.25, 0.85, 1.0], SEALED = [0.73, 0.45, 1.0], VENTED = [0.3, 0.55, 
 
 // ---------------------------------------------------------------------------------------------------- the sub, to scale
 const IN = 0.0254;
-/** How a sub is built, for drawing it to scale (metres): its motor grows with its size and its power rating (a
- * 15″ rated 1500 W has a magnet about 8.6″ across, two slugs stacked), it always passes through the cutout and stays
- * inside the mounting depth; the surround's roll grows with its excursion. */
+/** How a sub is built, for drawing it to scale (metres): its motor grows a little with its size and a lot with its
+ * power rating (a 12″ at 250 W: one small slug, about 4.6″ across; a 15″ at 1,500 W: three of 8.6″, like a Skar
+ * VXF-15; a 15″ at 8,000 W: five of about 12″), it always passes through the cutout and stays inside the mounting
+ * depth; the surround's roll grows with its excursion. */
 /** How many bolt holes a frame has (8 on most; 6 on small subs, 12 on big ones). */
 const sizeHoles = (z) => (z < 0.22 ? 6 : z < 0.43 ? 8 : 12);
+/** The magnet's diameter (metres) for a size and a power rating: never wider than the cutout lets through, or than
+ * slugs come (about 320 mm, 12.6″: more power past that stacks more of them). */
+export function magnetFor(z, rc, pe) {
+  const dm = (3.0 + 0.133 * (z / IN) + 2.0 * Math.log(Math.max(50, pe || 500) / 250)) * IN;
+  return Math.max(0.3 * z, Math.min(dm, 2 * rc * 0.94, 12.6 * IN));
+}
+/** How a sub of this power is usually built: slugs stacked, spiders, Xmax (mm, one way), surround and basket. */
+export function typicalBuild(pe, sizeIn = 12) {
+  pe = Math.max(50, pe || 500);
+  return {
+    slugs: pe < 700 ? 1 : pe < 1200 ? 2 : pe < 4500 ? 3 : pe < 7500 ? 4 : pe < 13000 ? 5 : 6,
+    spiders: pe < 1000 ? 1 : pe < 10000 ? 2 : 3,
+    xmax: Math.round(Math.min(60, 9 * Math.pow(pe / 250, 0.42) * Math.pow(Math.max(6, sizeIn) / 12, 0.3))),
+    surround: pe < 700 ? "foam" : pe < 3000 ? "high" : "stitched",
+    basket: pe < 700 ? "stamped" : "cast",
+  };
+}
 export function subParts(s) {
   // (the frame: its real outside size, a little over the nominal one: a 15" sub is about 15 1/2" across)
   // (a mini sub: its lip and frame in proportion, not a big sub's)
   const z = Math.max(0.05, s.size || 0.3), rc = Math.max(0.025, (s.cutout || z * 0.92) / 2), rf = Math.max(z / 2 + Math.min(0.25 * IN, 0.07 * z), rc + Math.min(0.45 * IN, 0.1 * z));
-  const pe = Math.max(50, s.pe || 500), xmax = Math.max(0.003, s.xmax || 0.012), sizeIn = z / IN;
-  // the magnet: its diameter from the size and the power (a VXF-15 at 1,500 W: 8.6"); more power, more slugs stacked
-  let dm = (0.9 + 0.22 * sizeIn + 0.115 * Math.sqrt(pe)) * IN;
-  // (never wider than real slugs come: about 320 mm, 12.6", even on the biggest motors; more power stacks more of them)
-  dm = Math.max(0.36 * z, Math.min(dm, 2 * rc * 0.94, 12.6 * IN));
-  const lk = s.look || {};
-  const slugs = lk.slugs >= 1 ? Math.min(8, Math.round(lk.slugs)) : pe <= 450 ? 1 : pe <= 900 ? 2 : pe <= 4000 ? 3 : 4;
-  const spiders = lk.spiders >= 1 ? Math.min(4, Math.round(lk.spiders)) : pe > 1500 ? 2 : 1;
+  const pe = Math.max(50, s.pe || 500), xmax = Math.max(0.003, s.xmax || 0.012);
+  const dm = magnetFor(z, rc, pe), lk = s.look || {}, built = lk.slugs >= 1;
+  const slugs = built ? Math.min(8, Math.round(lk.slugs)) : typicalBuild(pe).slugs;
+  const spiders = lk.spiders >= 1 ? Math.min(4, Math.round(lk.spiders)) : typicalBuild(pe).spiders;
   const panel = s.panel || 0.019, depth = Math.max(s.depth || z * 0.5, panel + 0.04);
   // the motor's parts (a ferrite slug about 0.115 of its diameter thick: 1" on the VXF), the plates either side
   let slugH = 0.115 * dm, plate = 0.06 * dm, back = 0.06 * dm, bump = 0.03 * dm;
-  const cd = z * 0.09 + xmax * 0.5;                                            // how deep the cone dishes in
-  const basketMin = cd + 1.8 * xmax + 0.03 + (spiders - 1) * 0.008;            // the cone, spiders and their travel
+  const cd = z * 0.12 + xmax * 0.5;                                            // how deep the cone dishes in
+  const basketMin = cd + 1.8 * xmax + 0.04 + (spiders - 1) * 0.008;            // the cone, spiders and their travel
   let motor = plate + slugs * slugH + back + bump;
   if (depth - motor < basketMin) { const k = Math.max(0.3, (depth - basketMin) / motor); slugH *= k; plate *= k; back *= k; bump *= k; motor *= k; }
-  // (a deep sub with a small motor: its slugs thicker, so the motor takes a real share of the depth)
-  if (motor < 0.36 * depth) { const add = (0.36 * depth - motor) / slugs; slugH += Math.min(add, slugH * 0.8); motor = plate + slugs * slugH + back + bump; }
+  // (a sub from the list, deep, with a small motor: its slugs thicker, so the motor takes a real share of the depth;
+  // a sub someone built is drawn as built)
+  if (!built && motor < 0.36 * depth) { const add = (0.36 * depth - motor) / slugs; slugH += Math.min(add, slugH * 0.8); motor = plate + slugs * slugH + back + bump; }
   const gap = 0;
   // the surround: wider for more excursion (a big roll on a long-throw sub)
   const roll = Math.min(z * 0.11, z * 0.035 + xmax * 1.4);
   const rs1 = Math.min(rf * 0.92, rc * 0.985), rs0 = Math.max(rs1 - roll, z * 0.2);
   const rvc = Math.max(0.0125, Math.min(dm * 0.2, z * 0.1));                    // the voice coil (3" on a 15")
-  return { z, rf, rc, rs1, rs0, dm, slugs, spiders, slugH, plate, back, bump, gap, motor, depth, panel, rvc, rdc: Math.max(rvc * 1.7, z * 0.15), cd, xmax, basket: depth - motor };
+  return { z, rf, rc, rs1, rs0, dm, slugs, spiders, slugH, plate, back, bump, gap, motor, depth, panel, rvc, rdc: Math.max(rvc * 1.7, z * 0.15) * (s.sq ? 1.15 : 1), cd, xmax, basket: depth - motor };
 }
 /** How deep a sub someone builds comes out (metres, from the mounting face back): its basket (the cone's dish, its
  * spiders and their travel) and its motor, the slugs stacked as chosen. */
 export function buildDepth({ size, cutout, pe, xmax, slugs = 2, spiders = 1 }) {
-  const z = Math.max(0.05, size || 0.3), rc = Math.max(0.025, (cutout || z * 0.92) / 2), x = Math.max(0.003, xmax || 0.012), sizeIn = z / IN;
-  let dm = (0.9 + 0.22 * sizeIn + 0.115 * Math.sqrt(Math.max(50, pe || 500))) * IN;
-  dm = Math.max(0.36 * z, Math.min(dm, 2 * rc * 0.94, 12.6 * IN));
-  const motor = 0.06 * dm + Math.max(1, slugs) * 0.115 * dm + 0.06 * dm + 0.03 * dm;
-  return motor + (z * 0.09 + x * 0.5) + 1.8 * x + 0.03 + (Math.max(1, spiders) - 1) * 0.008 + 0.01;
+  const z = Math.max(0.05, size || 0.3), rc = Math.max(0.025, (cutout || z * 0.92) / 2), x = Math.max(0.003, xmax || 0.012);
+  const dm = magnetFor(z, rc, pe), motor = 0.06 * dm + Math.max(1, slugs) * 0.115 * dm + 0.06 * dm + 0.03 * dm;
+  return motor + (z * 0.12 + x * 0.5) + 1.8 * x + 0.04 + (Math.max(1, spiders) - 1) * 0.008 + 0.01;
 }
 
 // ---------------------------------------------------------------------------------------------------- how a sub looks
@@ -86,7 +99,28 @@ export const LOOK_OPTIONS = {
 /** A sub's look: the one someone built, or (a sub from the list) what that kind of sub usually has. */
 function lookOf(s) {
   const k = s.look || {}, x = s.xmax || 0.012;
-  return { surround: k.surround || (x > 0.02 ? "high" : "foam"), cone: k.cone || "black", cap: k.cap || "dome", capColor: k.capColor || "#1c1c20", capImg: k.capImg || "", basket: k.basket || "cast" };
+  return { surround: k.surround || (x > 0.02 ? "high" : "foam"), cone: k.cone || "black", cap: k.cap || "dome", capColor: k.capColor || "#1c1c20", capImg: k.capImg || "", basket: k.basket || ((s.pe || 500) < 700 ? "stamped" : "cast") };
+}
+/** A square sub's shape: a square with its corners rounded (as on Kicker's Solo-X and L7s), half its side 1, the
+ * corners' radius c. The point and the way out at step j of a loop round it (each quarter: half a side, the corner,
+ * half a side; starting at the middle of the side to the right). */
+const RQ_H = 2, RQ_A = 8, RQ_N = 4 * (2 * RQ_H + RQ_A);
+function rsq(j, c) {
+  const Q = 2 * RQ_H + RQ_A, q = Math.floor(j / Q) % 4, m = j - Math.floor(j / Q) * Q;
+  let x, y, nx, ny;
+  if (m <= RQ_H) { x = 1; y = (1 - c) * (m / RQ_H); nx = 1; ny = 0; }
+  else if (m <= RQ_H + RQ_A) { const a = ((m - RQ_H) / RQ_A) * (Math.PI / 2); nx = Math.cos(a); ny = Math.sin(a); x = 1 - c + c * nx; y = 1 - c + c * ny; }
+  else { x = (1 - c) * (1 - (m - RQ_H - RQ_A) / RQ_H); y = 1; nx = 0; ny = 1; }
+  for (let i = 0; i < q; i++) { [x, y] = [-y, x]; [nx, ny] = [-ny, nx]; }
+  return [x, y, nx, ny];
+}
+/** How far out that shape is, the way of angle ph (from its middle). */
+function rsqK(ph, c) {
+  let x = Math.abs(Math.cos(ph)), y = Math.abs(Math.sin(ph));
+  if (y > x) [x, y] = [y, x];
+  if (y / x <= 1 - c) return 1 / x;
+  const b = (x + y) * (1 - c);
+  return b + Math.sqrt(Math.max(0, b * b - 2 * (1 - c) * (1 - c) + c * c));
 }
 /** The pictures on dust caps: each decoded once into a small square of colours (id -> { n, d: rgb bytes }). */
 const CAPS = new Map(), capWatch = new Set();
@@ -271,24 +305,35 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     if (edge) for (const [a, b] of EDGES) lines.push(c[a], c[b], HI ? [0.85, 0.75, 1, 0.9] : edge);
   }
   place("");
-  // surfaces of revolution: a profile [[r, h]] round an axis (h along it) at a centre. Square (sq): the same profile
-  // swept round a square instead (r its half side, the sides along the box's edges; seg a multiple of 8, so the
-  // corners are on it)
-  const lathe = (prof, at, dir, col, seg = 40, sq = false, from = 0, to = 2 * Math.PI) => {
+  // surfaces of revolution: a profile [[r, h]] round an axis (h along it) at a centre. Square (sq: how round its
+  // corners are, 0 sharp; a number, or one for each point of the profile): the same profile swept round a square with
+  // rounded corners instead (r half its side, the sides along the box's edges). warp(i, ph): how much further out the
+  // profile's point i is at angle ph (a square sub's basket arms, reaching out to its square rim).
+  const lathe = (prof, at, dir, col, seg = 40, sq = false, from = 0, to = 2 * Math.PI, warp = null) => {
     const a = norm(dir), u = norm(Math.abs(a[1]) < 0.9 ? cross(a, [0, 1, 0]) : cross(a, [1, 0, 0])), v = cross(a, u);
-    const k2 = (ph) => (sq ? 1 / Math.max(Math.abs(Math.cos(ph)), Math.abs(Math.sin(ph))) : 1);
-    const P = (r, h, ph) => { const cs = Math.cos(ph) * k2(ph), sn = Math.sin(ph) * k2(ph); return [at[0] + a[0] * h + (u[0] * cs + v[0] * sn) * r, at[1] + a[1] * h + (u[1] * cs + v[1] * sn) * r, at[2] + a[2] * h + (u[2] * cs + v[2] * sn) * r]; };
-    // (the way a side faces: out from the axis; on a square, straight out of the side it's on)
-    const out = (pm) => { let c = Math.cos(pm), s = Math.sin(pm); if (sq) { if (Math.abs(c) > Math.abs(s)) { c = Math.sign(c); s = 0; } else { s = Math.sign(s); c = 0; } } return [c, s]; };
+    const isSq = sq !== false && sq != null, cOf = (i) => (typeof sq === "function" ? sq(i) : sq === true ? 0 : +sq);
+    const P = (r, h, X, Y) => [at[0] + a[0] * h + (u[0] * X + v[0] * Y) * r, at[1] + a[1] * h + (u[1] * X + v[1] * Y) * r, at[2] + a[2] * h + (u[2] * X + v[2] * Y) * r];
+    const wp = (i, ph) => (warp ? warp(i, ph) : 1);
     for (let i = 0; i < prof.length - 1; i++) {
       const [r0, h0] = prof[i], [r1, h1] = prof[i + 1];
       const dr = r1 - r0, dh = h1 - h0, l = Math.hypot(dr, dh) || 1, nr = dh / l, nh = -dr / l;
-      for (let k = 0; k < seg; k++) {
-        const p0 = from + (k / seg) * (to - from), p1 = from + ((k + 1) / seg) * (to - from), pm = (p0 + p1) / 2, [oc, os] = out(pm);
-        const n = [(u[0] * oc + v[0] * os) * nr + a[0] * nh, (u[1] * oc + v[1] * os) * nr + a[1] * nh, (u[2] * oc + v[2] * os) * nr + a[2] * nh];
-        const A = P(r0, h0, p0), B = P(r0, h0, p1), Cc = P(r1, h1, p1), Dd = P(r1, h1, p0);
+      const c0 = isSq ? cOf(i) : 0, c1 = isSq ? cOf(i + 1) : 0, n = isSq ? RQ_N : seg;
+      for (let k = 0; k < n; k++) {
+        let A, B, Cc, Dd, oc, os;
+        if (isSq) {
+          // (the way a side faces: straight out of the side it's on, turning round the corners)
+          const p0 = rsq(k, c0), p1 = rsq(k + 1, c0), q0 = rsq(k, c1), q1 = rsq(k + 1, c1);
+          A = P(r0, h0, p0[0], p0[1]); B = P(r0, h0, p1[0], p1[1]); Cc = P(r1, h1, q1[0], q1[1]); Dd = P(r1, h1, q0[0], q0[1]);
+          const nx = p0[2] + p1[2], ny = p0[3] + p1[3], nl = Math.hypot(nx, ny) || 1; oc = nx / nl; os = ny / nl;
+        } else {
+          const ph0 = from + (k / seg) * (to - from), ph1 = from + ((k + 1) / seg) * (to - from), pm = (ph0 + ph1) / 2;
+          const c0s = [Math.cos(ph0), Math.sin(ph0)], c1s = [Math.cos(ph1), Math.sin(ph1)];
+          A = P(r0 * wp(i, ph0), h0, ...c0s); B = P(r0 * wp(i, ph1), h0, ...c1s); Cc = P(r1 * wp(i + 1, ph1), h1, ...c1s); Dd = P(r1 * wp(i + 1, ph0), h1, ...c0s);
+          oc = Math.cos(pm); os = Math.sin(pm);
+        }
+        const nn = [(u[0] * oc + v[0] * os) * nr + a[0] * nh, (u[1] * oc + v[1] * os) * nr + a[1] * nh, (u[2] * oc + v[2] * os) * nr + a[2] * nh];
         const cc = typeof col === "function" ? col(i, k) : col;
-        tri(A, B, Cc, n, cc); tri(A, Cc, Dd, n, cc);
+        tri(A, B, Cc, nn, cc); tri(A, Cc, Dd, nn, cc);
       }
     }
   };
@@ -301,19 +346,26 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const { rf, rc, rs1, rs0, rdc, cd, rvc } = S, sq = !!s.sq;
     const ax = norm(dir), bu = norm(Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0])), bv = cross(ax, bu);
     const pt = (r, hh, ph) => [0, 1, 2].map((k) => at[k] + ax[k] * hh + (bu[k] * Math.cos(ph) + bv[k] * Math.sin(ph)) * r);
-    const sqk = (ph) => (sq ? 1 / Math.max(Math.abs(Math.cos(ph)), Math.abs(Math.sin(ph))) : 1);
+    // (a square sub: its corners rounded, like a Kicker Solo-X: the frame's a little (never so much the cutout's corners
+    // show past it), rounder toward the middle, the dust cap the roundest; everything out front square, the basket's
+    // rim too, its arms reaching out into the corners, round from the spiders back)
+    const cF = sq ? Math.max(0.05, Math.min(0.2, (Math.SQRT2 * (rf - rc) - 0.003) / ((Math.SQRT2 - 1) * rf))) : 0, cCap = 0.38;
+    const cAt = (r) => cF + (cCap - cF) * Math.max(0, Math.min(1, (rs1 - r) / Math.max(1e-6, rs1 - rdc)));
+    const shapeOf = (prof) => (sq ? (i) => cAt(prof[i][0]) : false);
+    const sqk = (ph, r) => (sq ? rsqK(ph, r == null ? cF : cAt(r)) : 1);
     // the materials (the fourth number over 1: how glossy it is, for the light's highlight)
     const B = BASKETS[K.basket] || BASKETS.cast, frameC = B.frame, basketC = B.col, basketIn = B.inner;
     const chrome = [0.78, 0.79, 0.83, 1.95], ferrite = [0.07, 0.07, 0.075, 1.2], gasket = [0.05, 0.05, 0.055, 1.05];
     const SUR = SURROUNDS[K.surround] || SURROUNDS.foam;
     // the frame: a thick cast flange, a foam gasket on its face, its screws
-    lathe([[rf, 0], [rf, 0.008], [rf - 0.003, 0.0105], [rs1 + 0.008, 0.0105], [rs1 + 0.004, 0.008], [rs1, 0.006]], at, dir, frameC, 64, sq);
+    lathe([[rf, 0], [rf, 0.008], [rf - 0.003, 0.0105], [rs1 + 0.008, 0.0105], [rs1 + 0.004, 0.008], [rs1, 0.006]], at, dir, frameC, 64, sq ? cF : false);
     const gR0 = (rf + rs1 + 0.008) / 2 + 0.006, gR1 = rf - 0.0035;
-    if (gR1 > gR0) lathe([[gR1, 0.0105], [gR1, 0.0122], [gR0, 0.0122], [gR0, 0.0105]], at, dir, gasket, 64, sq);
-    const holes = sizeHoles(z);
+    if (gR1 > gR0) lathe([[gR1, 0.0105], [gR1, 0.0122], [gR0, 0.0122], [gR0, 0.0105]], at, dir, gasket, 64, sq ? cF : false);
+    // (a square frame: its screws in the corners, and (bigger subs) the middle of each side)
+    const holes = sq ? (z < 0.22 ? 4 : 8) : sizeHoles(z);
     for (let k = 0; k < holes; k++) {
-      const ph = (k / holes) * 2 * Math.PI + Math.PI / holes, rr = (rf + rs1 + 0.008) / 2;
-      const c = pt(rr * (sq ? sqk(ph) * 0.98 : 1), 0, ph);
+      const ph = sq ? (holes === 4 ? Math.PI / 4 + (k * Math.PI) / 2 : (k * Math.PI) / 4) : (k / holes) * 2 * Math.PI + Math.PI / holes, rr = (rf + rs1 + 0.008) / 2;
+      const c = pt(rr * (sq ? sqk(ph) * 0.985 : 1), 0, ph);
       // (a screw: a black washer, a domed chrome head with its cross)
       lathe([[0.0062, 0.0106], [0.0062, 0.0118], [0, 0.0118]], c, dir, [0.03, 0.03, 0.035, 1.3], 16);
       lathe([[0.0048, 0.0118], [0.0044, 0.0136], [0.003, 0.0146], [0, 0.0149]], c, dir, chrome, 16);
@@ -326,18 +378,18 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     // the surround: a half roll (taller on a high-roll; rubber a little glossier), stitched where it's stitched
     const rollH = ((rs1 - rs0) / 2) * 0.85 * SUR.h;
     const roll = []; for (let i = 0; i <= 16; i++) { const ph = (i / 16) * Math.PI; roll.push([(rs0 + rs1) / 2 + ((rs1 - rs0) / 2) * Math.cos(ph), 0.006 + rollH * Math.sin(ph)]); }
-    lathe(roll, at, dir, SUR.col, 72, sq);
+    lathe(roll, at, dir, SUR.col, 72, shapeOf(roll));
     // the cone: dished down to the dust cap, a touch lighter toward the middle (its sheen); carbon fibre woven
     const CN = CONES[K.cone] || CONES.black;
     const coneTo = -cd * 0.85, cone = Array.from({ length: 13 }, (_, k) => { const tt = k / 12; return [rs0 + (rdc - rs0) * tt, 0.006 + (coneTo - 0.006) * Math.pow(tt, 0.85)]; });
     const coneCol = CN.weave ? (i, k) => ((i + k) % 2 ? CN.col : CN.alt) : (i) => [...CN.col.slice(0, 3).map((v) => Math.min(1, v * (1 + 0.04 * i))), CN.col[3]];
-    lathe(cone, at, dir, coneCol, 96, sq);
+    lathe(cone, at, dir, coneCol, 96, shapeOf(cone));
     if (SUR.stitch) {
       // (stitching: short white stitches through the surround's glue edge, round the cone and the frame)
       for (const [r0, hh, n] of [[rs0 + 0.004, 0.0065, 72], [rs1 - 0.0035, 0.0068, 80]]) for (let k = 0; k < n; k++) {
         const ph = (k / n) * 2 * Math.PI, w = 0.0011, l = 0.0026;
         const er = [0, 1, 2].map((q) => bu[q] * Math.cos(ph) + bv[q] * Math.sin(ph)), et = [0, 1, 2].map((q) => -bu[q] * Math.sin(ph) + bv[q] * Math.cos(ph));
-        const c = pt(r0 * (sq ? sqk(ph) : 1), hh + 0.0004, ph), o = (u, w2) => [0, 1, 2].map((q) => c[q] + er[q] * u + et[q] * w2);
+        const c = pt(r0 * sqk(ph, r0), hh + 0.0004, ph), o = (u, w2) => [0, 1, 2].map((q) => c[q] + er[q] * u + et[q] * w2);
         quad(o(-l / 2, -w / 2), o(l / 2, -w / 2), o(l / 2, w / 2), o(-l / 2, w / 2), [0.88, 0.88, 0.9, 1.1]);
       }
     }
@@ -346,46 +398,55 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const capPic = K.capImg ? CAPS.get(K.capImg) : null, capC = [...rgbOf(K.capColor || "#1c1c20"), 1.5];
     const R = 18, A = 96, capAt = (i) => { const ph = (i / R) * (Math.PI / 2), rr = rdc * Math.sin(ph); return [rr, coneTo + capH * Math.cos(ph)]; };
     const capProf = Array.from({ length: R + 1 }, (_, i) => capAt(R - i));   // (edge to middle)
+    // (a square sub's dust cap: square too, its corners well rounded)
+    const capSq = sq ? cCap : false;
     if (capPic) {
-      // (upright as seen: the picture's top toward the world's up, or (a sub firing up or down) toward the back)
+      // (upright as seen: the picture's top toward the world's up, or (a sub firing up or down) toward the back; on a
+      // square cap, the picture fills the square)
       const up0 = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [0, 0, -1], dU = up0[0] * ax[0] + up0[1] * ax[1] + up0[2] * ax[2];
       const up = norm(up0.map((v, q) => v - ax[q] * dU)), right = cross(up, ax);
+      const nA = sq ? RQ_N : A, ring = (k) => { if (sq) return rsq(k, cCap); const ph = (k / A) * 2 * Math.PI, c = Math.cos(ph), sn = Math.sin(ph); return [c, sn, c, sn]; };
       const v = [], P = (i, k) => {
-        const [rr, hh] = capProf[i], ph = (k / A) * 2 * Math.PI, q = pt(rr, hh, ph), d = q.map((x, j) => x - at[j]);
+        const [rr, hh] = capProf[i], [X, Y, NX, NY] = ring(k);
+        const q = [0, 1, 2].map((j) => at[j] + ax[j] * hh + (bu[j] * X + bv[j] * Y) * rr), d = q.map((x, j) => x - at[j]);
         // (the way it faces: from the profile's slope there)
         const i0 = Math.max(0, i - 1), i1 = Math.min(R, i + 1), dr = capProf[i1][0] - capProf[i0][0], dh = capProf[i1][1] - capProf[i0][1], l = Math.hypot(dr, dh) || 1;
-        const er = [0, 1, 2].map((j) => bu[j] * Math.cos(ph) + bv[j] * Math.sin(ph)), n = norm([0, 1, 2].map((j) => er[j] * (dh / l) - ax[j] * (dr / l)));
+        const er = [0, 1, 2].map((j) => bu[j] * NX + bv[j] * NY), n = norm([0, 1, 2].map((j) => er[j] * (dh / l) - ax[j] * (dr / l)));
         const x = (d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / rdc, y = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / rdc;
         return [...q, ...n, (x + 1) / 2, (1 - y) / 2];
       };
-      for (let i = 0; i < R; i++) for (let k = 0; k < A; k++) { const a1 = P(i, k), b1 = P(i, k + 1), c1 = P(i + 1, k + 1), d1 = P(i + 1, k); v.push(...a1, ...b1, ...c1, ...a1, ...c1, ...d1); }
+      for (let i = 0; i < R; i++) for (let k = 0; k < nA; k++) { const a1 = P(i, k), b1 = P(i, k + 1), c1 = P(i + 1, k + 1), d1 = P(i + 1, k); v.push(...a1, ...b1, ...c1, ...a1, ...c1, ...d1); }
       caps.push({ id: K.capImg, pic: capPic, v: new Float32Array(v) });
-    } else lathe(capProf, at, dir, capC, 56);
-    lathe([[rdc * 1.04, coneTo + 0.0012], [rdc * 1.04, coneTo - 0.0006], [rdc * 0.985, coneTo - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56);
+    } else lathe(capProf, at, dir, capC, 56, capSq);
+    lathe([[rdc * 1.04, coneTo + 0.0012], [rdc * 1.04, coneTo - 0.0006], [rdc * 0.985, coneTo - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56, capSq);
     // behind the wood: the basket and the motor. The basket: a rim under the surround, its arms curving in and down to
     // the spider's landing, then a skirt (open only at its vents) down onto the motor's top plate, so there's no gap:
     // everything joined, as on a real sub. Inside, through the windows: the spiders and the voice coil.
     const mr = S.dm / 2, top = -S.basket;                                           // (top: the top plate's face)
-    if (!s.inv) lathe([[rc, 0], [rc, -S.panel]], at, dir, [...FINISH.mdf.inner.map((v) => v * 0.8), 1], 40, sq);      // the cutout's edge
+    if (!s.inv && !L.preview) lathe([[rc, 0], [rc, -S.panel]], at, dir, [...FINISH.mdf.inner.map((v) => v * 0.8), 1], 40, sq ? 0 : false);      // the cutout's edge
     const rsp = Math.max(rvc * 2.3, z * 0.24);                                         // the spiders' ring
     const nsp = S.spiders, hs = Math.min(-cd * 0.95, top + 1.1 * S.xmax + 0.014 + (nsp - 1) * 0.008);   // the (first) spider's landing
     const rtp = mr * 0.93;                                                             // the skirt's foot
     const rimH = -Math.min(0.014, S.basket * 0.12);
-    lathe([[rs1 * 0.995, 0], [rs1 * 0.985, rimH * 0.6], [rs1 * 0.95, rimH]], at, dir, basketC, 64, sq);              // the rim
+    lathe([[rs1 * 0.995, 0], [rs1 * 0.985, rimH * 0.6], [rs1 * 0.95, rimH]], at, dir, basketC, 64, sq ? cF : false);              // the rim
     const curve = (r0, h0, r1, h1, n = 16) => Array.from({ length: n + 1 }, (_, k) => { const tt = k / n, e = 1 - Math.pow(1 - tt, 1.7), q = Math.pow(tt, 1.6); return [r0 + (r1 - r0) * q, h0 + (h1 - h0) * e]; });
     const upper = curve(rs1 * 0.95, rimH, rsp * 1.05, hs + 0.004);
+    // (a square sub: the arms start on its square rim, out in the corners too, and come round to the round spiders)
+    const upWarp = sq ? (i, ph) => 1 + (rsqK(ph, cF) - 1) * Math.pow(1 - i / (upper.length - 1), 1.4) : null;
     // (an arm: its outer face, inner face and two sides, so it has thickness)
-    const arm = (prof, c, w, thick, col) => {
-      const inner = prof.map(([r, hh]) => [Math.max(0.005, r - thick), hh]);
-      lathe(prof, at, dir, col, 4, false, c - w / 2, c + w / 2);
-      lathe(inner, at, dir, basketIn, 4, false, c - w / 2, c + w / 2);
+    const arm = (prof, c, w, thick, col, warp = null) => {
+      const inner = prof.map(([r, hh]) => [Math.max(0.005, r - thick), hh]), wp = (k, e) => (warp ? warp(k, e) : 1);
+      lathe(prof, at, dir, col, sq ? 8 : 4, false, c - w / 2, c + w / 2, warp);
+      lathe(inner, at, dir, basketIn, sq ? 8 : 4, false, c - w / 2, c + w / 2, warp);
       for (const e of [c - w / 2, c + w / 2]) for (let k = 0; k + 1 < prof.length; k++) {
-        const A2 = pt(prof[k][0], prof[k][1], e), B2 = pt(prof[k + 1][0], prof[k + 1][1], e), C2 = pt(inner[k + 1][0], inner[k + 1][1], e), D2 = pt(inner[k][0], inner[k][1], e);
+        const A2 = pt(prof[k][0] * wp(k, e), prof[k][1], e), B2 = pt(prof[k + 1][0] * wp(k + 1, e), prof[k + 1][1], e), C2 = pt(inner[k + 1][0] * wp(k + 1, e), inner[k + 1][1], e), D2 = pt(inner[k][0] * wp(k, e), inner[k][1], e);
         quad(A2, B2, C2, D2, col);
       }
     };
-    const arms = B.arms, armW = (2 * Math.PI / arms) * B.armW, thick = Math.max(0.004, z * B.thick);
-    for (let k = 0; k < arms; k++) arm(upper, (k / arms) * 2 * Math.PI, armW, thick, basketC);
+    // (more power, a beefier basket: its arms thicker)
+    const beef = Math.max(0.7, Math.min(1.35, 0.8 + 0.12 * Math.log(Math.max(50, s.pe || 500) / 250)));
+    const arms = sq ? 8 : B.arms, armW = (2 * Math.PI / arms) * B.armW * (sq && B.arms < 8 ? 0.85 : 1), thick = Math.max(0.004, z * B.thick * beef);
+    for (let k = 0; k < arms; k++) arm(upper, (k / arms) * 2 * Math.PI, armW, thick, basketC, upWarp);
     // the spiders' landing (a ring as tall as the spiders stacked), the skirt down to the plate (vents between), its foot
     const hsLo = hs - (nsp - 1) * 0.008;
     lathe([[rsp * 1.12, hs + 0.006], [rsp * 1.12, hsLo - 0.006], [rsp * 0.92, hsLo - 0.006], [rsp * 0.92, hs + 0.006]], at, dir, basketC, 64);
