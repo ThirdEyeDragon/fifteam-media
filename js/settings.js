@@ -147,6 +147,36 @@ export function openSettings() {
       paintNt(); syncPush(true);
     };
 
+    // Premium: what it unlocks, and (free) what's left
+    const pmSec = el(`<div class="set-sec" id="set-premium">
+      <div class="set-head"><svg><use href="#i-spark"/></svg>Premium<span class="pill ${premiumNow() ? "on" : ""}">${supporterNow() ? "Supporter" : premiumNow() ? "Unlocked" : `$${PRICE} once`}</span></div>
+      <ul class="pm-feats pm-mini"></ul>
+      <span class="status"></span>
+    </div>`);
+    const fl = pmSec.querySelector(".pm-feats");
+    for (const [i, t] of FEATURES) { const li = el(`<li><span class="pm-fi"><svg><use href="#${i}"/></svg></span><span><b></b></span></li>`); li.querySelector("b").textContent = t; fl.append(li); }
+    pmSec.querySelector(".status").textContent = premiumNow() ? "everything's unlocked, thank you"
+      : `${leftThisHour()} of ${LIMIT} rebasses left (every ${LIMIT_HOURS} hours), ${downloadsLeft()} of ${DL_LIMIT} downloads this hour`;
+    if (!premiumNow()) { const b = el(`<button class="btn primary block" id="set-unlock">Get Premium</button>`); b.onclick = () => openPremium(""); pmSec.append(b); }
+    p.append(pmSec);
+
+    // Supporter: the request page (or how to become one)
+    const supSec = el(`<div class="set-sec" id="set-supporter">
+      <div class="set-head"><svg><use href="#i-heart"/></svg>Supporter<span class="pill ${supporterNow() ? "on" : ""}">${supporterNow() ? "Yours" : premiumNow() ? `$${SUP_UPGRADE} upgrade` : `$${SUP_PRICE} once`}</span></div>
+      <span class="status"></span>
+    </div>`);
+    supSec.querySelector(".status").textContent = supporterNow() ? "thank you, ask for subs and features on the request page"
+      : "everything in Premium, the request page and the Supporter tag";
+    const sb = el(`<button class="btn ${supporterNow() ? "primary" : ""} block" id="set-sup"></button>`);
+    sb.textContent = supporterNow() ? "Open the request page" : premiumNow() ? `Upgrade to Supporter ($${SUP_UPGRADE})` : "Become a Supporter";
+    sb.onclick = () => (supporterNow() ? openRequests() : openSupporter());
+    supSec.append(sb);
+    p.append(supSec);
+    // a donation, any amount
+    const cfBtn = el('<button class="set-sec set-link" id="set-coffee"><span class="set-head"><svg><use href="#i-cup"/></svg>Donate<span class="set-go">›</span></span></button>');
+    cfBtn.onclick = openCoffee;
+    p.append(cfBtn);
+
     // the rules and legal terms
     const lgBtn = el('<button class="set-sec set-link" id="set-terms"><span class="set-head"><svg><use href="#i-info"/></svg>Rules and legal<span class="set-go">›</span></span></button>');
     lgBtn.onclick = openTerms;

@@ -2,7 +2,7 @@
 import { $, bus, toast, openLayers } from "./ui.js";
 import { player } from "./player.js";
 
-export const APP_VERSION = "2.60";
+export const APP_VERSION = "2.61";
 import * as store from "./store.js";
 import { initPlayer } from "./player.js";
 import { initLibrary, library, importFiles } from "./library.js";
@@ -118,6 +118,7 @@ async function boot() {
   initPresence();
   initPush();
   initPremium();
+  iconNote();
   await library.refresh().catch(() => toast("This browser is blocking storage, so songs won't be kept after you close the app."));
   addEventListener("hashchange", route);
   if (!location.hash) location.replace(library.songs().length ? "#player" : "#library");
@@ -155,3 +156,18 @@ function registerWorker() {
   }
 }
 boot();
+
+// The new logo on an Android home screen: Chrome swaps the installed app's icon by itself, but only when it next checks
+// (about once a day) and, on newer Chrome, once it's okayed. Said once, on Android, in the installed app.
+function iconNote() {
+  try {
+    if (!/Android/i.test(navigator.userAgent) || !matchMedia("(display-mode: standalone)").matches || localStorage.getItem("fifteam-icon-note") === "2") return;
+    localStorage.setItem("fifteam-icon-note", "2");
+  } catch { return; }
+  setTimeout(() => import("./ui.js").then(({ openSheet, closeSheet }) => openSheet((p) => {
+    const h = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
+    const img = h("img", "acct-mark"); img.src = "icons/fm-192.png"; img.alt = ""; img.style.cssText = "width:72px;height:72px;margin:0 auto 6px;display:block";
+    const ok = h("button", "btn primary block", "Got it"); ok.onclick = () => closeSheet();
+    p.append(img, h("h3", "", "New logo"), h("p", "status", "Chrome changes the icon on your home screen to the new logo by itself within a day, and it might ask you to OK it. Still the old one after that? Hold the icon, tap Uninstall, then open the link in Chrome and install it again. If Chrome asks about clearing the site's data, say no so your library stays."), ok);
+  })), 2500);
+}

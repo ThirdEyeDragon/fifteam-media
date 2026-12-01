@@ -715,7 +715,7 @@ export class Hub extends DurableObject {
         // (Supporter: $20, or $10 for someone with Premium already)
         const mod = this.data(await this.load("mod")) || {}, hasPremium = !!obj(mod.premium)[phone], price = hasPremium ? 10 : 20;
         await this.tellPayments([
-          `💖 **Supporter request** ($${price}${hasPremium ? ": upgrade from Premium" : ""})`,
+          `**Supporter request** ($${price}${hasPremium ? ": upgrade from Premium" : ""})`,
           `**Username:** ${clean}`,
           `**Email:** ${email ? esc(email) : "(none on the account)"}`,
           `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(pay)}**`,
@@ -725,7 +725,7 @@ export class Hub extends DurableObject {
       }
       if (pay) {
         await this.tellPayments([
-          `💸 **Premium request** ($10)`,
+          `**Premium request** ($10)`,
           `**Username:** ${clean}`,
           `**Email:** ${email ? esc(email) : "(none on the account)"}`,
           `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(pay)}**`,
@@ -733,7 +733,7 @@ export class Hub extends DurableObject {
         ].join("\n"));
         return first;
       }
-      await this.tellPayments(`💸 **${clean}** wants Premium ($10: unlimited rebassing and downloads, 4th and 6th-order boxes). Check PayPal and Cash App for a $10 payment with "${clean}" in the note, then use /premium ${clean}.`).catch(() => {});
+      await this.tellPayments(`**${clean}** wants Premium ($10: unlimited rebassing and downloads, 4th and 6th-order boxes). Check PayPal and Cash App for a $10 payment with "${clean}" in the note, then use /premium ${clean}.`).catch(() => {});
     }
     return first;
   }
@@ -782,7 +782,7 @@ export class Hub extends DurableObject {
     const feed = this.data(await this.load("index")) || {}, profiles = obj(feed.profiles);
     const esc = (s) => String(s || "").replace(/[\\*_~`|>#@<:\[\]()]/g, (c) => "\\" + c);
     const nm = (ph) => esc((profiles[ph] && profiles[ph].name) || "someone");
-    const lines = [`🚩 **Report: ${REASONS[reason]}**`, `**Reported:** ${nm(who)} (\`${who}\`)`, `**By:** ${nm(from)} (\`${from}\`)`];
+    const lines = [`**Report: ${REASONS[reason]}**`, `**Reported:** ${nm(who)} (\`${who}\`)`, `**By:** ${nm(from)} (\`${from}\`)`];
     const post = POST.test(r.post || "") ? arr(feed.posts).find((p) => p.id === r.post) : null;
     if (post) {
       const c = r.comment ? arr(post.comments).find((x) => x.id === r.comment) : null;
@@ -812,7 +812,7 @@ export class Hub extends DurableObject {
     await this.ctx.storage.put(key, recent);
     const feed = this.data(await this.load("index")) || {}, nm = (obj(feed.profiles)[phone] || {}).name || phone;
     const esc = (x) => String(x).replace(/[\\*_~`|>#@<:\[\]()]/g, (c) => "\\" + c);
-    const label = { sub: "🔊 Sub request", feature: "✨ Feature request", other: "💬 Request" }[kind];
+    const label = { sub: "Sub request", feature: "Feature request", other: "Request" }[kind];
     await this.ensureChannel("requests");
     await this.tellChannel("requests", [`**${label}** from **${esc(nm)}** (Supporter)`, text.split("\n").map((l) => "> " + esc(l)).join("\n"), `-# phone \`${phone}\``].join("\n"));
     return { status: 200 };

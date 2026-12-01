@@ -16,9 +16,8 @@ import { hubPremiumAsk, hubRequest } from "./hub.js";
 
 export const LIMIT = 5, LIMIT_HOURS = 3, DL_LIMIT = 5, PRICE = 10, SUP_PRICE = 20, SUP_UPGRADE = 10;
 const HOUR = 3600e3, KEY = "fifteam-rebass-hour", DL_KEY = "fifteam-dl-hour", ASKED = "fifteam-premium-asked", SUP_ASKED = "fifteam-supporter-asked";
-// (Premium and Supporter can't be bought for now: SALES off. No payment details are kept in the app.)
-const SALES = false;
-const PAYPAL = "", CASHAPP = "", CASHTAG = "";
+const SALES = true;
+const PAYPAL = "https://www.paypal.com/paypalme/lnewman21s", CASHAPP = "https://cash.app/$ThirdEyeDragon999", CASHTAG = "$ThirdEyeDragon999";
 const payLink = (method, amount) => (method === "cash" ? `${CASHAPP}/${amount}` : `${PAYPAL}/${amount}USD`);
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const me = () => ls.get("fifteam-social-me") || "";
@@ -264,7 +263,7 @@ export function openCoffee() {
   openSheet((p) => {
     p.classList.add("pm-panel", "pm-coffee");
     const hero = h("div", "pm-hero");
-    const badge = h("span", "pm-badge pm-badge-coffee"); badge.append(ico("i-cup"), "Buy me a coffee");
+    const badge = h("span", "pm-badge pm-badge-coffee"); badge.append(ico("i-cup"), "Donate");
     hero.append(badge, h("h3", "", "Enjoying FifTeam Media?"), h("p", "status", "It's made by one person. If it's helped you out, a tip keeps it going. Any amount, nothing unlocks: it's just a thank you."));
     let amount = 5;
     const seg = h("div", "seg pm-amounts");
@@ -274,8 +273,8 @@ export function openCoffee() {
     cash.target = pp.target = "_blank"; cash.rel = pp.rel = "noopener";
     const paint = () => {
       seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.a === amount && !other.value));
-      cash.textContent = `Tip $${amount} with Cash App`; cash.href = payLink("cash", amount);
-      pp.textContent = `Tip $${amount} with PayPal`; pp.href = payLink("paypal", amount);
+      cash.textContent = `Donate $${amount} with Cash App`; cash.href = payLink("cash", amount);
+      pp.textContent = `Donate $${amount} with PayPal`; pp.href = payLink("paypal", amount);
     };
     seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; amount = +b.dataset.a; other.value = ""; paint(); };
     other.oninput = () => { const v = Math.round(+other.value); if (v >= 1 && v <= 500) amount = v; paint(); };

@@ -747,7 +747,7 @@ function paintLocks() {
   const mark = (b, on) => { let l = b.querySelector(".pm-lock"); if (on && !l) { l = h("span", "pm-lock"); l.append(icon("i-lock")); b.append(l); b.setAttribute("aria-label", `${b.firstChild.textContent} (Premium)`); } if (!on && l) { l.remove(); b.removeAttribute("aria-label"); } };
   document.querySelectorAll("#bx-type button").forEach((b) => mark(b, !pro && (b.dataset.k === "bp4" || b.dataset.k === "bp6")));
   document.querySelectorAll("#bx-quick .chip").forEach((b) => { const q = QUICK.find((x) => x[0] === b.dataset.k); mark(b, !pro && q && (q[3].type === "bp4" || q[3].type === "bp6")); });
-  const bar = $("bx-probar"); if (bar) bar.hidden = true;
+  const bar = $("bx-probar"); if (bar) bar.hidden = pro;
 }
 function paintAll() {
   document.querySelectorAll("#bx-type button").forEach((b) => b.classList.toggle("on", b.dataset.k === st.type));

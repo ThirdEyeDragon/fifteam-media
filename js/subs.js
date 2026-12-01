@@ -8,7 +8,8 @@ const pist = (d) => +(Math.PI * (d / 2) ** 2 * 6.4516).toFixed(1);
 const S = "sundownaudio.com", D = "ddaudio.com", B = "b2audio.com", R = "rockfordfosgate.com", K = "kicker.com", L = "loudspeakerdatabase.com", X = "speakerboxlite.com",
   C = "ctsounds.com", DS = "ds18.com", DB = "deafbonce.com", AB = "americanbassusa.com", DTX = "caraudiosuperstore.com (DTX's listing)",
   AA = "audioaceinc.com", AAR = "Audio Ace's retail listings (showtimeelectronics.com, libertybassshop.com)", AAS = "audiosellerz.com (Audio Ace's listing)",
-  SH = "skyhighcaraudio.com", SDR = "sonicelectronix.com and ampedupcaraudio.com (Sundown's spec table)", GZ = "ground-zero-audio.com", GZM = "Ground Zero's owner's manuals (ground-zero-audio.com)";
+  SH = "skyhighcaraudio.com", SDR = "sonicelectronix.com and ampedupcaraudio.com (Sundown's spec table)", GZ = "ground-zero-audio.com", GZM = "Ground Zero's owner's manuals (ground-zero-audio.com)",
+  SZ = "slapzaudio.com", SZB = "djdirtybass.com (Slapz's listing)", NSA = "notstandardaudio.com";
 export const SUB_ROWS = [
   // ---- Skar Audio
   ["Skar Audio", "VXF-15", "D2", 15, 1500, 31.4, 0.36, 0.38, 4.74, 76.8, 3.9, 3.88, 779, 30, 13.86, 9.76, null, L],
@@ -508,6 +509,31 @@ export const SUB_ROWS = [
   ["DTX", "Dreamsicle V2 15", "D2", 15, 3000, null, null, null, null, null, null, null, null, null, 14.125, 12, null, DTX],
   ["DTX", "Dreamsicle V2 18", "D1", 18, 3000, null, null, null, null, null, null, null, null, null, 16.8125, 13, null, DTX],
   ["DTX", "Dreamsicle V2 18", "D2", 18, 3000, null, null, null, null, null, null, null, null, null, 16.8125, 13, null, DTX],
+  // ---- Kicker SoloX (L7X), square: loudspeakerdatabase.com's KICKER 49L7X pages (2x1 ohm); the 12's Qes, Qms, Re,
+  // cutout (281 mm) and mounting depth (257 mm) from the same page, its power from Kicker's listings
+  ["Kicker", "SoloX L7X 8 (49L7X81)", "D1", 8, null, 48, 0.63, null, null, 3.75, null, null, null, 24, null, null, null, L, "sq"],
+  ["Kicker", "SoloX L7X 10 (49L7X101)", "D1", 10, null, 43.1, 0.47, null, null, 6.79, null, null, null, 31.3, null, null, null, L, "sq"],
+  ["Kicker", "SoloX L7X 12 (49L7X121)", "D1", 12, 2000, 40.3, 0.49, 0.52, 8.95, 18, 1.8, null, null, 31.3, 11.06, 10.12, null, L, "sq"],
+  ["Kicker", "SoloX L7X 15 (49L7X151)", "D1", 15, null, 36.3, 0.57, null, null, 42.1, null, null, null, 31.3, null, null, null, L, "sq"],
+  ["Kicker", "SoloX L7X 18 (49L7X181)", "D1", 18, null, 26.9, 0.56, null, null, 126, null, null, null, 31.3, null, null, null, L, "sq"],
+  // ---- Slapz Audio: slapzaudio.com's product pages (the 18 Smackdown: djdirtybass.com's listing). (Their listed
+  // displacements of "29" and "23 cu/ft" can't be right, so they're left out; the Oblivion 10's Re of 1.59 too.)
+  ["Slapz Audio", "Oblivion V2 18", "D4", 18, 2000, 25.8, 0.692, 0.785, 5.84, 128, 7.18, null, null, 31, 16.73, 11.18, null, SZ],
+  ["Slapz Audio", "Oblivion V2 18", "D2", 18, 2000, 24.5, 0.683, 0.763, 6.51, 142.7, 4.08, null, null, 31, 16.73, 11.18, null, SZ],
+  ["Slapz Audio", "Oblivion V2 15", "D4", 15, 2000, 31, 0.63, 0.71, 5.04, 81.7, 7.31, null, null, 31, 13.86, 10.2, null, SZ],
+  ["Slapz Audio", "Oblivion V2 15", "D2", 15, 2000, 30, 0.59, 0.66, 5.56, 85.7, 4.24, null, null, 31, 13.86, 10.2, null, SZ],
+  ["Slapz Audio", "Oblivion 10", "D4", 10, 1500, 41.5, 0.379, 0.412, 4.6, 11.78, null, null, null, 26, 9.29, 7.25, 0.15, SZ],
+  ["Slapz Audio", "Smackdown V2 12", "D2", 12, 3000, 30.5, 0.51, 0.58, 4.23, 43.7, 4.19, null, null, 33, 11.2, 11.35, null, SZ],
+  ["Slapz Audio", "Smackdown V2 15", "D2", 15, 3000, 29.3, 0.62, 0.69, 6.11, 79.3, 4.14, null, null, 33, 13.86, 11.35, null, SZ],
+  ["Slapz Audio", "Smackdown V2 18", "D2", 18, 3500, 27, 0.64, 0.72, 6.73, 143, 4.13, null, null, 32, 16.8, 12.4, null, SZB],
+  // ---- NSA (Not Standard Audio): built to order, so no Thiele/Small numbers are published (they vary with the build;
+  // NSA gives them on request); only the power, from notstandardaudio.com. Everything else is typical for the size.
+  ["NSA Audio", "Private Series 12", "D2", 12, 2500, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
+  ["NSA Audio", "Private Series 15", "D2", 15, 2500, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
+  ["NSA Audio", "Corporal Series 12", "D2", 12, 3500, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
+  ["NSA Audio", "Corporal Series 15", "D2", 15, 3500, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
+  ["NSA Audio", "Sgt. Major Series 15", "D2", 15, 5000, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
+  ["NSA Audio", "Sgt. Major Series 18", "D2", 18, 5000, null, null, null, null, null, null, null, null, null, null, null, null, NSA],
 ];
 
 const IN = 0.0254, FT3 = 0.0283168466;

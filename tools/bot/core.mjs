@@ -242,7 +242,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     let list = f.posts;
     if (user) { const w = await whoIs(user); list = list.filter(mineTest(w.phones, w.name)); }
     if (!list.length) return user ? `No posts from **${clean(user)}**.` : "No posts.";
-    return [`**${user ? `${clean(user)}'s posts` : "Latest posts"}** (${list.length})`, ...list.slice(0, 15).map((p) => `• **${clean(nameIn(f, p))}** · ${ago(p.at)} · ${clean(what(p), 70)} · ♥ ${(p.likes || []).length} · 💬 ${(p.comments || []).length} · \`${p.id}\``),
+    return [`**${user ? `${clean(user)}'s posts` : "Latest posts"}** (${list.length})`, ...list.slice(0, 15).map((p) => `• **${clean(nameIn(f, p))}** · ${ago(p.at)} · ${clean(what(p), 70)} · ${(p.likes || []).length} · ${(p.comments || []).length} · \`${p.id}\``),
       "-# /delete-post with the id in `code` takes one down."].join("\n");
   }
   async function cmdComments(user) {
@@ -469,7 +469,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     await changeMod((d) => { d.premium = obj(d.premium); for (const p of w.phones) { if (on) d.premium[p] = { at, name: (w.all[p] && w.all[p].name) || String(user).slice(0, 24) }; else delete d.premium[p]; } }, () => true);
     if (on && stores && stores.premiumDone) await stores.premiumDone(w.phones).catch(() => {});
     // (a record in #payments)
-    if (stores && stores.tellPayments) await stores.tellPayments(on ? `✅ Unlocked Premium for **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.` : `↩️ Took Premium away from **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
+    if (stores && stores.tellPayments) await stores.tellPayments(on ? `Unlocked Premium for **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.` : `Took Premium away from **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
     return on ? `**${clean(w.name)}** has Premium now (unlimited rebassing and downloads, 4th and 6th-order boxes). It unlocks on their phone the next time it checks (straight away if the app is open, or when it's opened).`
       : `Took Premium away from **${clean(w.name)}**.`;
   }
@@ -479,7 +479,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const on = !remove, at = Date.now();
     await changeMod((d) => { d.supporter = obj(d.supporter); for (const p of w.phones) { if (on) d.supporter[p] = { at, name: (w.all[p] && w.all[p].name) || String(user).slice(0, 24) }; else delete d.supporter[p]; } }, () => true);
     if (on && stores && stores.premiumDone) await stores.premiumDone(w.phones).catch(() => {});
-    if (stores && stores.tellPayments) await stores.tellPayments(on ? `💖 **${clean(w.name)}** is a Supporter now${by ? ` (by <@${by}>)` : ""}.` : `↩️ Took Supporter away from **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
+    if (stores && stores.tellPayments) await stores.tellPayments(on ? `**${clean(w.name)}** is a Supporter now${by ? ` (by <@${by}>)` : ""}.` : `Took Supporter away from **${clean(w.name)}**${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
     return on ? `**${clean(w.name)}** is a Supporter now: everything in Premium, the request page (their requests come to #requests) and the Supporter tag. It unlocks on their devices the next time they check (straight away if the app is open).`
       : `Took Supporter away from **${clean(w.name)}**${"" /* (Premium, if they had it, stays) */}. If they paid for Premium too, it stays.`;
   }
@@ -493,7 +493,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const asks = stores && stores.premiumAsks ? Object.entries(obj(await stores.premiumAsks().catch(() => ({})))).filter(waiting).sort((a, b) => when(b[1]) - when(a[1])) : [];
     const all = asks.length ? await people() : {};
     const lines = [`**Premium** · ${paid.length} paid · **Supporter** · ${sup.length}${asks.length ? ` · ${asks.length} asked (check PayPal and Cash App for the amount from the name they gave)` : ""}`];
-    for (const [k, v] of sup.slice(0, 25)) lines.push(`• 💖 **${clean(v.name)}** · Supporter since ${ago(v.at)} · \`${k}\``);
+    for (const [k, v] of sup.slice(0, 25)) lines.push(`• **${clean(v.name)}** · Supporter since ${ago(v.at)} · \`${k}\``);
     for (const [k, v] of paid.filter(([k]) => !obj(d.supporter)[k]).slice(0, 25)) lines.push(`• **${clean(v.name)}** · since ${ago(v.at)} · \`${k}\``);
     for (const [k, x] of asks.slice(0, 15)) {
       const s2 = x && typeof x === "object" && x.plan === "supporter", price = s2 ? (obj(d.premium)[k] ? 10 : 20) : 10;
@@ -524,7 +524,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const d = (await readStore("mod", "mod.json")) || {}, list = Object.entries(obj(d.stream));
     const live = stores && stores.streams ? await stores.streams().catch(() => []) : [];
     const lines = [`**Streaming** · ${new Set(list.map(([, v]) => v.name)).size} of ${MAX_STREAMERS} allowed${live.length ? ` · ${live.length} live now` : ""}`];
-    for (const [k, v] of list) { const on = live.find((s) => s.by === k); lines.push(`• **${clean(v.name)}** · since ${ago(v.at)} · \`${k}\`${on ? ` · 🔴 live now (${on.viewers} watching, ${on.likes} likes)` : ""}`); }
+    for (const [k, v] of list) { const on = live.find((s) => s.by === k); lines.push(`• **${clean(v.name)}** · since ${ago(v.at)} · \`${k}\`${on ? ` · live now (${on.viewers} watching, ${on.likes} likes)` : ""}`); }
     if (!list.length) lines.push("Nobody yet. /allow streaming lets someone go live.");
     return lines.join("\n");
   }

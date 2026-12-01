@@ -18,7 +18,11 @@ export const SONGS = [
   { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/now-your-country-18-23-slowed.mp3", duration: 329.31, size: 13171139 },
   { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/now-your-country-23-32.mp3", duration: 263.45, size: 10537973 },
   { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/now-your-country-28-36.mp3", duration: 263.45, size: 10537973 },
-].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 2 }));
+].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 2 })).concat([
+  { id: "builtin-pinch-15", title: "Perfect Yung Pinch (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/perfect-yung-pinch-15-22-slowed.mp3", duration: 276.9, size: 11077168 },
+  { id: "builtin-pinch-23", title: "Perfect Yung Pinch (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/perfect-yung-pinch-23-33.mp3", duration: 221.5, size: 8861960 },
+  { id: "builtin-pinch-26", title: "Perfect Yung Pinch (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/perfect-yung-pinch-26-40.mp3", duration: 221.5, size: 8861960 },
+].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/perfect-yung-pinch.jpg", bv: 1 })));
 export const isBuiltin = (t) => !!(t && (t.builtin || String(t.id || "").startsWith("builtin-")));
 
 /** The sweep as a WAV file: the frequency glides lo -> hi -> lo every PERIOD seconds (evenly in pitch), the phase
@@ -65,14 +69,15 @@ export async function ensureBuiltins() {
 async function ensureSongs(have) {
   const todo = SONGS.filter((b) => { const t = have.get(b.id); return !t || t.bv !== b.bv; });
   if (!todo.length) return 0;
-  let art = null;
-  try { const r = await fetch(new URL("../" + SONGS[0].art, import.meta.url)); if (r.ok) art = await r.blob(); } catch {}
+  const arts = new Map();
   let n = 0;
   const T0 = Date.now() + 1000;
   for (const b of todo) {
+    if (!arts.has(b.art)) { let a = null; try { const r = await fetch(new URL("../" + b.art, import.meta.url)); if (r.ok) a = await r.blob(); } catch {} arts.set(b.art, a); }
+    const art = arts.get(b.art);
     const old = have.get(b.id);
     const meta = { id: b.id, kind: "rebass", title: b.title, artist: b.artist, note: b.note, type: "audio/mpeg", fileName: b.src.split("/").pop(),
-      added: (old && old.added) || T0 - SONGS.indexOf(b), hasArt: !!art, builtin: 1, bv: b.bv, src: b.src, size: b.size, duration: b.duration };
+      added: (old && old.added) || T0 + (b.id.startsWith('builtin-pinch') ? 10 : 0) - SONGS.indexOf(b) % 3, hasArt: !!art, builtin: 1, bv: b.bv, src: b.src, size: b.size, duration: b.duration };
     try { await store.putTrack(meta, null, art || undefined); n++; } catch {}
   }
   return n;

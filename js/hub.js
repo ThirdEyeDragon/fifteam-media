@@ -106,14 +106,15 @@ async function filesNow() {
 export const live = { on: false, ws: null, fast: false };
 let tries = 0, retry = 0, pinger = 0;
 export async function startLive() {
-  const b = await hubBase();
+  // (the server's address even while it's marked down a moment: the connection coming back is what says it's up again)
+  let b = ""; try { const c = await config(); b = c.api ? String(c.api).replace(/\/+$/, "") : ""; } catch {}
   if (!b || live.ws || document.visibilityState !== "visible" || typeof WebSocket === "undefined") return;
   let ws;
   try { ws = new WebSocket(b.replace(/^http/, "ws") + "/v1/live"); } catch { return; }
   live.ws = ws;
   ws.binaryType = "arraybuffer";
   ws.onopen = async () => {
-    live.on = true; tries = 0;
+    live.on = true; tries = 0; downUntil = 0;
     dispatchEvent(new Event("hub:open"));
     let tk = ""; try { tk = await idToken(); } catch {}
     try { ws.send(JSON.stringify({ t: "hi", tk, vis: document.visibilityState === "visible" })); } catch {}

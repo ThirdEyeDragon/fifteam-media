@@ -255,11 +255,27 @@ try {
   const lim = await A.ev(`import('./js/premium.js').then(m => JSON.stringify({ again: m.rebassAllowed('song3'), next: m.rebassAllowed('a new song'), left: m.leftThisHour() }))`);
   log("after 10 songs this hour:", lim);
   check(lim === '{"again":true,"next":false,"left":0}', "10 songs an hour: the same song again is fine, an eleventh isn't");
-  // (Premium can't be bought for now: the limit says so, and no sheet with payment details opens)
   await A.ev(`import('./js/premium.js').then(m => { m.openUnlock(); return 1; })`); await sleep(500);
-  const nf = { open: await A.ev(`!!document.querySelector('#sheet.open .pm-panel')`), toast: await A.ev(`document.getElementById('toast').textContent`), pay: await A.ev(`!!document.querySelector('.pm-pay')`) };
-  log("over the limit, as a free account:", JSON.stringify(nf));
-  check(!nf.open && !nf.pay && /isn't available right now/.test(nf.toast), "Premium isn't for sale: no payment sheet, just a note");
+  const sj = JSON.parse(await A.ev(`(() => { const p = document.getElementById('sheet-panel'); const a = p.querySelector('.pm-pay'); return JSON.stringify({ text: p.textContent.replace(/ +/g, ' ').slice(0, 3000), href: a && a.href }); })()`));
+  log("the unlock sheet:", JSON.stringify(sj));
+  check(/\$10/.test(sj.text) && /Alice/.test(sj.text) && sj.href === "https://www.paypal.com/paypalme/lnewman21s/10USD", "the unlock sheet: $10 once, PayPal, and her username for the note");
+  // (Pay with no name: refused, nothing sent; with her PayPal name: the owner gets it, her username and her email)
+  await A.ev(`(() => { const a = document.querySelector('#sheet-panel .pm-pay'); a.addEventListener('click', (e) => e.preventDefault()); a.click(); return 1; })()`);
+  await sleep(1200);
+  const noName = { sent: posted.some((p) => /Premium request/.test(p.content || "")), toast: await A.ev(`document.getElementById('toast').textContent`) };
+  await A.ev(`(() => { const i = document.querySelector('#sheet-panel .pm-payname'); i.value = 'Alice Smith'; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`);
+  for (let i = 0; i < 40 && !posted.some((p) => /Premium request/.test(p.content || "")); i++) await sleep(150);
+  const told = (posted.find((p) => /Premium request/.test(p.content || "")) || {}).content || "";
+  log("Pay with no name:", JSON.stringify(noName), "| the owner was told:", JSON.stringify(told));
+  check(!noName.sent && /name on PayPal/.test(noName.toast), "Pay needs the name they'll pay from first");
+  check(/Username:\*\* Alice/.test(told) && /alicephone\\?@example\.com/.test(told) && /PayPal as \*\*Alice Smith/.test(told), "the owner gets their PayPal name, username and email");
+  // (Cash App: the $cashtag)
+  await A.ev(`(() => { document.querySelector('#sheet-panel .pm-method button[data-k="cash"]').click(); const i = document.querySelector('#sheet-panel .pm-payname'); i.value = 'alicecash'; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`);
+  for (let i = 0; i < 40 && !posted.some((p) => /Cash App as \*\*\\?\$alicecash/.test(p.content || "")); i++) await sleep(150);
+  const cashTold = (posted.filter((p) => /Premium request/.test(p.content || "")).pop() || {}).content || "";
+  const cashHref = await A.ev(`document.querySelector('#sheet-panel .pm-pay').href`);
+  log("Cash App:", JSON.stringify(cashTold), cashHref);
+  check(/Cash App as \*\*\\?\$alicecash/.test(cashTold) && cashHref === "https://cash.app/$ThirdEyeDragon999/10", "Cash App: her $cashtag to the owner, and the Cash App link");
   await A.ev(`document.getElementById('sheet').classList.remove('open'), 1`);
   await signed(JSON.stringify({ type: 2, id: "2", token: "t2", application_id: "app1", data: { name: "premium", options: [{ name: "user", value: alice }] }, member: { user: { id: "1", username: "owner" } } }));
   t0 = Date.now();
