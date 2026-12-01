@@ -1,6 +1,6 @@
 // FifTeam Media's service worker: the app works offline, and audio files shared to it from other apps (Android) land in
 // its inbox. Bump VERSION whenever the app's files change.
-const VERSION = "fifteam-v81";
+const VERSION = "fifteam-v82";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
@@ -93,7 +93,7 @@ self.addEventListener("fetch", (e) => {
     // the bass separator's big files (about 51 MB): the rebass worker downloads them once and keeps them itself
     if (/\/models\/|\.wasm(\.gz)?$/.test(url.pathname)) return;
     // the songs that come with the app: fetched the first time they're played and kept in the library, not here too
-    if (/\/media\/.*\.mp3$/.test(url.pathname)) return;
+    if (/\/media\/.*\.(mp3|flac)$/.test(url.pathname)) return;
     // FifTeam Social's settings: always the latest
     if (/\/social\//.test(url.pathname)) return;
     // the app's own files: from the cache at once, refreshed in the background

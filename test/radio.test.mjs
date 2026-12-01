@@ -81,7 +81,7 @@ await b.ev(`(async () => {
 await tap(".rd-navb[data-k='music']"); await b.sleep(500);
 const tabs = await b.ev(`[...document.querySelectorAll('#rd-tabs .rd-tab')].map((t) => t.textContent).join(' | ')`);
 console.log("Music tabs:", tabs);
-check(tabs === "Songs2 | Rebassed10 | Tones1", "Music: Songs, Rebassed (with the nine built-in rebasses) and Tones tabs, each with how many");
+check(tabs === "Songs2 | Rebassed13 | Tones1", "Music: Songs, Rebassed (with the twelve built-in rebasses) and Tones tabs, each with how many");
 await tap("#rd-tabs .rd-tab[data-k='rebass']"); await b.sleep(400);
 const rb = await b.ev(`[...document.querySelectorAll('#rd-mlist .rd-mrow')].map((r) => r.querySelector('b').textContent + ' / ' + r.querySelector('small').textContent).join(', ')`);
 console.log("Rebassed:", rb);

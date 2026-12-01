@@ -70,6 +70,11 @@ await b.ev(`document.querySelector('#lib-seg button[data-k="rebass"]').click(), 
 await b.ev(`document.querySelector('#lib-list .item[data-id="builtin-nyc-23"]').click(), 1`);
 let np = null; for (let i = 0; i < 40; i++) { np = JSON.parse(await b.ev(`import('/js/player.js').then(({ player }) => JSON.stringify({ playing: player.playing, title: player.current && player.current.title, d: player.duration || (document.querySelector('audio') || {}).duration || 0 }))`)); if (np.playing) break; await b.sleep(500); }
 const kept = JSON.parse(await nyc()).find((t) => t.id === "builtin-nyc-23");
+// every song Mr FifTeam made comes as FLAC: says Lossless in the library, and the file really is FLAC (its header)
+const all = JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.builtin).map(async (t) => ({ id: t.id, title: t.title, q: t.q && t.q.lossless, fmt: t.id === 'builtin-nyc-23' ? new TextDecoder().decode(new Uint8Array(await (await s.getBlob(t.id)).slice(0, 4).arrayBuffer())) : '' })))))`));
+const badges = await b.ev(`[...document.querySelectorAll('#lib-list .item')].filter((li) => /^builtin-/.test(li.dataset.id)).map((li) => /Lossless/i.test(li.textContent)).every(Boolean)`);
+console.log("built-ins:", all.length, "| all lossless:", all.every((t) => t.q), "| the played file starts:", all.find((t) => t.fmt).fmt, "| badges:", badges);
+check(all.length === 12 && all.every((t) => t.q) && all.find((t) => t.fmt).fmt === "fLaC" && badges && all.filter((t) => /^99 Luftballons/.test(t.title)).length === 3, "all twelve built-in rebasses say Lossless, the songs are real FLAC files; 99 Luftballons in three versions");
 console.log("played:", JSON.stringify(np), "| kept:", kept.blob);
 check(np.playing && np.title === "Springsteen (Rebass 23-32Hz -5dB)" && kept.blob, "played: fetched from the app, plays, and kept for next time");
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);

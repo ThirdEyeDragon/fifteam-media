@@ -4,7 +4,7 @@
 // played. Made again if they're ever missing. Never uploaded to an account, never removed.
 import * as store from "./store.js";
 
-const BV = 2;                                           // (a new version here makes them again)
+const BV = 3;                                           // (a new version here makes them again)
 // (the whole track at -5 dBFS: every cycle's peak right at -5 dB, never above, no fades)
 export const DB = -5;
 const RATE = 8000, SECS = 180, PERIOD = 16, PEAK = Math.floor(32768 * Math.pow(10, DB / 20));
@@ -14,15 +14,18 @@ export const BUILTINS = [
   { id: "builtin-woofer-lube-34", lo: 34, hi: 44 },
 ].map((b) => ({ ...b, title: `Woofer Lube (${b.lo}–${b.hi} Hz) (-5dB)`, artist: "Mr FifTeam", note: "by Mr FifTeam" }));
 // (rebassed songs that come as files: its range, how fast, its length and size, and the file)
+// (rebassed songs that come as files, all FLAC (lossless, 16-bit 44.1 kHz stereo): the newest first)
 export const SONGS = [
-  { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/now-your-country-18-23-slowed.mp3", duration: 329.31, size: 13171139 },
-  { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/now-your-country-23-32.mp3", duration: 263.45, size: 10537973 },
-  { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/now-your-country-28-36.mp3", duration: 263.45, size: 10537973 },
-].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/now-your-country.jpg", bv: 2 })).concat([
-  { id: "builtin-pinch-15", title: "Perfect Yung Pinch (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/perfect-yung-pinch-15-22-slowed.mp3", duration: 276.9, size: 11077168 },
-  { id: "builtin-pinch-23", title: "Perfect Yung Pinch (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/perfect-yung-pinch-23-33.mp3", duration: 221.5, size: 8861960 },
-  { id: "builtin-pinch-26", title: "Perfect Yung Pinch (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/perfect-yung-pinch-26-40.mp3", duration: 221.5, size: 8861960 },
-].map((b) => ({ ...b, artist: "Mr FifTeam", art: "icons/perfect-yung-pinch.jpg", bv: 1 })));
+  { id: "builtin-luft-15", title: "99 Luftballons (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/99-luftballons-15-22-slowed.flac", duration: 285.7, size: 35174064, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-luft-23", title: "99 Luftballons (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/99-luftballons-23-33.flac", duration: 228.56, size: 29685583, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-luft-26", title: "99 Luftballons (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/99-luftballons-26-40.flac", duration: 228.56, size: 29686136, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-pinch-15", title: "Perfect Yung Pinch (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/perfect-yung-pinch-15-22-slowed.flac", duration: 276.9, size: 27099335, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-pinch-23", title: "Perfect Yung Pinch (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/perfect-yung-pinch-23-33.flac", duration: 221.52, size: 23371142, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-pinch-26", title: "Perfect Yung Pinch (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/perfect-yung-pinch-26-40.flac", duration: 221.52, size: 23370895, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/springsteen-18-23-slowed.flac", duration: 329.24, size: 38029400, art: "icons/now-your-country.jpg", order: 1 },
+  { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/springsteen-23-32.flac", duration: 263.39, size: 32385411, art: "icons/now-your-country.jpg", order: 1 },
+  { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/springsteen-28-36.flac", duration: 263.39, size: 32383275, art: "icons/now-your-country.jpg", order: 1 },
+].map((b) => ({ ...b, artist: "Mr FifTeam", bv: 3, q: { lossless: true, codec: "FLAC", bits: 16, rate: 44100, ch: 2 } }));
 export const isBuiltin = (t) => !!(t && (t.builtin || String(t.id || "").startsWith("builtin-")));
 
 /** The sweep as a WAV file: the frequency glides lo -> hi -> lo every PERIOD seconds (evenly in pitch), the phase
@@ -59,7 +62,7 @@ export async function ensureBuiltins() {
   for (const b of todo) {
     const old = have.get(b.id);
     const meta = { id: b.id, kind: "rebass", title: b.title, artist: b.artist, note: b.note, type: "audio/wav", fileName: `woofer-lube-${b.lo}-${b.hi}hz.wav`,
-      added: (old && old.added) || T0 - BUILTINS.indexOf(b), hasArt: !!art, builtin: 1, bv: BV };
+      added: (old && old.added) || T0 - BUILTINS.indexOf(b), hasArt: !!art, builtin: 1, bv: BV, q: { lossless: true, codec: "WAV", bits: 16, rate: RATE, ch: 1 } };
     try { const w = sweep(b.lo, b.hi); meta.size = w.blob.size; meta.duration = Math.round(w.secs * 100) / 100; await store.putTrack(meta, w.blob, art || undefined); n++; } catch {}
     await new Promise((r) => setTimeout(r, 0));        // (the app stays responsive while they're made)
   }
@@ -76,8 +79,10 @@ async function ensureSongs(have) {
     if (!arts.has(b.art)) { let a = null; try { const r = await fetch(new URL("../" + b.art, import.meta.url)); if (r.ok) a = await r.blob(); } catch {} arts.set(b.art, a); }
     const art = arts.get(b.art);
     const old = have.get(b.id);
-    const meta = { id: b.id, kind: "rebass", title: b.title, artist: b.artist, note: b.note, type: "audio/mpeg", fileName: b.src.split("/").pop(),
-      added: (old && old.added) || T0 + (b.id.startsWith('builtin-pinch') ? 10 : 0) - SONGS.indexOf(b) % 3, hasArt: !!art, builtin: 1, bv: b.bv, src: b.src, size: b.size, duration: b.duration };
+    // (an older copy, its song from another file (the MP3s before): out first, so the new file is fetched)
+    if (old && old.src !== b.src) { try { await store.deleteTrack(b.id); } catch {} }
+    const meta = { id: b.id, kind: "rebass", title: b.title, artist: b.artist, note: b.note, type: "audio/flac", fileName: b.src.split("/").pop(),
+      added: (old && old.added) || T0 + b.order * 10 - SONGS.indexOf(b) % 3, hasArt: !!art, builtin: 1, bv: b.bv, src: b.src, size: b.size, duration: b.duration, q: b.q };
     try { await store.putTrack(meta, null, art || undefined); n++; } catch {}
   }
   return n;
