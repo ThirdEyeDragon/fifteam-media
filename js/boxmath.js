@@ -850,7 +850,7 @@ export function layout(B, quick = false, lite = false) {
   // the subs: on the front (sealed, ported) beside the ports, or on the divider(s) (bandpass), firing into chamber 1
   const subs = [];
   const sz = Math.max(0.05, frameOf(sub)), gap = Math.max(0, B.gap == null ? IN : B.gap);
-  const S = (at, dir, panel) => ({ at, dir, size: Math.max(0.05, sub.size || sub.cutout * 1.08), frame: sz, cutout: sub.cutout, depth: sub.depth, pe: sub.pe, xmax: sub.xmax, panel, sq: sub.shape === "sq", ...(inv ? { inv: true } : {}) });
+  const S = (at, dir, panel) => ({ at, dir, size: Math.max(0.05, sub.size || sub.cutout * 1.08), frame: sz, cutout: sub.cutout, depth: sub.depth, pe: sub.pe, xmax: sub.xmax, panel, sq: sub.shape === "sq", ...(inv ? { inv: true } : {}), ...(sub.look ? { look: sub.look } : {}) });
   // (inverted: the cone needs room inside to move: its dish and its travel)
   const invRoom = Math.max(1.5 * IN, 0.12 * sz) + 2 * (sub.xmax || 0.02);
   if (!bp) {

@@ -92,7 +92,13 @@ function keepNew(k, prev, d) {
   let changed = false;
   if (k === "index" && prev && Array.isArray(prev.posts) && Array.isArray(d.posts)) {
     const before = new Map(prev.posts.map((p) => [p && p.id, p]));
-    for (const p of d.posts) { const q = p && before.get(p.id); if (!q) continue; for (const f of ["priv", "shares", "box"]) if (!(f in p) && f in q) { p[f] = q[f]; changed = true; } }
+    for (const p of d.posts) {
+      const q = p && before.get(p.id); if (!q) continue;
+      for (const f of ["priv", "shares", "box"]) if (!(f in p) && f in q) { p[f] = q[f]; changed = true; }
+      // (a comment's picture)
+      const had = new Map(arr(q.comments).filter((c) => c && c.img).map((c) => [c.id, c.img]));
+      if (had.size) for (const c of arr(p.comments)) if (c && !c.img && had.has(c.id)) { c.img = had.get(c.id); changed = true; }
+    }
   }
   // (a profile's older message keys: an app from before them leaves them out, keeping the same key in use)
   if (k === "index" && prev && prev.profiles && d.profiles && typeof d.profiles === "object") {

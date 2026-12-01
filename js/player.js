@@ -77,6 +77,7 @@ async function load(id, autoplay) {
   }
   let blob = await store.getBlob(id);
   // (a song that comes with the app: fetched the first time it's played)
+  if (!blob && t.src) blob = await store.cachedSong(t);
   if (!blob && t.src) { toast("Getting the song…", 60000); try { blob = await store.blobFor(t); toast("Ready", 900); } catch (e) { toast(e.message, 3000); return; } }
   if (!blob && t.remote) {
     // (on the account, from another device: fetched now, kept here after)

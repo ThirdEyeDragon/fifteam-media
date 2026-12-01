@@ -1834,3 +1834,29 @@ input[type="range"]::-moz-range-thumb { border-radius: 3px; box-shadow: var(--in
 .so-onepost .so-post { margin-top: 6px; }
 .pf-flash { animation: pf-flash 1.6s ease-out; }
 @keyframes pf-flash { 0%, 35% { box-shadow: 0 0 0 2px var(--purple), var(--ink-2); } 100% { box-shadow: none; } }
+/* build a sub */
+.mb-panel { display: flex; flex-direction: column; gap: 10px; }
+.mb-panel > * { flex: none; }
+.mb-stage { height: 240px; border-radius: 6px; background: radial-gradient(ellipse at 50% 40%, rgba(122, 75, 255, 0.22), rgba(10, 9, 32, 0) 70%), linear-gradient(180deg, #14103a, #09081d); box-shadow: var(--ink-2); overflow: hidden; touch-action: none; }
+.mb-cv { width: 100%; height: 100%; display: block; }
+.mb-row { display: flex; flex-direction: column; gap: 6px; }
+.mb-note { margin-top: -4px; }
+.mb-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.mb-sw { width: 30px; height: 30px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: var(--ink-1); }
+.mb-sw.on { outline: 2px solid #fff; outline-offset: 2px; }
+.mb-caprow { gap: 8px; }
+.mb-del { color: #ff6b8a; }
+.bx-build { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.bx-build svg { width: 18px; height: 18px; }
+.bx-build .pm-badge { margin-left: 4px; }
+.bx-mylist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.bx-myrow { display: flex; align-items: center; gap: 8px; }
+.bx-myrow .bx-subl { flex: 1; text-align: left; background: none; border: 0; color: inherit; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* a picture in a comment */
+.cs-img { display: block; max-width: min(240px, 100%); max-height: 260px; margin: 6px 0 2px; border-radius: 4px; box-shadow: var(--ink-1); object-fit: cover; cursor: zoom-in; }
+.cs-picbtn { flex: none; width: 40px; padding: 0; display: grid; place-items: center; }
+.cs-picbtn svg { width: 18px; height: 18px; }
+.cs-picprev { position: relative; width: 84px; height: 84px; margin-bottom: 6px; }
+.cs-picprev img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; box-shadow: var(--ink-1); }
+.cs-picprev { display: flex; align-items: flex-end; gap: 8px; width: auto; height: auto; }
+.cs-picprev img { width: 84px; height: 84px; }

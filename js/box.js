@@ -9,6 +9,7 @@ import { boxView, partKey } from "./box3d.js";
 import { openBoxCamera, arSupport } from "./boxcam.js";
 import { SUBS, subFrom, subName, subKey, findSub } from "./subs.js";
 import { premiumNow, requirePremium, openPremium } from "./premium.js";
+import { mySubs, mySub, openBuilder, rowOf, lookFor, loadCap } from "./mysubs.js";
 
 const KEY = "fifteam-box", SAVED = "fifteam-boxes";
 const { IN, FT3, L: LTR, CM } = M;
@@ -37,6 +38,7 @@ function defaults() {
     invert: false, braceKind: "dowel", portBrace: true,   // subs mounted inverted; dowels or planks; braces across long ports
     gap: 1 * IN, braceMode: "std", round: true,      // space between the subs' frames; dowel bracing; rounded port bends
     sub: null, est: [], quick: null,                 // a sub from the list (its brand and model), and what its maker doesn't publish
+    mysub: null, look: null,                         // or one you built (Premium): its id, and how it looks
     wire: { dual: true, ohms: 4, amp: 1 },
     fu: { "drv.vas": "cm", "drv.sd": "cm" },          // fields with their own units (as spec sheets give them: litres, cm²)
     designed: { ported: true },
@@ -122,7 +124,7 @@ function field(path, label, kind, o = {}) {
     if (!ok) return;
     set(path, kind === "n" ? Math.round(v) : v * unit(kind, path)[0]);
     if (o.on) o.on();
-    if (path.startsWith("drv.")) { st.preset = "custom"; st.sub = null; st.est = []; paintPresets(); paintSubName(); }
+    if (path.startsWith("drv.")) { if (!st.mysub) { st.preset = "custom"; st.sub = null; st.est = []; st.look = null; } paintPresets(); paintSubName(); }
     schedule();
   });
   inp.addEventListener("blur", () => { inp.classList.remove("bad"); paintField(f); });
@@ -338,7 +340,7 @@ function spec() {
   const P2 = { ...st.port2, fb: st.fr6 };
   return {
     type: st.type, series: isSeries(), style: styleOf(), shape: st.shape, fit: st.fit, braceKind: st.braceKind, portBrace: st.portBrace !== false, gap: st.gap, braceMode: st.braceMode, round: st.round, power: st.power, w: st.w, h: st.h, d: st.d, dt: Math.min(st.dt, st.d), t: st.t, layers: st.layers, brace: st.brace, count: st.count,
-    sub: { size: st.drv.size, cutout: st.drv.cutout, depth: st.drv.depth, disp: st.drv.disp, pe: st.drv.pe, xmax: st.drv.xmax, shape: st.drv.shape, inv: !!st.invert && !st.type.startsWith("bp") }, port: P1, port2: P2, split: st.split,
+    sub: { ...(st.mysub && st.look ? { look: st.look } : {}), size: st.drv.size, cutout: st.drv.cutout, depth: st.drv.depth, disp: st.drv.disp, pe: st.drv.pe, xmax: st.drv.xmax, shape: st.drv.shape, inv: !!st.invert && !st.type.startsWith("bp") }, port: P1, port2: P2, split: st.split,
   };
 }
 
@@ -648,6 +650,8 @@ function paintSubName() {
   const el = $("bx-subname"); if (!el) return;
   const s = st.sub && findSub(st.sub);
   el.replaceChildren();
+  const mine = st.mysub && mySub(st.mysub);
+  if (mine) { el.append(h("b", "", mine.name), h("small", "", `your build · ${mine.size}″ ${mine.coils} · ${mine.rms} W · ${mine.look.slugs} magnet${mine.look.slugs > 1 ? "s" : ""}, ${mine.look.spiders} spider${mine.look.spiders > 1 ? "s" : ""}${st.est.length ? ` · not given: ${st.est.join(", ")} (typical values used)` : ""}${mine.depth > 0 ? "" : " · depth worked out from the build"}`)); return; }
   if (s) { el.append(h("b", "", subName(s)), h("small", "", `${s.size}″${s.rms ? ` · ${s.rms} W RMS` : ""} · specs from ${s.src}${st.est.length ? ` · not published: ${st.est.join(", ")} (typical values used)` : ""}`)); }
   else el.append(h("small", "", M.PRESETS[st.preset] ? `Typical ${st.preset}″ numbers` : "Your own numbers"));
 }
@@ -839,10 +843,14 @@ function buildScreen(root) {
   const sD = section("bx-sec-sub", "i-bass", "Your sub", "Its Thiele/Small numbers, from the spec sheet");
   const pick = h("button", "btn primary block bx-pick"); pick.type = "button"; pick.append(icon("i-search"), "Choose your sub");
   pick.onclick = () => openSubList();
+  const build = h("button", "btn block bx-build"); build.type = "button"; build.id = "bx-build";
+  const bb = h("span", "pm-badge"); bb.append(icon("i-spark"), "Premium");
+  build.append(icon("i-bass"), h("span", "", "Build your own sub"), bb);
+  build.onclick = () => { if (!requirePremium("subbuild")) return; openBuilder(null, (m) => applyMySub(m)); };
   const nameLine = h("div", "bx-subname"); nameLine.id = "bx-subname";
   const pre = chips("bx-presets", [["8", "Typical 8″"], ["10", "10″"], ["12", "12″"], ["15", "15″"], ["18", "18″"], ["custom", "My own"]], (k) => {
-    if (k === "custom") { st.preset = "custom"; st.sub = null; st.est = []; paintPresets(); paintSubName(); toast("Type in your sub's numbers below"); return; }
-    st.preset = k; st.sub = null; st.est = []; const p = M.PRESETS[k]; Object.assign(st.drv, p, { shape: "round" }); st.power = Math.round(p.pe * st.count);
+    if (k === "custom") { st.preset = "custom"; st.sub = null; st.est = []; st.mysub = null; st.look = null; paintPresets(); paintSubName(); toast("Type in your sub's numbers below"); return; }
+    st.preset = k; st.sub = null; st.est = []; st.mysub = null; st.look = null; const p = M.PRESETS[k]; Object.assign(st.drv, p, { shape: "round" }); st.power = Math.round(p.pe * st.count);
     design(st.type, true); paintAll(); toast(`Typical ${k}-inch sub, box re-designed for it`);
   });
   const cnt = h("div", "row between bx-count");
@@ -853,7 +861,7 @@ function buildScreen(root) {
   const setCount = (n) => { if (n < 1 || n > 20 || n === st.count) return; st.power = Math.round((st.power / st.count) * n); st.count = n; design(st.type, true); paintAll(); toast(`${n} sub${n > 1 ? "s" : ""}: box re-designed`); };
   minus.onclick = () => setCount(st.count - 1); plus.onclick = () => setCount(st.count + 1);
   cnt.append(h("span", "label", "How many subs (1–20)"), cl);
-  sD.append(pick, nameLine, pre, cnt,
+  sD.append(pick, build, nameLine, pre, cnt,
     grid(3, field("drv.fs", "Fs", "hz"), field("drv.qts", "Qts", "q"), field("drv.qes", "Qes", "q"),
       field("drv.vas", "Vas", "vol", { swap: true, dec: 2 }), field("drv.re", "Re", "ohm"), field("drv.le", "Le", "mh", { zero: true }),
       field("drv.sd", "Sd (cone area)", "area", { swap: true }), field("drv.xmax", "Xmax (one way)", "mm"), field("drv.pe", "Power rating", "w")),
@@ -1105,18 +1113,45 @@ function buildScreen(root) {
 // ---------------------------------------------------------------------------------------------------- the list of real subs
 function applySub(s) {
   const { drv, estNames } = subFrom(s.row);
-  st.drv = drv; st.sub = subKey(s); st.est = estNames; st.preset = "db";
+  st.drv = drv; st.sub = subKey(s); st.est = estNames; st.preset = "db"; st.mysub = null; st.look = null;
   st.fu = { ...st.fu, "drv.vas": "cm", "drv.sd": "cm" };
   st.power = Math.round(drv.pe * st.count);
   st.quick ? quickBuild(st.quick) : design(st.type, true);
   paintAll();
   toast(`${subName(s)}: box designed for it`);
 }
+/** One of the subs you built: its numbers into the designer (anything you didn't give: typical, and said so), its look
+ * into the 3D. Premium. */
+function applyMySub(m) {
+  if (!requirePremium("subbuild")) return;
+  const { drv, estNames } = subFrom(rowOf(m));
+  st.drv = drv; st.sub = null; st.mysub = m.id; st.look = lookFor(m); st.est = estNames.filter((n) => !/depth/i.test(n)); st.preset = "mine";
+  st.fu = { ...st.fu, "drv.vas": "cm", "drv.sd": "cm" };
+  st.power = Math.round(drv.pe * st.count);
+  if (m.look.capImg) loadCap(m.id);
+  st.quick ? quickBuild(st.quick) : design(st.type, true);
+  paintAll();
+  toast(`${m.name}: box designed for it`);
+}
 function openSubList() {
   let q = "", brand = "";
   openSheet((p) => {
     p.classList.add("bx-subsheet");
     p.append(h("h3", "", "Choose your sub"));
+    // (the subs you built, first: tap to design for it, hold or the pen to change it)
+    const mine = mySubs();
+    if (mine.length) {
+      const box = h("div", "bx-mylist"); box.append(h("span", "label", "Your subs"));
+      for (const m of mine) {
+        const r = h("div", "bx-subrow bx-myrow" + (st.mysub === m.id ? " on" : "")), go = h("button", "bx-subl"); go.type = "button";
+        go.append(h("b", "", m.name), h("small", "", `${m.size}″ ${m.coils} · ${m.rms} W RMS · Fs ${m.fs} · Xmax ${m.xmax} mm · ${m.look.slugs} magnet${m.look.slugs > 1 ? "s" : ""}`));
+        go.onclick = () => { closeSheet(); applyMySub(m); };
+        const ed = h("button", "btn small", "Change"); ed.type = "button";
+        ed.onclick = () => { if (!requirePremium("subbuild")) return; openBuilder(m, (n) => { if (st.mysub === n.id) applyMySub(n); else toast("Saved"); }); };
+        r.append(go, ed); box.append(r);
+      }
+      p.append(box);
+    }
     const search = h("input", "input"); search.type = "search"; search.placeholder = `Search ${SUBS.length} subs: brand, model or size`; search.setAttribute("aria-label", "Search subs");
     const brands = chips("bx-brands", [["", "All"], ...[...new Set(SUBS.map((s) => s.brand))].map((b) => [b, b])], (k) => { brand = k; paint(); });
     const list = h("div", "bx-sublist");
@@ -1141,10 +1176,11 @@ function openSubList() {
 }
 
 // ---------------------------------------------------------------------------------------------------- sharing
-const SHARE_KEYS = ["fit", "invert", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu"];
+const SHARE_KEYS = ["fit", "invert", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu", "look"];
 /** The design as a short code (base64url JSON), for a post. */
 function encodeBox() {
   const o = { v: 1, fixed: true }; for (const k of SHARE_KEYS) o[k] = st[k];
+  o.look = st.mysub && st.look ? { ...st.look, capImg: "" } : null;
   const bytes = new TextEncoder().encode(JSON.stringify(o));
   let s = ""; bytes.forEach((b) => (s += String.fromCharCode(b)));
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -1154,6 +1190,7 @@ function decodeBox(code) {
   const o = JSON.parse(new TextDecoder().decode(bytes));
   if (!o || o.v !== 1 || typeof o.drv !== "object") throw new Error("bad");
   const out = {}; for (const k of SHARE_KEYS) if (k in o) out[k] = o[k];
+  if (out.look && typeof out.look === "object") { out.look = { ...out.look, capImg: "" }; out.mysub = "shared"; } else { out.look = null; out.mysub = null; }
   if (o.layers == null && o.dbl) out.layers = 2;                             // (shared before the baffle had layers)
   out.fixed = true; out.v = 1; out.designed = { [o.type + (o.type === "bp6" ? ":" + o.style6 : o.type === "bp4" ? ":" + o.style4 : "")]: true };
   return out;
@@ -1328,7 +1365,7 @@ function open() {
   paintAll();
 }
 export function initBox() {
-  bus.on("view", (v) => { if (v === "box") requestAnimationFrame(open); });
+  bus.on("view", (v) => { if (v === "box") { requestAnimationFrame(open); try { if (st && st.mysub && st.look && st.look.capImg) loadCap(st.mysub); } catch {} } });
   addEventListener("fifteam-premium", () => { if (built) paintAll(); });
   addEventListener("resize", () => { if (built && location.hash === "#box") paintChart(); });
 }

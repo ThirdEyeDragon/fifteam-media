@@ -26,12 +26,14 @@ export function subParts(s) {
   let dm = (0.9 + 0.22 * sizeIn + 0.115 * Math.sqrt(pe)) * IN;
   // (never wider than real slugs come: about 320 mm, 12.6", even on the biggest motors; more power stacks more of them)
   dm = Math.max(0.36 * z, Math.min(dm, 2 * rc * 0.94, 12.6 * IN));
-  const slugs = pe <= 450 ? 1 : pe <= 900 ? 2 : pe <= 4000 ? 3 : 4;
+  const lk = s.look || {};
+  const slugs = lk.slugs >= 1 ? Math.min(8, Math.round(lk.slugs)) : pe <= 450 ? 1 : pe <= 900 ? 2 : pe <= 4000 ? 3 : 4;
+  const spiders = lk.spiders >= 1 ? Math.min(4, Math.round(lk.spiders)) : pe > 1500 ? 2 : 1;
   const panel = s.panel || 0.019, depth = Math.max(s.depth || z * 0.5, panel + 0.04);
   // the motor's parts (a ferrite slug about 0.115 of its diameter thick: 1" on the VXF), the plates either side
   let slugH = 0.115 * dm, plate = 0.06 * dm, back = 0.06 * dm, bump = 0.03 * dm;
   const cd = z * 0.09 + xmax * 0.5;                                            // how deep the cone dishes in
-  const basketMin = cd + 1.8 * xmax + 0.03;                                     // the cone, spider and their travel
+  const basketMin = cd + 1.8 * xmax + 0.03 + (spiders - 1) * 0.008;            // the cone, spiders and their travel
   let motor = plate + slugs * slugH + back + bump;
   if (depth - motor < basketMin) { const k = Math.max(0.3, (depth - basketMin) / motor); slugH *= k; plate *= k; back *= k; bump *= k; motor *= k; }
   // (a deep sub with a small motor: its slugs thicker, so the motor takes a real share of the depth)
@@ -41,7 +43,70 @@ export function subParts(s) {
   const roll = Math.min(z * 0.11, z * 0.035 + xmax * 1.4);
   const rs1 = Math.min(rf * 0.92, rc * 0.985), rs0 = Math.max(rs1 - roll, z * 0.2);
   const rvc = Math.max(0.0125, Math.min(dm * 0.2, z * 0.1));                    // the voice coil (3" on a 15")
-  return { z, rf, rc, rs1, rs0, dm, slugs, slugH, plate, back, bump, gap, motor, depth, panel, rvc, rdc: Math.max(rvc * 1.7, z * 0.15), cd, xmax, basket: depth - motor };
+  return { z, rf, rc, rs1, rs0, dm, slugs, spiders, slugH, plate, back, bump, gap, motor, depth, panel, rvc, rdc: Math.max(rvc * 1.7, z * 0.15), cd, xmax, basket: depth - motor };
+}
+/** How deep a sub someone builds comes out (metres, from the mounting face back): its basket (the cone's dish, its
+ * spiders and their travel) and its motor, the slugs stacked as chosen. */
+export function buildDepth({ size, cutout, pe, xmax, slugs = 2, spiders = 1 }) {
+  const z = Math.max(0.05, size || 0.3), rc = Math.max(0.025, (cutout || z * 0.92) / 2), x = Math.max(0.003, xmax || 0.012), sizeIn = z / IN;
+  let dm = (0.9 + 0.22 * sizeIn + 0.115 * Math.sqrt(Math.max(50, pe || 500))) * IN;
+  dm = Math.max(0.36 * z, Math.min(dm, 2 * rc * 0.94, 12.6 * IN));
+  const motor = 0.06 * dm + Math.max(1, slugs) * 0.115 * dm + 0.06 * dm + 0.03 * dm;
+  return motor + (z * 0.09 + x * 0.5) + 1.8 * x + 0.03 + (Math.max(1, spiders) - 1) * 0.008 + 0.01;
+}
+
+// ---------------------------------------------------------------------------------------------------- how a sub looks
+// (colours, and the fourth number over 1: how glossy, for the light's highlight)
+const BASKETS = {
+  stamped: { frame: [0.07, 0.07, 0.08, 1.25], col: [0.08, 0.08, 0.09, 1.25], inner: [0.05, 0.05, 0.055, 1], arms: 8, armW: 0.2, thick: 0.012 },
+  cast: { frame: [0.15, 0.15, 0.17, 1.45], col: [0.17, 0.17, 0.19, 1.45], inner: [0.1, 0.1, 0.11, 1], arms: 6, armW: 0.24, thick: 0.02 },
+  alu: { frame: [0.45, 0.46, 0.5, 1.6], col: [0.47, 0.48, 0.52, 1.6], inner: [0.3, 0.3, 0.33, 1], arms: 6, armW: 0.24, thick: 0.02 },
+  billet: { frame: [0.72, 0.73, 0.77, 1.9], col: [0.7, 0.71, 0.75, 1.9], inner: [0.42, 0.43, 0.46, 1], arms: 8, armW: 0.16, thick: 0.017 },
+};
+const SURROUNDS = {
+  foam: { col: [0.045, 0.045, 0.05, 1.12], h: 1 },
+  rubber: { col: [0.05, 0.05, 0.055, 1.5], h: 1.05 },
+  high: { col: [0.045, 0.045, 0.05, 1.15], h: 1.55 },
+  stitched: { col: [0.045, 0.045, 0.05, 1.15], h: 1.35, stitch: true },
+};
+const CONES = {
+  black: { col: [0.075, 0.075, 0.085, 1.28] },
+  gray: { col: [0.3, 0.31, 0.34, 1.3] },
+  carbon: { col: [0.1, 0.1, 0.11, 1.55], alt: [0.2, 0.2, 0.22, 1.55], weave: true },
+  red: { col: [0.55, 0.06, 0.08, 1.4] },
+  blue: { col: [0.07, 0.2, 0.62, 1.4] },
+  white: { col: [0.82, 0.82, 0.84, 1.3] },
+};
+export const LOOK_OPTIONS = {
+  surround: [["foam", "Foam"], ["high", "High-roll foam"], ["stitched", "Stitched foam"], ["rubber", "Rubber"]],
+  cone: [["black", "Black paper"], ["gray", "Gray"], ["carbon", "Carbon fiber"], ["red", "Red"], ["blue", "Blue"], ["white", "White"]],
+  cap: [["dome", "Dome"], ["inverted", "Inverted"], ["flat", "Flat"]],
+  basket: [["stamped", "Stamped steel"], ["cast", "Cast aluminum (black)"], ["alu", "Cast aluminum (raw)"], ["billet", "Billet (polished)"]],
+};
+/** A sub's look: the one someone built, or (a sub from the list) what that kind of sub usually has. */
+function lookOf(s) {
+  const k = s.look || {}, x = s.xmax || 0.012;
+  return { surround: k.surround || (x > 0.02 ? "high" : "foam"), cone: k.cone || "black", cap: k.cap || "dome", capColor: k.capColor || "#1c1c20", capImg: k.capImg || "", basket: k.basket || "cast" };
+}
+/** The pictures on dust caps: each decoded once into a small square of colours (id -> { n, d: rgb bytes }). */
+const CAPS = new Map(), capWatch = new Set();
+export function onCapImage(fn) { capWatch.add(fn); return () => capWatch.delete(fn); }
+export function setCapImage(id, url) {
+  if (!id || !url || CAPS.has(id)) return;
+  CAPS.set(id, null);
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const n = 96, cv = document.createElement("canvas"); cv.width = cv.height = n;
+      const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n);
+      const a = g.getImageData(0, 0, n, n).data, d = new Uint8Array(n * n * 3);
+      for (let i = 0, j = 0; i < a.length; i += 4, j += 3) { d[j] = a[i]; d[j + 1] = a[i + 1]; d[j + 2] = a[i + 2]; }
+      CAPS.set(id, { n, d });
+      for (const f of capWatch) try { f(); } catch {}
+    } catch { CAPS.delete(id); }
+  };
+  im.onerror = () => CAPS.delete(id);
+  im.src = url;
 }
 
 /** The words engraved in every box's side: "FifTeam Media" drawn once into a small bitmap, as runs of ink along its
@@ -221,42 +286,84 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
         const p0 = from + (k / seg) * (to - from), p1 = from + ((k + 1) / seg) * (to - from), pm = (p0 + p1) / 2, [oc, os] = out(pm);
         const n = [(u[0] * oc + v[0] * os) * nr + a[0] * nh, (u[1] * oc + v[1] * os) * nr + a[1] * nh, (u[2] * oc + v[2] * os) * nr + a[2] * nh];
         const A = P(r0, h0, p0), B = P(r0, h0, p1), Cc = P(r1, h1, p1), Dd = P(r1, h1, p0);
-        tri(A, B, Cc, n, col); tri(A, Cc, Dd, n, col);
+        const cc = typeof col === "function" ? col(i, k) : col;
+        tri(A, B, Cc, n, cc); tri(A, Cc, Dd, n, cc);
       }
     }
   };
   const toW = (d) => [d[0], d[1], -d[2]];          // a direction, layout -> world
   if (shown("subs")) place("subs");
   for (const s of shown("subs") ? L.subs : []) {
-    const S = subParts(s), z = S.z, out = toW(s.dir);
+    const S = subParts(s), z = S.z, out = toW(s.dir), K = lookOf(s);
     // (inverted: turned round, so everything behind the cone is outside; the frame still sits on the wood)
     const dir = s.inv ? out.map((v) => -v) : out, at = s.inv ? W(s.at).map((v, k) => v + out[k] * 0.009) : W(s.at);
     const { rf, rc, rs1, rs0, rdc, cd, rvc } = S, sq = !!s.sq;
     const ax = norm(dir), bu = norm(Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0])), bv = cross(ax, bu);
     const pt = (r, hh, ph) => [0, 1, 2].map((k) => at[k] + ax[k] * hh + (bu[k] * Math.cos(ph) + bv[k] * Math.sin(ph)) * r);
-    const frameC = [0.13, 0.13, 0.15, 1], basketC = [0.16, 0.16, 0.18, 1], basketIn = [0.1, 0.1, 0.11, 1];
-    const chrome = [0.72, 0.73, 0.77, 1], ferrite = [0.07, 0.07, 0.075, 1], rubber = [0.05, 0.05, 0.055, 1];
-    // the frame: a thick cast flange, its bolt holes
+    const sqk = (ph) => (sq ? 1 / Math.max(Math.abs(Math.cos(ph)), Math.abs(Math.sin(ph))) : 1);
+    // the materials (the fourth number over 1: how glossy it is, for the light's highlight)
+    const B = BASKETS[K.basket] || BASKETS.cast, frameC = B.frame, basketC = B.col, basketIn = B.inner;
+    const chrome = [0.78, 0.79, 0.83, 1.95], ferrite = [0.07, 0.07, 0.075, 1.2], gasket = [0.05, 0.05, 0.055, 1.05];
+    const SUR = SURROUNDS[K.surround] || SURROUNDS.foam;
+    // the frame: a thick cast flange, a foam gasket on its face, its screws
     lathe([[rf, 0], [rf, 0.008], [rf - 0.003, 0.0105], [rs1 + 0.008, 0.0105], [rs1 + 0.004, 0.008], [rs1, 0.006]], at, dir, frameC, 64, sq);
+    const gR0 = (rf + rs1 + 0.008) / 2 + 0.006, gR1 = rf - 0.0035;
+    if (gR1 > gR0) lathe([[gR1, 0.0105], [gR1, 0.0122], [gR0, 0.0122], [gR0, 0.0105]], at, dir, gasket, 64, sq);
     const holes = sizeHoles(z);
     for (let k = 0; k < holes; k++) {
       const ph = (k / holes) * 2 * Math.PI + Math.PI / holes, rr = (rf + rs1 + 0.008) / 2;
-      lathe([[0.0045, 0.0106], [0.0045, 0.0111], [0, 0.0111]], pt(rr * (sq ? 1 / Math.max(Math.abs(Math.cos(ph)), Math.abs(Math.sin(ph))) * 0.98 : 1), 0, ph), dir, [0.02, 0.02, 0.025, 1], 10);
+      const c = pt(rr * (sq ? sqk(ph) * 0.98 : 1), 0, ph);
+      // (a screw: a black washer, a domed chrome head with its cross)
+      lathe([[0.0062, 0.0106], [0.0062, 0.0118], [0, 0.0118]], c, dir, [0.03, 0.03, 0.035, 1.3], 16);
+      lathe([[0.0048, 0.0118], [0.0044, 0.0136], [0.003, 0.0146], [0, 0.0149]], c, dir, chrome, 16);
+      for (const a2 of [0, Math.PI / 2]) {
+        const e1 = [0, 1, 2].map((q) => bu[q] * Math.cos(ph + a2) + bv[q] * Math.sin(ph + a2)), e2 = [0, 1, 2].map((q) => bu[q] * -Math.sin(ph + a2) + bv[q] * Math.cos(ph + a2));
+        const o = (u, w) => [0, 1, 2].map((q) => c[q] + ax[q] * 0.0151 + e1[q] * u + e2[q] * w);
+        quad(o(-0.003, -0.0005), o(0.003, -0.0005), o(0.003, 0.0005), o(-0.003, 0.0005), [0.1, 0.1, 0.12, 1]);
+      }
     }
-    // the surround (a half roll) and the cone, dished down to its dust cap
-    const roll = []; for (let i = 0; i <= 12; i++) { const ph = (i / 12) * Math.PI; roll.push([(rs0 + rs1) / 2 + ((rs1 - rs0) / 2) * Math.cos(ph), 0.006 + ((rs1 - rs0) / 2) * 0.85 * Math.sin(ph)]); }
-    lathe(roll, at, dir, rubber, 64, sq);
-    const coneTo = -cd * 0.85, cone = Array.from({ length: 9 }, (_, k) => { const tt = k / 8; return [rs0 + (rdc - rs0) * tt, 0.006 + (coneTo - 0.006) * Math.pow(tt, 0.85)]; });
-    lathe(cone, at, dir, [0.085, 0.085, 0.095, 1], 64, sq);
-    const cap = []; for (let i = 0; i <= 8; i++) { const ph = (i / 8) * (Math.PI / 2); cap.push([rdc * Math.cos(ph), coneTo + z * 0.03 * Math.sin(ph)]); }
-    lathe(cap, at, dir, [0.15, 0.15, 0.17, 1], 48);
-    // behind the wood: the basket and the motor. The cast basket: a rim under the surround, six thick arms curving in
-    // and down to the spider's landing, then a skirt (open only at its vents) down onto the motor's top plate, so
-    // there's no gap: everything joined, as on a real sub. Inside, through the windows: the spider and the voice coil.
-    const md = S.depth, mr = S.dm / 2, top = -S.basket;                             // (top: the top plate's face)
+    // the surround: a half roll (taller on a high-roll; rubber a little glossier), stitched where it's stitched
+    const rollH = ((rs1 - rs0) / 2) * 0.85 * SUR.h;
+    const roll = []; for (let i = 0; i <= 16; i++) { const ph = (i / 16) * Math.PI; roll.push([(rs0 + rs1) / 2 + ((rs1 - rs0) / 2) * Math.cos(ph), 0.006 + rollH * Math.sin(ph)]); }
+    lathe(roll, at, dir, SUR.col, 72, sq);
+    // the cone: dished down to the dust cap, a touch lighter toward the middle (its sheen); carbon fibre woven
+    const CN = CONES[K.cone] || CONES.black;
+    const coneTo = -cd * 0.85, cone = Array.from({ length: 13 }, (_, k) => { const tt = k / 12; return [rs0 + (rdc - rs0) * tt, 0.006 + (coneTo - 0.006) * Math.pow(tt, 0.85)]; });
+    const coneCol = CN.weave ? (i, k) => ((i + k) % 2 ? CN.col : CN.alt) : (i) => [...CN.col.slice(0, 3).map((v) => Math.min(1, v * (1 + 0.04 * i))), CN.col[3]];
+    lathe(cone, at, dir, coneCol, 96, sq);
+    if (SUR.stitch) {
+      // (stitching: short white stitches through the surround's glue edge, round the cone and the frame)
+      for (const [r0, hh, n] of [[rs0 + 0.004, 0.0065, 72], [rs1 - 0.0035, 0.0068, 80]]) for (let k = 0; k < n; k++) {
+        const ph = (k / n) * 2 * Math.PI, w = 0.0011, l = 0.0026;
+        const er = [0, 1, 2].map((q) => bu[q] * Math.cos(ph) + bv[q] * Math.sin(ph)), et = [0, 1, 2].map((q) => -bu[q] * Math.sin(ph) + bv[q] * Math.cos(ph));
+        const c = pt(r0 * (sq ? sqk(ph) : 1), hh + 0.0004, ph), o = (u, w2) => [0, 1, 2].map((q) => c[q] + er[q] * u + et[q] * w2);
+        quad(o(-l / 2, -w / 2), o(l / 2, -w / 2), o(l / 2, w / 2), o(-l / 2, w / 2), [0.88, 0.88, 0.9, 1.1]);
+      }
+    }
+    // the dust cap: a dome, inverted, or flat; its colour, or a picture on it; a thin trim ring where it meets the cone
+    const capH = K.cap === "flat" ? 0.002 : K.cap === "inverted" ? -z * 0.022 : z * 0.03;
+    const capPx = K.capImg ? CAPS.get(K.capImg) : null, capC = [...rgbOf(K.capColor || "#1c1c20"), 1.5];
+    const R = 14, A = 64, capAt = (i) => { const ph = (i / R) * (Math.PI / 2), rr = rdc * Math.sin(ph); return [rr, coneTo + capH * Math.cos(ph)]; };
+    const capProf = Array.from({ length: R + 1 }, (_, i) => capAt(R - i));   // (edge to middle)
+    if (capPx) {
+      // (the picture: each little piece of the cap coloured from the spot of the picture under it, upright as seen)
+      const up0 = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [0, 0, -1], dU = up0[0] * ax[0] + up0[1] * ax[1] + up0[2] * ax[2];
+      const up = norm(up0.map((v, q) => v - ax[q] * dU)), right = cross(up, ax);
+      const sample = (r, ph) => {
+        const q = pt(r, 0, ph).map((v, k) => v - at[k]), x = (q[0] * right[0] + q[1] * right[1] + q[2] * right[2]) / rdc, y = (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) / rdc;
+        const u = Math.max(0, Math.min(capPx.n - 1, Math.round(((x + 1) / 2) * (capPx.n - 1)))), w = Math.max(0, Math.min(capPx.n - 1, Math.round(((1 - y) / 2) * (capPx.n - 1))));
+        const o = (w * capPx.n + u) * 3; return [capPx.d[o] / 255, capPx.d[o + 1] / 255, capPx.d[o + 2] / 255, 1.35];
+      };
+      lathe(capProf, at, dir, (i, k) => { const rr = (capProf[i][0] + capProf[i + 1][0]) / 2, ph = ((k + 0.5) / A) * 2 * Math.PI; return sample(rr, ph); }, A);
+    } else lathe(capProf, at, dir, capC, 56);
+    lathe([[rdc * 1.04, coneTo + 0.0012], [rdc * 1.04, coneTo - 0.0006], [rdc * 0.985, coneTo - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56);
+    // behind the wood: the basket and the motor. The basket: a rim under the surround, its arms curving in and down to
+    // the spider's landing, then a skirt (open only at its vents) down onto the motor's top plate, so there's no gap:
+    // everything joined, as on a real sub. Inside, through the windows: the spiders and the voice coil.
+    const mr = S.dm / 2, top = -S.basket;                                           // (top: the top plate's face)
     if (!s.inv) lathe([[rc, 0], [rc, -S.panel]], at, dir, [...FINISH.mdf.inner.map((v) => v * 0.8), 1], 40, sq);      // the cutout's edge
-    const rsp = Math.max(rvc * 2.3, z * 0.24);                                         // the spider's ring
-    const hs = Math.min(-cd * 0.95, top + 1.1 * S.xmax + 0.014);                       // its landing
+    const rsp = Math.max(rvc * 2.3, z * 0.24);                                         // the spiders' ring
+    const nsp = S.spiders, hs = Math.min(-cd * 0.95, top + 1.1 * S.xmax + 0.014 + (nsp - 1) * 0.008);   // the (first) spider's landing
     const rtp = mr * 0.93;                                                             // the skirt's foot
     const rimH = -Math.min(0.014, S.basket * 0.12);
     lathe([[rs1 * 0.995, 0], [rs1 * 0.985, rimH * 0.6], [rs1 * 0.95, rimH]], at, dir, basketC, 64, sq);              // the rim
@@ -268,22 +375,33 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
       lathe(prof, at, dir, col, 4, false, c - w / 2, c + w / 2);
       lathe(inner, at, dir, basketIn, 4, false, c - w / 2, c + w / 2);
       for (const e of [c - w / 2, c + w / 2]) for (let k = 0; k + 1 < prof.length; k++) {
-        const A = pt(prof[k][0], prof[k][1], e), B = pt(prof[k + 1][0], prof[k + 1][1], e), C = pt(inner[k + 1][0], inner[k + 1][1], e), D = pt(inner[k][0], inner[k][1], e);
-        quad(A, B, C, D, col);
+        const A2 = pt(prof[k][0], prof[k][1], e), B2 = pt(prof[k + 1][0], prof[k + 1][1], e), C2 = pt(inner[k + 1][0], inner[k + 1][1], e), D2 = pt(inner[k][0], inner[k][1], e);
+        quad(A2, B2, C2, D2, col);
       }
     };
-    const arms = 6, armW = (2 * Math.PI / arms) * 0.24, thick = Math.max(0.005, z * 0.02);
+    const arms = B.arms, armW = (2 * Math.PI / arms) * B.armW, thick = Math.max(0.004, z * B.thick);
     for (let k = 0; k < arms; k++) arm(upper, (k / arms) * 2 * Math.PI, armW, thick, basketC);
-    // the spider's landing (a flat ring), the skirt down to the plate (six wide panels: vents between), its foot
-    lathe([[rsp * 1.12, hs + 0.006], [rsp * 1.12, hs - 0.006], [rsp * 0.92, hs - 0.006], [rsp * 0.92, hs + 0.006]], at, dir, basketC, 64);
-    const skirt = curve(rsp * 1.06, hs - 0.006, rtp, top + 0.005, 8);
+    // the spiders' landing (a ring as tall as the spiders stacked), the skirt down to the plate (vents between), its foot
+    const hsLo = hs - (nsp - 1) * 0.008;
+    lathe([[rsp * 1.12, hs + 0.006], [rsp * 1.12, hsLo - 0.006], [rsp * 0.92, hsLo - 0.006], [rsp * 0.92, hs + 0.006]], at, dir, basketC, 64);
+    const skirt = curve(rsp * 1.06, hsLo - 0.006, rtp, top + 0.005, 8);
     for (let k = 0; k < arms; k++) arm(skirt, ((k + 0.5) / arms) * 2 * Math.PI, (2 * Math.PI / arms) * 0.78, Math.max(0.004, z * 0.012), basketC);
     lathe([[rtp * 1.04, top + 0.007], [rtp * 1.04, top], [rtp * 0.8, top]], at, dir, basketC, 56);
-    // the spider (corrugated cloth) and the voice coil's former inside
-    const spider = Array.from({ length: 15 }, (_, k) => [rvc * 1.05 + ((rsp * 0.94 - rvc * 1.05) * k) / 14, hs + (k % 2 ? 0.0035 : -0.0005)]);
-    lathe(spider, at, dir, [0.8, 0.68, 0.38, 1], 56);
-    lathe([[rvc, coneTo], [rvc, top - S.plate * 0.6]], at, dir, [0.62, 0.47, 0.22, 1], 36);
-    // the motor: a chrome top plate, the black ferrite slugs, a chrome back plate with a bump and the pole's vent
+    // the terminals: a red and a black one on the basket's side
+    if (!s.inv) for (const [k, col] of [[-0.18, [0.75, 0.08, 0.1, 1.5]], [0.18, [0.06, 0.06, 0.07, 1.5]]]) {
+      const ph = Math.PI * 1.5 + k, c = pt(rsp * 1.12 + 0.006, (hs + hsLo) / 2 - 0.012, ph);
+      const er = [0, 1, 2].map((q) => bu[q] * Math.cos(ph) + bv[q] * Math.sin(ph));
+      lathe([[0.0055, 0], [0.0055, 0.011], [0.004, 0.0135], [0, 0.0135]], c, er, col, 14);
+      lathe([[0.0022, 0.0135], [0.0022, 0.017], [0, 0.017]], c, er, chrome, 10);
+    }
+    // the spiders (corrugated cloth, stacked) and the voice coil's former inside
+    for (let j = 0; j < nsp; j++) {
+      const hj = hs - j * 0.008, spider = Array.from({ length: 15 }, (_, k) => [rvc * 1.05 + ((rsp * 0.94 - rvc * 1.05) * k) / 14, hj + (k % 2 ? 0.0035 : -0.0005)]);
+      lathe(spider, at, dir, [0.8, 0.68, 0.38, 1.05], 56);
+    }
+    lathe([[rvc, coneTo], [rvc, top - S.plate * 0.6]], at, dir, [0.62, 0.47, 0.22, 1.3], 36);
+    // the motor: a chrome top plate, the black ferrite slugs (as many as are stacked), a chrome back plate with a bump
+    // and the pole's vent
     let h = top;
     const disc = (r0, r1, h0, h1, col, bevel = 0) => lathe([[r0, h0], [r1 - bevel, h0], [r1, h0 - bevel], [r1, h1 + bevel], [r1 - bevel, h1], [r0, h1], [r0, h0]], at, dir, col, 64);
     disc(rvc * 1.08, mr * 0.95, h, h - S.plate, chrome, 0.0015); h -= S.plate;
@@ -306,7 +424,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   // (a port opening out of the right side: the words go on the left one, reading the right way from there)
   const onLeft = L.ports.some((p) => p.face === "right"), side = onLeft ? "left" : "right";
   place(side);
-  const E = shown(side) ? engraveMask() : null;
+  const E = shown(side) && !L.preview ? engraveMask() : null;
   if (E) {
     const span = Math.min(L.D, L.Dt), th = Math.min(L.H * 0.12, (span * 0.76) / E.ar), px = th / E.h;
     const z0 = (span - E.w * px) / 2, yTop = L.H / 2 + th / 2, x = onLeft ? -0.0004 : L.W + 0.0004;
@@ -320,7 +438,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   }
   // a faint floor grid under it
   const y = -L.H / 2 - 0.002, ext = Math.max(L.W, L.D) * 0.95, step = ext / 6;
-  for (let i = -6; i <= 6 && floor; i++) {
+  for (let i = -6; i <= 6 && floor && !L.preview; i++) {
     const a = 0.1 * (1 - Math.abs(i) / 7);
     lines.push([i * step, y, -ext], [i * step, y, ext], [0.6, 0.55, 1, a]);
     lines.push([-ext, y, i * step], [ext, y, i * step], [0.6, 0.55, 1, a]);
@@ -333,10 +451,13 @@ const VS = `attribute vec3 p; attribute vec3 n; attribute vec4 c; uniform mat4 m
 void main() { gl_Position = mvp * vec4(p, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vc = c; }`;
 const FS = `precision mediump float; varying vec4 vc; varying vec3 vn; uniform float lit;
 void main() {
-  vec3 N = normalize(vn + vec3(1e-5));
-  float d1 = abs(dot(N, normalize(vec3(-0.45, 0.75, 0.55)))), d2 = abs(dot(N, normalize(vec3(0.7, 0.1, 0.6))));
+  vec3 N = normalize(vn + vec3(1e-5)), L1 = normalize(vec3(-0.45, 0.75, 0.55)), L2 = normalize(vec3(0.7, 0.1, 0.6));
+  float d1 = abs(dot(N, L1)), d2 = abs(dot(N, L2));
   float k = mix(1.0, 0.36 + 0.56 * d1 + 0.2 * d2, lit);
-  gl_FragColor = vec4(vc.rgb * k, vc.a);
+  float gloss = clamp(vc.a - 1.0, 0.0, 1.0), a = min(vc.a, 1.0);
+  float s1 = pow(abs(dot(N, normalize(L1 + vec3(0.0, 0.0, 1.0)))), 6.0 + 70.0 * gloss), s2 = pow(abs(dot(N, normalize(L2 + vec3(0.0, 0.0, 1.0)))), 6.0 + 70.0 * gloss);
+  vec3 spec = vec3(0.55 * s1 + 0.25 * s2) * gloss * gloss * lit;
+  gl_FragColor = vec4(vc.rgb * k + spec, a);
 }`;
 
 /** The box's mesh on its own (no floor grid: for the camera view, where the real floor is under it), with its bounds
@@ -531,6 +652,8 @@ export function boxView(canvas, overlay) {
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); V.zoom = Math.max(0.45, Math.min(3.5, V.zoom * Math.exp(-e.deltaY * 0.0015))); req(); }, { passive: false });
   if ("ResizeObserver" in window) new ResizeObserver(() => req()).observe(canvas);
+  // (a dust cap's picture, decoded: drawn again with it)
+  onCapImage(() => { if (V.L && canvas.isConnected) { V.dirty = true; req(); } });
 
   const api = {
     webgl: !!gl,
@@ -542,6 +665,8 @@ export function boxView(canvas, overlay) {
       req();
     },
     setMode(m) { V.mode = m; V.dirty = true; req(); },
+    /** Drawn again from scratch (something it shows has changed). */
+    rebuild() { V.dirty = true; req(); },
     /** The build preview: { show: Set of the steps' parts so far, anim: { keys, t } (going in now, 0 to 1), hi: [keys]
      * (tinted), done } or null (the whole box). */
     setAssembly(a) { V.asm = a; V.dirty = true; req(); },

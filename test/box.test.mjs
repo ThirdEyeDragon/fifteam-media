@@ -490,5 +490,27 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   console.log(`bandpass ports anywhere: ${n} boxes, ${moves} chambers with room to move the port in`);
   check(n >= 30 && !bad.length && placed && moves >= 4, `4th and 6th order: the ports put anywhere across their chambers (20%, 50%, 80%; ${n} boxes): each placed there, tuned, and the subs clear of them`);
 }
+// ---------------------------------------------------------------------------------------------------- a sub someone builds
+{
+  const { subParts, buildDepth } = await import("../js/box3d.js");
+  const base = { size: 15 * IN, cutout: 13.9 * IN, pe: 3000, xmax: 0.03 };
+  const ds = [1, 2, 3, 4, 5, 6].map((n) => buildDepth({ ...base, slugs: n, spiders: 2 }));
+  const grows = ds.every((d, i) => !i || d > ds[i - 1] + 0.005);
+  const S5 = subParts({ ...base, depth: buildDepth({ ...base, slugs: 5, spiders: 3 }), panel: 0.019, look: { slugs: 5, spiders: 3 } });
+  const S1 = subParts({ ...base, depth: buildDepth({ ...base, slugs: 1, spiders: 1 }), panel: 0.019, look: { slugs: 1, spiders: 1 } });
+  console.log("built sub depths, 1 to 6 magnets:", ds.map((d) => (d / IN).toFixed(2) + "″").join(" "), "| drawn: 5 magnets", S5.slugs, "spiders", S5.spiders);
+  check(grows && S5.slugs === 5 && S5.spiders === 3 && S1.slugs === 1 && S1.spiders === 1, "a built sub: each magnet stacked makes it deeper; drawn with exactly the magnets and spiders chosen");
+  // (designed for: the box fits it, nothing in the port, the motor inside the box)
+  let ok = 0, n = 0;
+  for (const slugs of [1, 3, 6]) for (const count of [1, 2]) {
+    const depth = buildDepth({ ...base, slugs, spiders: 2 }), sub = { ...base, depth, disp: 0.004, shape: "round", look: { slugs, spiders: 2 } };
+    const f = M.shapeBox({ type: "ported", shape: "rect", w: 30 * IN, h: 20 * IN, d: 24 * IN, t: 0.75 * IN, layers: 1, count, sub, braceMode: "std", power: 3000 * count, round: true, port: { kind: "slot", w: 2 * IN, auto: true, fb: 32 } }, "w", 4 * count * FT3);
+    if (!f) continue; n++;
+    const L = M.layout(f);
+    if (L.subs.every((x) => x.look && x.look.slugs === slugs) && !L.warn.some((w) => /runs into the port|deeper/i.test(w))) ok++;
+  }
+  console.log(`built subs designed for: ${ok} of ${n} boxes fine`);
+  check(n >= 5 && ok === n, "a built sub's box: designed around it, its look carried to the 3D, nothing in the port");
+}
 console.log(failed ? "FAIL" : "box: all ok");
 process.exit(failed ? 1 : 0);

@@ -41,16 +41,28 @@ export async function putTrack(meta, blob, art) {
   });
   return meta;
 }
-/** A song's audio: on this device, or (a song that comes with the app, not fetched yet: its src) fetched now and kept. */
+/** The songs that come with the app: their own store (the update brings them down; the app's offline worker keeps it). */
+export const SONG_CACHE = "fifteam-songs";
+/** A song that comes with the app, if it's on the phone already (null if not). */
+export async function cachedSong(t) {
+  if (!t || !t.src) return null;
+  try { const r = await (await caches.open(SONG_CACHE)).match(new URL(t.src, document.baseURI).href); return r ? await r.blob() : null; } catch { return null; }
+}
+/** A song's audio: on this device, or (a song that comes with the app) from its store, or fetched now and kept there. */
 export async function blobFor(t) {
   let b = await getBlob(t.id);
   if (b || !t || !t.src) return b || null;
-  let r; try { r = await fetch(new URL(t.src, document.baseURI)); } catch { r = null; }
+  b = await cachedSong(t);
+  if (b) return b;
+  const url = new URL(t.src, document.baseURI).href;
+  let r; try { r = await fetch(url); } catch { r = null; }
   if (!r || !r.ok) throw new Error("Couldn't get that song. Are you online?");
   b = await r.blob();
-  await putBlob(t.id, b);
+  try { await (await caches.open(SONG_CACHE)).put(url, new Response(b, { headers: { "Content-Type": b.type || "audio/flac" } })); } catch {}
   return b;
 }
+/** A song's audio taken off this device's library store (it's kept elsewhere now). */
+export const deleteBlob = (id) => tx(["blobs"], "readwrite", (b) => { b.delete(id); });
 /** A song's audio on its own (a song fetched from the account onto this device). */
 export const putBlob = (id, blob) => tx(["blobs"], "readwrite", (b) => { b.put(blob, id); });
 export const listTracks = () => tx(["tracks"], "readonly", (t) => req(t.getAll()));

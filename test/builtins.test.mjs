@@ -61,17 +61,17 @@ list = []; for (let i = 0; i < 20 && list.length < 3; i++) { list = JSON.parse(a
 check(list.length === 3, "one missing: made again when the app opens");
 // Now Your Country, rebassed three ways by Mr FifTeam: in Rebassed with its cover at once; its song fetched the first
 // time it's played (not before), then kept
-const nyc = () => b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.id.startsWith('builtin-nyc')).sort((a, c) => a.id.localeCompare(c.id)).map(async (t) => ({ id: t.id, title: t.title, artist: t.artist, kind: t.kind, art: t.hasArt, src: t.src, blob: !!(await s.getBlob(t.id)) })))))`);
+const nyc = () => b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.id.startsWith('builtin-nyc')).sort((a, c) => a.id.localeCompare(c.id)).map(async (t) => ({ id: t.id, title: t.title, artist: t.artist, kind: t.kind, art: t.hasArt, src: t.src, blob: !!(await s.getBlob(t.id)) || !!(await s.cachedSong(t)) })))))`);
 let N = []; for (let i = 0; i < 20 && N.length < 3; i++) { N = JSON.parse(await nyc()); if (N.length < 3) await b.sleep(500); }
 console.log(N.map((t) => `${t.title} · ${t.artist} · art ${t.art} · fetched ${t.blob}`).join(" / "));
-check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art) && N.map((t) => t.title).join(" | ") === "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB) | Springsteen (Rebass 23-32Hz -5dB) | Springsteen (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, the song not downloaded until it's played");
+check(N.length === 3 && N.every((t) => t.kind === "rebass" && t.artist === "Mr FifTeam" && t.art) && N.map((t) => t.title).join(" | ") === "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB) | Springsteen (Rebass 23-32Hz -5dB) | Springsteen (Rebass 28-36Hz -5dB)", "Now Your Country: three rebasses by Mr FifTeam with the cover, in Rebassed with the cover");
 await b.ev(`import('/js/ui.js').then((u) => (u.closeSheet(), 1))`);
 await b.ev(`document.querySelector('#lib-seg button[data-k="rebass"]').click(), 1`); await b.sleep(500);
 await b.ev(`document.querySelector('#lib-list .item[data-id="builtin-nyc-23"]').click(), 1`);
 let np = null; for (let i = 0; i < 40; i++) { np = JSON.parse(await b.ev(`import('/js/player.js').then(({ player }) => JSON.stringify({ playing: player.playing, title: player.current && player.current.title, d: player.duration || (document.querySelector('audio') || {}).duration || 0 }))`)); if (np.playing) break; await b.sleep(500); }
 const kept = JSON.parse(await nyc()).find((t) => t.id === "builtin-nyc-23");
 // every song Mr FifTeam made comes as FLAC: says Lossless in the library, and the file really is FLAC (its header)
-const all = JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.builtin).map(async (t) => ({ id: t.id, title: t.title, q: t.q && t.q.lossless, fmt: t.id === 'builtin-nyc-23' ? new TextDecoder().decode(new Uint8Array(await (await s.getBlob(t.id)).slice(0, 4).arrayBuffer())) : '' })))))`));
+const all = JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.builtin).map(async (t) => ({ id: t.id, title: t.title, q: t.q && t.q.lossless, fmt: t.id === 'builtin-nyc-23' ? new TextDecoder().decode(new Uint8Array(await (await s.blobFor(t)).slice(0, 4).arrayBuffer())) : '' })))))`));
 const badges = await b.ev(`[...document.querySelectorAll('#lib-list .item')].filter((li) => /^builtin-/.test(li.dataset.id)).map((li) => /Lossless/i.test(li.textContent)).every(Boolean)`);
 console.log("built-ins:", all.length, "| all lossless:", all.every((t) => t.q), "| the played file starts:", all.find((t) => t.fmt).fmt, "| badges:", badges);
 check(all.length === 12 && all.every((t) => t.q) && all.find((t) => t.fmt).fmt === "fLaC" && badges && all.filter((t) => /^99 Luftballons/.test(t.title)).length === 3, "all twelve built-in rebasses say Lossless, the songs are real FLAC files; 99 Luftballons in three versions");
@@ -80,10 +80,13 @@ check(np.playing && np.title === "Springsteen (Rebass 23-32Hz -5dB)" && kept.blo
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
 await shot("builtins_nyc");
 // in the background, every song that comes as a file is fetched and kept (they play at once, offline too)
-const got = async () => JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.src).map(async (t) => !!(await s.getBlob(t.id))))))`));
+const got = async () => JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.src).map(async (t) => !!(await s.cachedSong(t)) && !(await s.getBlob(t.id))))))`));
 let have = []; for (let i = 0; i < 90 && !((have = await got()).length && have.every(Boolean)); i++) await b.sleep(1000);
 console.log("fetched in the background:", have.filter(Boolean).length, "of", have.length);
-check(have.length === 9 && have.every(Boolean), "all nine songs that come as files are fetched by themselves in the background and kept");
+check(have.length === 9 && have.every(Boolean), "all nine songs that come as files come down with the app by themselves, into their own store (not the library's: no copy twice)");
+// the offline worker's list of them matches the app's
+const swList = (await (await fetch("http://127.0.0.1:8123/sw.js")).text()).match(/media\/[^"]+\.flac/g) || [], appList = (await (await fetch("http://127.0.0.1:8123/js/builtins.js")).text()).match(/media\/[^"]+\.flac/g) || [];
+check(swList.length === 9 && JSON.stringify([...swList].sort()) === JSON.stringify([...appList].sort()), "the offline worker brings down exactly the songs the app lists");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

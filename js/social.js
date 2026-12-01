@@ -154,7 +154,7 @@ function clean(list) {
     const likes = Array.isArray(p.likes) ? [...new Set(p.likes.filter((x) => typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x)))].slice(0, 5000) : [];
     const comments = (Array.isArray(p.comments) ? p.comments : []).slice(-MAX_COMMENTS).map((c) => (c && /^[a-z0-9]{6,20}$/.test(c.id) && str(c.text, 300).trim()
       ? { id: c.id, by: /^[a-z0-9]{6,16}$/.test(c.by) ? c.by : "", user: str(c.user, 24) || "someone", text: str(c.text, 300), at: +c.at || 0,
-          re: /^[a-z0-9]{6,20}$/.test(c.re) ? c.re : "", likes: Array.isArray(c.likes) ? [...new Set(c.likes.filter((x) => typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x)))].slice(0, 2000) : [] } : null)).filter(Boolean);
+          re: /^[a-z0-9]{6,20}$/.test(c.re) ? c.re : "", ...(/^\d{5,25}$/.test(c.img || "") ? { img: c.img } : {}), likes: Array.isArray(c.likes) ? [...new Set(c.likes.filter((x) => typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x)))].slice(0, 2000) : [] } : null)).filter(Boolean);
     const video = p.video === "mp4" || p.video === "webm" ? p.video : "";
     const pl = p.playlist && typeof p.playlist === "object" && Array.isArray(p.playlist.items) ? {
       name: str(p.playlist.name, 60) || "Playlist",
@@ -1237,9 +1237,27 @@ function openComments(id) {
     inp.placeholder = S.name ? "Add a comment (@ to mention someone)" : "Pick a username to comment";
     setTimeout(() => mentionBox(inp, { above: true, z: 140 }), 0);
     const go = h("button", "btn small primary", "Send"); go.type = "submit";
-    const row = h("div", "cs-row"); row.append(inp, go);
-    f.append(to, row);
-    f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; if (offensive(v)) { toast(OFFENSIVE, 3500); return; } inp.value = ""; comment(id, v, S.cs && S.cs.reply); setReply(null); };
+    const pb = h("button", "btn small cs-picbtn"); pb.type = "button"; pb.setAttribute("aria-label", "Add a picture"); pb.append(icon("i-image"));
+    const pv = h("div", "cs-picprev"); pv.hidden = true;
+    const showPic = () => {
+      pv.replaceChildren(); pv.hidden = !S.cs.pic;
+      if (!S.cs.pic) return;
+      const im = h("img", ""); im.src = URL.createObjectURL(S.cs.pic); im.alt = "The picture";
+      const x = h("button", "btn small cs-picoff", "Remove"); x.type = "button"; x.onclick = () => { S.cs.pic = null; showPic(); };
+      pv.append(im, x);
+    };
+    pb.onclick = async () => {
+      if (!S.name) { toast("Pick a username first"); return; }
+      const fl = (await chooseMedia({ video: false }))[0]; if (!fl) return;
+      try { S.cs.pic = await fitJpeg(fl, 1280); showPic(); } catch { toast("Couldn't read that picture"); }
+    };
+    const row = h("div", "cs-row"); row.append(pb, inp, go);
+    f.append(to, pv, row);
+    f.onsubmit = (e) => {
+      e.preventDefault(); const v = inp.value.trim(), pic = S.cs && S.cs.pic;
+      if (!v && !pic) return; if (v && offensive(v)) { toast(OFFENSIVE, 3500); return; }
+      inp.value = ""; S.cs.pic = null; showPic(); comment(id, v, S.cs && S.cs.reply, pic); setReply(null);
+    };
     panel.append(f);
   });
   paintSheet();
@@ -1298,9 +1316,17 @@ function commentRow(p, c, reply) {
   lk.setAttribute("aria-label", c.likes.includes(S.me) ? "Unlike" : "Like");
   lk.onclick = () => likeComment(p.id, c.id);
   acts.append(rp, lk);
-  if (c.by && c.by === S.me && !c.sending) { const x = h("button", "cs-act", "Delete"); x.onclick = () => uncomment(p.id, c.id); acts.append(x); }
+  if (!c.sending && ((c.by && c.by === S.me) || mineAs(p))) { const x = h("button", "cs-act", "Delete"); x.onclick = () => { if (c.by !== S.me && !confirm(`Delete ${nameOf(c)}'s comment from your post?`)) return; uncomment(p.id, c.id); }; acts.append(x); }
   const ctext = h("p", ""); ctext.append(richText(c.text, () => closeSheet()));
-  body.append(top, ctext, acts);
+  body.append(top);
+  if (!(c.img && c.text === PIC_ONLY)) body.append(ctext);
+  if (c.img || c.pic) {
+    const im = h("img", "cs-img"); im.alt = "A picture"; im.decoding = "async";
+    if (c.pic) im.src = c.pic;
+    else message(c.img).then((m) => { const fl = fileOf(m, "picture.jpg"); if (fl) { im.src = fl.url; im.onclick = () => openViewer({ src: fl.url }); } else im.remove(); }).catch(() => im.remove());
+    body.append(im);
+  }
+  body.append(acts);
   row.append(av, body);
   return row;
 }
@@ -1319,14 +1345,29 @@ async function changeComments(id, change, check, failMsg) {
   const q = postNow(id), card = document.querySelector(`#so-body .so-post[data-id="${id}"]`);
   if (q && card) paintCount(card, q);
 }
-function comment(id, text, re) {
+// (a comment that's only a picture: these words go with it, so an app from before pictures still shows something)
+const PIC_ONLY = "Sent a picture";
+async function comment(id, text, re, pic) {
   if (!S.name) { toast("Pick a username first"); closeSheet(); S.editingName = true; render(); return; }
-  const c = { id: newCid(), by: S.me, user: S.name, text: text.slice(0, 300), at: Date.now(), likes: [], ...(re ? { re } : {}) };
+  let img = "";
+  if (pic) {
+    toast("Sending the picture…", 20000);
+    try {
+      const fd = new FormData();
+      fd.append("payload_json", JSON.stringify({ content: "", username: `${S.name} · FifTeam`.replace(/discord|clyde/gi, "").slice(0, 80) || "FifTeam", allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: "picture.jpg" }] }));
+      fd.append("files[0]", pic, "picture.jpg");
+      img = (await dc("?wait=true", { method: "POST", form: fd })).id;
+      toast("Sent", 900);
+    } catch { toast("Couldn't send the picture. Try again."); return; }
+  }
+  const c = { id: newCid(), by: S.me, user: S.name, text: (text || (img ? PIC_ONLY : "")).slice(0, 300), at: Date.now(), likes: [], ...(re ? { re } : {}), ...(img ? { img } : {}) };
   return changeComments(id, (cs) => { if (!cs.some((x) => x.id === c.id)) cs.push(c); }, (cs) => cs.some((x) => x.id === c.id), "Couldn't send that comment. Try again.");
 }
 function uncomment(id, cid) {
-  // (its replies go with it)
-  return changeComments(id, (cs) => { for (let i = cs.length - 1; i >= 0; i--) if (cs[i].id === cid || cs[i].re === cid) cs.splice(i, 1); }, (cs) => !cs.some((x) => x.id === cid), "Couldn't delete that comment. Try again.");
+  // (its replies go with it, and their pictures)
+  const p = postNow(id), pics = p ? p.comments.filter((c) => (c.id === cid || c.re === cid) && c.img).map((c) => c.img) : [];
+  return changeComments(id, (cs) => { for (let i = cs.length - 1; i >= 0; i--) if (cs[i].id === cid || cs[i].re === cid) cs.splice(i, 1); }, (cs) => !cs.some((x) => x.id === cid), "Couldn't delete that comment. Try again.")
+    .then(() => { for (const m of pics) dc(`/messages/${m}`, { method: "DELETE", low: true }).catch(() => {}); });
 }
 function likeComment(id, cid) {
   const p = postNow(id), c = p && p.comments.find((x) => x.id === cid);

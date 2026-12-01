@@ -355,6 +355,29 @@ try {
   await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
   console.log("count on the post:", await ev(`${eveCard}.querySelector('.so-scom').textContent`));
 
+  // a picture in a comment (a photo from the phone here): it goes up on its own, the comment points at it, it shows
+  {
+    await ev(`${eveCard}.querySelector('.so-scom').click(), 1`); await sleep(600);
+    await send("Page.setInterceptFileChooserDialog", { enabled: true });
+    const pch = new Promise((res) => b.on((m) => { if (m.method === "Page.fileChooserOpened") res(m.params); }));
+    await ev(`document.querySelector('#sheet-panel .cs-picbtn').click(), 1`);
+    const pfc = await pch;
+    const ppng = join(mkdtempSync(join(tmpdir(), "ft-cimg-")), "c.png");
+    writeFileSync(ppng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
+    await send("DOM.setFileInputFiles", { backendNodeId: pfc.backendNodeId, files: [ppng] });
+    await send("Page.setInterceptFileChooserDialog", { enabled: false });
+    await until(`!!document.querySelector('#sheet-panel .cs-picprev img')`, 6000, "the picture ready to send");
+    await ev(`(() => { const f = document.querySelector('#sheet-panel .cs-form'); f.querySelector('input').value = 'look at this'; f.requestSubmit(); return 1; })()`);
+    for (let i = 0; i < 50 && !eveComments().some((c) => c.img); i++) await sleep(200);
+    const withPic = eveComments().find((c) => c.img) || {};
+    const upMsg = withPic.img && msgs.get(withPic.img), upFiles = upMsg ? upMsg.attachments.map((x) => x.filename).join(",") : "none";
+    await until(`[...document.querySelectorAll('#sheet-panel .cs-c img.cs-img')].some((i) => i.naturalWidth > 0)`, 8000, "the comment's picture on screen");
+    console.log("a comment with a picture:", JSON.stringify({ text: withPic.text, img: !!withPic.img, files: upFiles }));
+    check(withPic.text === "look at this" && upFiles === "picture.jpg", "a picture in a comment: up on its own, the comment points at it, it shows");
+    await shot("d5b_comment_picture");
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(300);
+  }
+
   // someone's song: play it and keep it
   await ev(`document.querySelector('#so-body .so-song .so-play').click(), 1`); await sleep(800);
   console.log("playing:", await ev(`(import('./js/social.js').then(m => (m.social.state.audio && m.social.state.audio.src || '').slice(0, 20) + ' (the song downloaded)'))`));
@@ -981,6 +1004,26 @@ try {
   console.log("a feed picture, tapped:", await ev(`document.querySelector('#viewer .viewer-foot').textContent`));
   await ev(`document.getElementById('viewer').click(), 1`); await sleep(300);
 
+  // on her own post, Alice can delete someone else's comment (asked first)
+  {
+    const mine = feedNow().find((x) => x.by === me);
+    if (mine) {
+      const k = msgs.get(INDEX).attachments[0].url.split("?")[0], d = JSON.parse(cdn.get(k).bytes.toString());
+      const q = d.posts.find((x) => x.id === mine.id); q.comments = [...(q.comments || []), { id: "evecomment01", by: "evephone01", user: "Eve", text: "from Eve", at: Date.now(), likes: [] }];
+      msgs.set(INDEX, { id: INDEX, content: "FifTeam Social feed", attachments: [attach(INDEX, "feed.json", Buffer.from(JSON.stringify(d)), "application/json")] });
+      await sleep(5200);
+      await ev(`import('./js/social.js').then((m) => m.api.render()).then(() => 1)`); await sleep(500);
+      await ev(`import('./js/social.js').then((m) => (m.api.openComments(${JSON.stringify(mine.id)}), 1))`); await sleep(800);
+      await until(`[...document.querySelectorAll('#sheet-panel .cs-c')].some((c) => c.textContent.includes('from Eve'))`, 8000, "Eve's comment on Alice's post");
+      const acts = await ev(`[...[...document.querySelectorAll('#sheet-panel .cs-c')].find((c) => c.textContent.includes('from Eve')).querySelectorAll('.cs-act')].map((x) => x.textContent).join(' | ')`);
+      await ev(`(window.confirm = () => true, [...[...document.querySelectorAll('#sheet-panel .cs-c')].find((c) => c.textContent.includes('from Eve')).querySelectorAll('.cs-act')].find((x) => x.textContent === 'Delete').click(), 1)`);
+      for (let i = 0; i < 40 && (feedNow().find((x) => x.id === mine.id).comments || []).some((c) => c.id === "evecomment01"); i++) await sleep(200);
+      const gone = !(feedNow().find((x) => x.id === mine.id).comments || []).some((c) => c.id === "evecomment01");
+      console.log("Eve's comment on Alice's post: actions", acts, "| deleted by Alice:", gone);
+      check(/Delete/.test(acts) && gone, "on your own post you can delete anyone's comment");
+      await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(300);
+    } else check(false, "(Alice has a post of her own by now)");
+  }
   // the slur filter: a comment with one isn't sent (and says why); swearing goes through
   {
     const before = (feedNow().find((x) => x.id === eve) || {}).comments.length;

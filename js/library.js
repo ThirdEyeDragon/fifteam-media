@@ -182,7 +182,7 @@ function render() {
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.63"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.64"; });
 }
 
 function menu(t) {
@@ -273,7 +273,7 @@ export function initLibrary() {
     e.preventDefault(); location.hash = "#library"; importFiles(files);
   });
   // the app's own tracks (Woofer Lube): put in if they're not here yet
-  ensureBuiltins().then((n) => { if (n) library.refresh(); }, () => {}).then(() => setTimeout(() => preloadSongs().catch(() => {}), 8000));
+  ensureBuiltins().then((n) => { if (n) library.refresh(); }, () => {}).then(() => setTimeout(() => preloadSongs().catch(() => {}), 1500));
   // the library on every device: in step now, every quarter hour while open, and when the account's signed in
   const again = () => cloud.sync(() => library.refresh());
   setTimeout(again, 3500);

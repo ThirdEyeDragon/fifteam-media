@@ -89,20 +89,24 @@ async function ensureSongs(have) {
 }
 
 /**
- * The songs that come as files, all fetched in the background once the app has settled, one at a time, so they're on
- * the phone and play at once (offline too) instead of loading the first time. Not over mobile data where the phone says
- * so (it waits for Wi-Fi), not with Data Saver on, and only with room to spare. Each one is kept from then on.
+ * The songs that come as files, brought down with the update: the app's offline worker fetches them into their own
+ * store (see sw.js) as soon as the update is in; asked again each time the app opens, in case it was stopped part way.
+ * A phone that had them in its library store already (an older version put them there) has them moved over, not
+ * fetched again. Without the offline worker (a first visit), the app fetches them itself.
  */
 export async function preloadSongs() {
-  const c = navigator.connection || {};
-  if (c.saveData || c.type === "cellular") return 0;
-  try { const e = await navigator.storage.estimate(); const need = SONGS.reduce((n, b) => n + b.size, 0); if (e.quota && e.quota - e.usage < need * 1.5) return 0; } catch {}
+  let c; try { c = await caches.open(store.SONG_CACHE); } catch { return 0; }
   let n = 0;
   for (const b of SONGS) {
-    let t; try { t = (await store.listTracks()).find((x) => x.id === b.id); } catch { return n; }
-    if (!t || !t.src || (await store.getBlob(t.id))) continue;
-    try { await store.blobFor(t); n++; } catch { return n; }
-    await new Promise((r) => setTimeout(r, 1500));
+    const url = new URL(b.src, document.baseURI).href, old = await store.getBlob(b.id).catch(() => null);
+    if (old) {
+      try { if (!(await c.match(url))) await c.put(url, new Response(old, { headers: { "Content-Type": "audio/flac" } })); await store.deleteBlob(b.id); n++; } catch {}
+    }
+  }
+  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (sw) { sw.postMessage({ type: "songs" }); return n; }
+  for (const b of SONGS) {
+    try { const t = (await store.listTracks()).find((x) => x.id === b.id); if (t && !(await store.cachedSong(t))) { await store.blobFor(t); n++; } } catch { return n; }
   }
   return n;
 }
