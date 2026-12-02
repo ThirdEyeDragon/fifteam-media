@@ -23,9 +23,10 @@ try {
   await b.ev(unblock);
   check((await b.ev(`(document.getElementById('bx-amptest') || {}).textContent`)) === "Meter this box", "the Box screen has a Meter this box button");
   await click("#bx-amptest"); await b.sleep(1500);
-  const open = JSON.parse(await b.ev(`JSON.stringify({ open: !!document.getElementById('amptest'), play: document.querySelector('#amptest .at-play').textContent, power: document.querySelector('#amptest .at-led.p').classList.contains('on'), dials: [...document.querySelectorAll('#amptest .at-dlab')].map((x) => x.textContent), lcd: !!document.querySelector('#amptest .at-lcd'), title: document.querySelector('#amptest .at-ttl b').textContent })`));
+  const open = JSON.parse(await b.ev(`JSON.stringify({ open: !!document.getElementById('amptest'), play: document.querySelector('#amptest .at-play').getAttribute('aria-label'), deck: [...document.querySelectorAll('#amptest .at-deck button')].map((x) => x.getAttribute('aria-label') + ':' + x.textContent.trim()).join(' '), power: document.querySelector('#amptest .at-led.p').classList.contains('on'), dials: [...document.querySelectorAll('#amptest .at-dlab')].map((x) => x.textContent), lcd: !!document.querySelector('#amptest .at-lcd'), title: document.querySelector('#amptest .at-ttl b').textContent })`));
   console.log("opened:", JSON.stringify(open));
-  check(open.open && open.title === "Meter this box" && /Play/.test(open.play) && open.power && !open.lcd, "it opens ready to play (no hooking up), the amp's power light on");
+  check(open.open && open.title === "Meter this box" && open.play === "Play" && open.power && !open.lcd, "it opens ready to play (no hooking up), the amp's power light on");
+  check(open.deck === "Previous: Play: Next:", "a media player's buttons, icons only: previous, play, next");
   check(["Bass", "Gain", "LPF", "Subsonic", "Bass boost"].every((d) => open.dials.includes(d)), "the amp's dials (gain, LPF, subsonic, bass boost) and the bass knob's remote");
   const plain = JSON.parse(await b.ev(`JSON.stringify({ words: [...document.querySelectorAll('#amptest .at-how, #amptest .at-note, #amptest .at-now, #amptest .status')].map((x) => x.textContent), cam: !!document.querySelector('#amptest .at-camb') || /Whole box|Close up/.test(document.getElementById('amptest').textContent), gap: document.querySelector('#amptest .at-tone').getBoundingClientRect().top - document.querySelector('#amptest .at-meter').getBoundingClientRect().bottom, inCtl: !!document.querySelector('#amptest .at-ctl .at-tone') })`));
   console.log("no descriptions:", JSON.stringify(plain));
@@ -36,6 +37,12 @@ try {
   const t1 = await T(`({ playing: T.playing, meter: T.meter, X: T.X, f: T.fNow2, motion: !!document.getElementById('amptest')._view.state.motion, db: document.querySelector('#amptest .at-db').textContent, cone: document.querySelector('#amptest .at-g b').textContent })`);
   console.log("tone:", JSON.stringify(t1));
   check(t1.playing && t1.meter > 80 && t1.X > 0.0003 && t1.motion && /\d+\.\d/.test(t1.db) && /mm$/.test(t1.cone), "a tone: the meter reads it, the cones move (drawn each frame)");
+  // next and previous: the test frequencies up and down; pause shows while it plays
+  const fA = await T(`T.f`); await click("#amptest .at-next"); await b.sleep(150); const fB = await T(`T.f`); await click("#amptest .at-prev"); await click("#amptest .at-prev"); await b.sleep(150); const fC = await T(`T.f`);
+  const pauseShown = await b.ev(`document.querySelector('#amptest .at-play').getAttribute('aria-label')`);
+  console.log("next/prev:", fA, "->", fB, "->", fC, "| play button:", pauseShown);
+  check(fB > fA && fC < fA && pauseShown === "Pause", "next and previous step the tone up and down; the play button shows pause while it plays");
+  await b.ev(`(() => { const R = document.querySelector('#amptest .at-tone input'); R.value = '40'; R.dispatchEvent(new Event('input')); return 1; })()`); await b.sleep(500);
   // the gain, up a step at a time: louder until the clip light, then less
   await turn("Gain", -30); await b.sleep(600);
   const steps = [];
@@ -99,6 +106,9 @@ try {
     const t6 = await T(`({ playing: T.playing, f: T.fdom, song: !!T.song })`);
     console.log("song:", JSON.stringify(t6));
     check(t6.playing && t6.song && t6.f >= 18 && t6.f <= 120, "a song through the amp's filters: its bass read for the meter and the cones");
+    const s0 = await b.ev(`document.querySelector('#amptest .at-song select').value`); await click("#amptest .at-next"); await b.sleep(2500);
+    const s1 = JSON.parse(await b.ev(`JSON.stringify({ v: document.querySelector('#amptest .at-song select').value, n: document.querySelectorAll('#amptest .at-song option').length, playing: document.getElementById('amptest')._t.playing })`));
+    check(s1.n < 2 || (s1.v !== s0 && s1.playing), "next: the next song, playing");
     await click("#amptest .at-play"); await b.sleep(300);
   } else console.log("  (no songs in this browser's library: song skipped)");
   await b.ev(`document.querySelector('#amptest .at-ctl').scrollTop = 99999, 1`); await b.sleep(200); await shot("m4_lower");

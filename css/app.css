@@ -1913,12 +1913,19 @@ html.at-on, html.at-on body { overflow: hidden; }
 /* play, and the bass knob's remote */
 .at-prow { display: flex; align-items: stretch; gap: 12px; }
 .at-pcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
-.at-play { min-height: 58px; font-size: 17px; gap: 10px; color: #fff; }
-.at-play svg { width: 22px; height: 22px; }
-.at .at-play, .at .at-play.live { color: #fff; border-color: transparent; }
-.at .at-play.live { background: linear-gradient(135deg, #ff5a7a, var(--purple)); }
-.at-remote { flex: none; position: relative; width: 132px; padding: 10px 8px 8px; border-radius: 14px;
-  background: linear-gradient(180deg, #2b2a35, #15141c); box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -2px 0 rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.45); }
+/* the transport: a head unit's round buttons on a matte faceplate */
+.at-deck { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 10px; border-radius: 14px; border: 1px solid rgba(0,0,0,0.55);
+  background: #1b1a20 linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.12)); box-shadow: 0 6px 16px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
+.at-tb { flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; color: #e4e2dc; border: 1px solid rgba(0,0,0,0.6);
+  background: radial-gradient(circle at 50% 38%, #29282f 0%, #1d1c22 62%, #17161b 100%);
+  box-shadow: 0 3px 5px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.05), inset 0 -2px 3px rgba(0,0,0,0.45); transition: transform 0.06s, box-shadow 0.06s; }
+.at-tb svg { width: 20px; height: 20px; }
+.at-tb:active { transform: translateY(1px); box-shadow: 0 1px 2px rgba(0,0,0,0.6), inset 0 2px 4px rgba(0,0,0,0.6); }
+.at-tb.at-play { width: 70px; height: 70px; }
+.at-tb.at-play svg { width: 28px; height: 28px; }
+.at-tb.at-play.live { box-shadow: 0 0 0 2px var(--violet), 0 0 12px rgba(122,75,255,0.4), 0 3px 5px rgba(0,0,0,0.55), inset 0 -2px 3px rgba(0,0,0,0.45); }
+.at-remote { flex: none; position: relative; width: 132px; padding: 10px 8px 8px; border-radius: 14px; border: 1px solid rgba(0,0,0,0.55);
+  background: #1b1a20 linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.12)); box-shadow: 0 6px 16px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
 .at-rled { position: absolute; right: 12px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #4da3ff; box-shadow: 0 0 6px #4da3ff; }
 /* the amp's end panel: brushed metal, screws, its lights and dials */
 .at-amp { position: relative; padding: 14px 14px 12px; border-radius: 8px; overflow: hidden;
@@ -1945,12 +1952,16 @@ html.at-on, html.at-on body { overflow: hidden; }
 .at-dring { position: relative; width: 64px; height: 64px; touch-action: none; cursor: grab; }
 .at-dial.big .at-dring { width: 104px; height: 104px; }
 .at-dial.held .at-dring { cursor: grabbing; }
-.at-dticks { position: absolute; inset: 0; width: 100%; height: 100%; stroke: rgba(255,255,255,0.55); stroke-linecap: round; }
+.at-dticks { position: absolute; inset: 0; width: 100%; height: 100%; stroke: rgba(236,233,224,0.45); stroke-linecap: butt; }
+/* (matte rubber: fine knurling round the side, a flat top with a soft chamfer, a painted line; no shine) */
 .at-dknob { --a: 0deg; position: absolute; inset: 17%; border-radius: 50%; transform: rotate(var(--a)); outline: none;
-  background: repeating-conic-gradient(#1b1b22 0 5deg, #30303a 5deg 10deg); box-shadow: 0 4px 8px rgba(0,0,0,0.6), inset 0 0 0 2px #101015; }
-.at-dknob:focus-visible { box-shadow: 0 0 0 2px var(--violet), 0 4px 8px rgba(0,0,0,0.6); }
-.at-dknob::before { content: ""; position: absolute; inset: 13%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #5a5a66, #1a1a20 72%); box-shadow: inset 0 1px 1px rgba(255,255,255,0.18); }
-.at-dknob i { position: absolute; left: 50%; top: 7%; width: 3px; height: 34%; margin-left: -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px rgba(255,255,255,0.55); }
+  background: repeating-conic-gradient(#19191d 0 1.5deg, #222227 1.5deg 3deg);
+  box-shadow: 0 3px 5px rgba(0,0,0,0.6), 0 0 0 1px rgba(0,0,0,0.65), inset 0 0 0 1px rgba(255,255,255,0.03); }
+.at-dknob:focus-visible { box-shadow: 0 0 0 2px var(--violet), 0 3px 5px rgba(0,0,0,0.6); }
+.at-dknob::before { content: ""; position: absolute; inset: 11%; border-radius: 50%;
+  background: radial-gradient(circle at 50% 46%, #242428 0%, #1d1d21 58%, #161619 100%);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.55), inset 0 1px 1px rgba(255,255,255,0.04), inset 0 -1px 2px rgba(0,0,0,0.55); }
+.at-dknob i { position: absolute; left: 50%; top: 9%; width: 3px; height: 30%; margin-left: -1.5px; border-radius: 1px; background: #e2dfd6; }
 .at-dial.big .at-dknob { inset: 14%; }
 .at-dial.big .at-dknob i { width: 4px; margin-left: -2px; }
 .at-dlo, .at-dhi { position: absolute; bottom: -2px; font: 600 8px/1 var(--font-body); letter-spacing: 0.04em; color: rgba(255,255,255,0.6); }

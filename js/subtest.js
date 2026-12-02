@@ -113,9 +113,11 @@ export function openAmpTest(c) {
   const remote = h("div", "at-remote");
   const bass = dial({ label: "Bass", lo: "MIN", hi: "MAX", value: T.knob, big: true, show: (v) => `${Math.round(v * 100)}%`, onChange: (v) => { T.knob = v; changed(); } });
   remote.append(h("span", "at-rled"), bass.el);
-  const pcol = h("div", "at-pcol");
-  const play = h("button", "btn primary at-play"); play.type = "button";
-  pcol.append(play);
+  // (a head unit's transport: previous, play and pause, next)
+  const pcol = h("div", "at-pcol"), deck = h("div", "at-deck");
+  const tb = (cls, ico, label) => { const b = h("button", "at-tb " + cls); b.type = "button"; b.setAttribute("aria-label", label); b.append(icon(ico)); return b; };
+  const prevB = tb("at-prev", "i-prev", "Previous"), play = tb("at-play", "i-play", "Play"), nextB = tb("at-next", "i-next", "Next");
+  deck.append(prevB, play, nextB); pcol.append(deck);
   prow.append(remote, pcol);
   // (the amp's end panel)
   const amp = h("div", "at-amp");
@@ -372,7 +374,8 @@ export function openAmpTest(c) {
     else gP.v.textContent = "sealed";
   }
   function paintPlay() {
-    play.replaceChildren(icon(T.playing ? "i-pause" : "i-play"), document.createTextNode(T.playing ? "Stop" : T.src === "burp" ? "Burp it" : "Play"));
+    play.replaceChildren(icon(T.playing ? "i-pause" : "i-play"));
+    play.setAttribute("aria-label", T.playing ? "Pause" : "Play");
     play.classList.toggle("live", T.playing);
   }
   function paintSrc() {
@@ -417,6 +420,19 @@ export function openAmpTest(c) {
 
   // ------------------------------------------------------------------ going
   play.onclick = () => { if (T.playing) stopSound(); else startSound(); };
+  // previous and next: a tone, the test frequencies down or up; a song, the one before or after; a sweep or a burp, again
+  const TONES = [20, 25, 28, 30, 32, 35, 38, 40, 42, 45, 50, 55, 60, 70, 80, 100];
+  const skip = (d) => {
+    if (T.src === "tone") {
+      const nf = d > 0 ? TONES.find((f) => f > T.f + 0.01) : [...TONES].reverse().find((f) => f < T.f - 0.01);
+      if (nf == null) return;
+      toneR.value = String(nf); toneR.oninput();
+    } else if (T.src === "song") {
+      const ids = T.tracks.map((t) => t.id); if (ids.length < 2) return;
+      songSel.value = ids[(ids.indexOf(songSel.value) + d + ids.length) % ids.length]; songSel.onchange();
+    } else { stopSound(); startSound(); }
+  };
+  prevB.onclick = () => skip(-1); nextB.onclick = () => skip(1);
   share.onclick = async () => {
     const b = T.best; if (!b) return;
     stopSound();
