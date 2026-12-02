@@ -1350,6 +1350,17 @@ try {
     console.log("notification taps: comments", toComments, "| a new post on its own", alone, "| a like on hers:", onPage);
     check(toComments && alone && (!mineP || /her page \+/.test(onPage)), "a notification goes straight there: the comments, the post on its own, or (a like) her post on her page");
   }
+  // a score from the amp test: posted with the box's picture and design and the score card, shown like a meter's reading
+  {
+    await ev(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#334'; g.fillRect(0, 0, 64, 64); const img = await new Promise((r) => c.toBlob(r, 'image/jpeg')); const m = await import('./js/social.js'); m.shareScorePost({ img, box: 'A'.repeat(40), text: 'Hit 147.3 dB at 41 Hz on my 2x test sub', score: { db: 147.3, hz: 41, w: 5000, car: 1, x: 18.4, xmax: 21, sub: '2x test sub', what: 'Ported 32 Hz' } }); return 1; })()`);
+    await until(`!!document.querySelector('#sheet-panel .so-boxchip') && /147\\.3 dB at 41 Hz/.test(document.getElementById('sheet-panel').textContent)`, 6000, "the score card in the new post");
+    await ev(`[...document.querySelectorAll('#sheet-panel .btn')].find(b => b.textContent === 'Post').click(), 1`);
+    await until(`[...document.querySelectorAll('#so-body .so-post')].some(p => p.querySelector('.so-score'))`, 30000, "the score post in the feed");
+    const card = await ev(`(() => { const p = [...document.querySelectorAll('#so-body .so-post')].find(p => p.querySelector('.so-score')); return p.querySelector('.so-score').textContent + ' | box ' + !!p.querySelector('.so-boxopen'); })()`);
+    const ps = feedNow().find((p) => p.score), msg = posted.filter((x) => x.payload.content && /SPL score/.test(x.payload.content)).pop();
+    console.log("score post:", card, "| saved:", JSON.stringify(ps && ps.score));
+    check(/147\.3/.test(card) && /41 Hz/.test(card) && /5,000 W/.test(card) && /in the car/.test(card) && /box true/.test(card) && ps && ps.score.db === 147.3 && ps.score.hz === 41 && ps.box && !!msg, "an amp test score: posted with the box, kept on the post, shown like a meter's reading");
+  }
   check(v0 === v1 && v2 !== v1, "the lock holds the knobs");
   console.log(b.errors.length ? "ERRORS:\n" + b.errors.join("\n") : "errors: none");
   check(!b.errors.filter((e) => !/Failed to load resource|play\(\)|NotSupportedError|no supported source/i.test(e)).length, "browser errors");

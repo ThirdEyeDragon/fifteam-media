@@ -105,12 +105,12 @@ function lookOf(s) {
  * corners' radius c. The point and the way out at step j of a loop round it (each quarter: half a side, the corner,
  * half a side; starting at the middle of the side to the right). */
 const RQ_H = 2, RQ_A = 8, RQ_N = 4 * (2 * RQ_H + RQ_A);
-function rsq(j, c) {
-  const Q = 2 * RQ_H + RQ_A, q = Math.floor(j / Q) % 4, m = j - Math.floor(j / Q) * Q;
+function rsq(j, c, H = RQ_H, A = RQ_A) {
+  const Q = 2 * H + A, q = Math.floor(j / Q) % 4, m = j - Math.floor(j / Q) * Q;
   let x, y, nx, ny;
-  if (m <= RQ_H) { x = 1; y = (1 - c) * (m / RQ_H); nx = 1; ny = 0; }
-  else if (m <= RQ_H + RQ_A) { const a = ((m - RQ_H) / RQ_A) * (Math.PI / 2); nx = Math.cos(a); ny = Math.sin(a); x = 1 - c + c * nx; y = 1 - c + c * ny; }
-  else { x = (1 - c) * (1 - (m - RQ_H - RQ_A) / RQ_H); y = 1; nx = 0; ny = 1; }
+  if (m <= H) { x = 1; y = (1 - c) * (m / H); nx = 1; ny = 0; }
+  else if (m <= H + A) { const a = ((m - H) / A) * (Math.PI / 2); nx = Math.cos(a); ny = Math.sin(a); x = 1 - c + c * nx; y = 1 - c + c * ny; }
+  else { x = (1 - c) * (1 - (m - H - A) / H); y = 1; nx = 0; ny = 1; }
   for (let i = 0; i < q; i++) { [x, y] = [-y, x]; [nx, ny] = [-ny, nx]; }
   return [x, y, nx, ny];
 }
@@ -201,7 +201,11 @@ export function partKey(p) {
 // (where a piece comes from as it goes into place, world directions: the front toward the viewer, +z)
 const FROM = { bottom: [0, -1, 0], top: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], back: [0, 0, -1], front: [0, 0, 1], subs: [0, 0, 1], divider: [0, 1, 0], port: [0, 1, 0], brace: [0, 1, 0] };
 const TINT = [0.62, 0.47, 1];
-function build(L, mode, finish, paint, asm = null, floor = true) {
+// mo (the amp test): { part: "static" } everything but what moves with the cone; { part: "moving", x: [each sub's cone
+// travel, m, out positive], wr: [how wrinkled each surround is, 0 to 1], wph } only what moves: the surround, the cone,
+// the dust cap, the spiders and the voice coil, where the cone is now.
+function build(L, mode, finish, paint, asm = null, floor = true, mo = null) {
+  const MOV = !!mo && mo.part === "moving", STAT = !!mo && mo.part === "static";
   // (painted: the colour chosen on the outside, a satin look; MDF inside)
   const F = finish === "paint" ? { wall: rgbOf(paint).map((v) => Math.min(1, v * 0.92 + 0.04)), inner: FINISH.mdf.inner, edge: [...rgbOf(paint).map((v) => v * 0.45), 0.7] } : FINISH[finish] || FINISH.mdf;
   // (the build preview: only the steps so far; the one going in now slides into place from its side, tinted)
@@ -216,11 +220,12 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   };
   const tint = (col) => (HI ? [...col.slice(0, 3).map((v, i) => v * 0.45 + TINT[i] * 0.55), col[3]] : col);
   const W = (p) => [p[0] - L.W / 2 + OFF[0], p[1] - L.H / 2 + OFF[1], (L.D + L.Dt) / 4 - p[2] + OFF[2]];   // layout (z from the front) -> world (front toward +z)
-  const opaque = [], clear = [], lines = [], caps = [];
+  const opaque = [], clear = [], lines = [], caps = [], inst = [];
   const tri = (a, b, c, n, col) => {
-    const v = [...a, ...n, ...col, ...b, ...n, ...col, ...c, ...n, ...col];
-    if (col[3] < 0.999) clear.push({ v, c: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3] });
-    else opaque.push(...v);
+    if (col[3] < 0.999) { clear.push({ v: [...a, ...n, ...col, ...b, ...n, ...col, ...c, ...n, ...col], c: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3] }); return; }
+    // (straight in: this runs for every triangle, every frame while the amp test plays)
+    const n0 = n[0], n1 = n[1], n2 = n[2], c0 = col[0], c1 = col[1], c2 = col[2], c3 = col[3];
+    opaque.push(a[0], a[1], a[2], n0, n1, n2, c0, c1, c2, c3, b[0], b[1], b[2], n0, n1, n2, c0, c1, c2, c3, c[0], c[1], c[2], n0, n1, n2, c0, c1, c2, c3);
   };
   const quad = (a, b, c, d, col) => { const n = norm(cross(sub3(c, a), sub3(d, b))); tri(a, b, c, n, col); tri(a, c, d, n, col); };
   const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]];
@@ -270,7 +275,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
       piece(a1, b1);
     }
   };
-  for (const p of L.parts) {
+  for (const p of MOV ? [] : L.parts) {
     if (p.kind === "dowel") continue;                         // (drawn round, below)
     const key = partKey(p);
     if (!shown(key) && !(key === "chamber" && asm && asm.done)) continue;
@@ -339,8 +344,19 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   };
   const toW = (d) => [d[0], d[1], -d[2]];          // a direction, layout -> world
   if (shown("subs")) place("subs");
+  let si = -1, grp = null;
+  // (the amp test, every frame: a sub just like one already drawn, moving the same, is that one's pieces moved over)
+  const groups = new Map();
   for (const s of shown("subs") ? L.subs : []) {
+    si++;
     const S = subParts(s), z = S.z, out = toW(s.dir), K = lookOf(s);
+    // (where its cone is now, and how wrinkled its surround: at rest unless the amp test is playing)
+    const xm = MOV && mo.x ? +mo.x[si] || 0 : 0, wr = MOV && mo.wr ? Math.max(0, Math.min(1, +mo.wr[si] || 0)) : 0, wph = MOV ? +mo.wph || 0 : 0;
+    if (MOV) {
+      const key = JSON.stringify([s.size, s.cutout, s.depth, s.pe, s.xmax, !!s.sq, !!s.inv, s.dir, s.look || null, xm, wr]), g = groups.get(key), p0 = W(s.at);
+      if (g) { g.copies.push([p0[0] - g.at[0], p0[1] - g.at[1], p0[2] - g.at[2]]); continue; }
+      grp = { o0: opaque.length, c0: caps.length, at: p0, copies: [] }; groups.set(key, grp);
+    }
     // (inverted: turned round, so everything behind the cone is outside; the frame still sits on the wood)
     const dir = s.inv ? out.map((v) => -v) : out, at = s.inv ? W(s.at).map((v, k) => v + out[k] * 0.009) : W(s.at);
     const { rf, rc, rs1, rs0, rdc, cd, rvc } = S, sq = !!s.sq;
@@ -358,6 +374,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const chrome = [0.78, 0.79, 0.83, 1.95], ferrite = [0.07, 0.07, 0.075, 1.2], gasket = [0.05, 0.05, 0.055, 1.05];
     const SUR = SURROUNDS[K.surround] || SURROUNDS.foam;
     // the frame: a thick cast flange, a foam gasket on its face, its screws
+    if (!MOV) {
     lathe([[rf, 0], [rf, 0.008], [rf - 0.003, 0.0105], [rs1 + 0.008, 0.0105], [rs1 + 0.004, 0.008], [rs1, 0.006]], at, dir, frameC, 64, sq ? cF : false);
     const gR0 = (rf + rs1 + 0.008) / 2 + 0.006, gR1 = rf - 0.0035;
     if (gR1 > gR0) lathe([[gR1, 0.0105], [gR1, 0.0122], [gR0, 0.0122], [gR0, 0.0105]], at, dir, gasket, 64, sq ? cF : false);
@@ -375,18 +392,48 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
         quad(o(-0.003, -0.0005), o(0.003, -0.0005), o(0.003, 0.0005), o(-0.003, 0.0005), [0.1, 0.1, 0.12, 1]);
       }
     }
-    // the surround: a half roll (taller on a high-roll; rubber a little glossier), stitched where it's stitched
-    const rollH = ((rs1 - rs0) / 2) * 0.85 * SUR.h;
-    const roll = []; for (let i = 0; i <= 16; i++) { const ph = (i / 16) * Math.PI; roll.push([(rs0 + rs1) / 2 + ((rs1 - rs0) / 2) * Math.cos(ph), 0.006 + rollH * Math.sin(ph)]); }
-    lathe(roll, at, dir, SUR.col, 72, shapeOf(roll));
+    }
+    const coneTo = -cd * 0.85;
+    if (!STAT) {
+    // the surround: a half roll (taller on a high-roll; rubber a little glossier), stitched where it's stitched. It moves
+    // with the cone: always the same length of foam from the frame's edge (still) to the cone's (moved), so it flattens
+    // and leans over as the cone travels; past about half its Xmax it buckles into wrinkles round the roll, most on the
+    // way in, as real foam does
+    {
+      const w = (rs1 - rs0) / 2, sLen = Math.PI * w, kH = 0.85 * SUR.h, A0r = rs1, A0h = 0.006, B0r = rs0, B0h = 0.006 + xm;
+      const c0 = Math.hypot(B0r - A0r, B0h - A0h), c = Math.min(c0, sLen * 0.97), ur = (B0r - A0r) / c0, uh = (B0h - A0h) / c0, nr = uh, nh = -ur;
+      let th = Math.PI / 2;
+      for (let i = 0; i < 28; i++) { const f = Math.sin(th) / th - c / sLen, df = (th * Math.cos(th) - Math.sin(th)) / (th * th); th = Math.max(0.03, Math.min(Math.PI / 2, th - f / df)); }
+      const Rr = c0 / (2 * Math.sin(th)), Mr = (A0r + B0r) / 2, Mh = (A0h + B0h) / 2, Rn = 12;
+      const nW = Math.max(12, Math.round((Math.PI * (rs0 + rs1)) / (w * 1.9))), amp = wr * w * 0.26;
+      const prof = [];
+      for (let i = 0; i <= Rn; i++) {
+        const t = i / Rn, ph = -th + 2 * th * t, er = ur * Math.sin(ph) + nr * Math.cos(ph), eh = uh * Math.sin(ph) + nh * Math.cos(ph);
+        const d = Rr * (Math.cos(ph) - Math.cos(th));                      // (out from the chord: the roll's height there)
+        prof.push([Mr - nr * Rr * Math.cos(th) + Rr * er + nr * d * (kH - 1), Mh - nh * Rr * Math.cos(th) + Rr * eh + nh * d * (kH - 1), er, eh, Math.pow(Math.sin(Math.PI * t), 1.5)]);
+      }
+      const n = sq ? 4 * (2 * 5 + 16) : 112, ring = (k, r) => { if (sq) return rsq(k, cAt(r), 5, 16); const a = (k / n) * 2 * Math.PI; return [Math.cos(a), Math.sin(a)]; };
+      // (each fold: its crest catching the light, its crease in shadow)
+      const shade = [];
+      const G = prof.map(([r, hh, er, eh, wgt], i) => { shade[i] = []; return Array.from({ length: n + 1 }, (_, k) => {
+        const a = (k / n) * 2 * Math.PI, wave = amp ? Math.sin(nW * a + wph + 0.7 * Math.sin(3 * a + wph * 0.3)) : 0, dl = amp * wgt * wave;
+        shade[i][k] = wr * wgt * wave;
+        const rr = r + dl * er, h2 = hh + dl * eh, [X, Y] = ring(k, r);
+        return [0, 1, 2].map((q) => at[q] + ax[q] * h2 + (bu[q] * X + bv[q] * Y) * rr);
+      }); });
+      for (let i = 0; i < Rn; i++) for (let k = 0; k < n; k++) {
+        const sh = amp ? (shade[i][k] + shade[i][k + 1] + shade[i + 1][k] + shade[i + 1][k + 1]) / 4 : 0;
+        quad(G[i][k], G[i][k + 1], G[i + 1][k + 1], G[i + 1][k], sh ? [...SUR.col.slice(0, 3).map((v) => Math.max(0.01, Math.min(1, v * (1 + 2.4 * sh)))), SUR.col[3] + 0.25 * Math.max(0, sh)] : SUR.col);
+      }
+    }
     // the cone: dished down to the dust cap, a touch lighter toward the middle (its sheen); carbon fibre woven
     const CN = CONES[K.cone] || CONES.black;
-    const coneTo = -cd * 0.85, cone = Array.from({ length: 13 }, (_, k) => { const tt = k / 12; return [rs0 + (rdc - rs0) * tt, 0.006 + (coneTo - 0.006) * Math.pow(tt, 0.85)]; });
+    const cone = Array.from({ length: 13 }, (_, k) => { const tt = k / 12; return [rs0 + (rdc - rs0) * tt, 0.006 + (coneTo - 0.006) * Math.pow(tt, 0.85)]; });
     const coneCol = CN.weave ? (i, k) => ((i + k) % 2 ? CN.col : CN.alt) : (i) => [...CN.col.slice(0, 3).map((v) => Math.min(1, v * (1 + 0.04 * i))), CN.col[3]];
-    lathe(cone, at, dir, coneCol, 96, shapeOf(cone));
+    lathe(cone.map(([r, hh]) => [r, hh + xm]), at, dir, coneCol, MOV ? 72 : 96, shapeOf(cone));
     if (SUR.stitch) {
       // (stitching: short white stitches through the surround's glue edge, round the cone and the frame)
-      for (const [r0, hh, n] of [[rs0 + 0.004, 0.0065, 72], [rs1 - 0.0035, 0.0068, 80]]) for (let k = 0; k < n; k++) {
+      for (const [r0, hh, n] of [[rs0 + 0.004, 0.0065 + xm, 72], [rs1 - 0.0035, 0.0068, 80]]) for (let k = 0; k < n; k++) {
         const ph = (k / n) * 2 * Math.PI, w = 0.0011, l = 0.0026;
         const er = [0, 1, 2].map((q) => bu[q] * Math.cos(ph) + bv[q] * Math.sin(ph)), et = [0, 1, 2].map((q) => -bu[q] * Math.sin(ph) + bv[q] * Math.cos(ph));
         const c = pt(r0 * sqk(ph, r0), hh + 0.0004, ph), o = (u, w2) => [0, 1, 2].map((q) => c[q] + er[q] * u + et[q] * w2);
@@ -397,7 +444,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const capH = K.cap === "flat" ? 0.002 : K.cap === "inverted" ? -z * 0.022 : z * 0.03;
     const capPic = K.capImg ? CAPS.get(K.capImg) : null, capC = [...rgbOf(K.capColor || "#1c1c20"), 1.5];
     const R = 18, A = 96, capAt = (i) => { const ph = (i / R) * (Math.PI / 2), rr = rdc * Math.sin(ph); return [rr, coneTo + capH * Math.cos(ph)]; };
-    const capProf = Array.from({ length: R + 1 }, (_, i) => capAt(R - i));   // (edge to middle)
+    const capProf = Array.from({ length: R + 1 }, (_, i) => capAt(R - i)).map(([r, hh]) => [r, hh + xm]);   // (edge to middle)
     // (a square sub's dust cap: square too, its corners well rounded)
     const capSq = sq ? cCap : false;
     if (capPic) {
@@ -416,16 +463,27 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
         return [...q, ...n, (x + 1) / 2, (1 - y) / 2];
       };
       for (let i = 0; i < R; i++) for (let k = 0; k < nA; k++) { const a1 = P(i, k), b1 = P(i, k + 1), c1 = P(i + 1, k + 1), d1 = P(i + 1, k); v.push(...a1, ...b1, ...c1, ...a1, ...c1, ...d1); }
-      caps.push({ id: K.capImg, pic: capPic, v: new Float32Array(v) });
+      caps.push({ id: K.capImg, pic: capPic, v: new Float32Array(v), ...(MOV ? { dyn: true } : {}) });
     } else lathe(capProf, at, dir, capC, 56, capSq);
-    lathe([[rdc * 1.04, coneTo + 0.0012], [rdc * 1.04, coneTo - 0.0006], [rdc * 0.985, coneTo - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56, capSq);
+    lathe([[rdc * 1.04, coneTo + xm + 0.0012], [rdc * 1.04, coneTo + xm - 0.0006], [rdc * 0.985, coneTo + xm - 0.0006]], at, dir, K.capImg ? chrome : [0.04, 0.04, 0.045, 1.4], 56, capSq);
+    }
     // behind the wood: the basket and the motor. The basket: a rim under the surround, its arms curving in and down to
     // the spider's landing, then a skirt (open only at its vents) down onto the motor's top plate, so there's no gap:
     // everything joined, as on a real sub. Inside, through the windows: the spiders and the voice coil.
     const mr = S.dm / 2, top = -S.basket;                                           // (top: the top plate's face)
-    if (!s.inv && !L.preview) lathe([[rc, 0], [rc, -S.panel]], at, dir, [...FINISH.mdf.inner.map((v) => v * 0.8), 1], 40, sq ? 0 : false);      // the cutout's edge
     const rsp = Math.max(rvc * 2.3, z * 0.24);                                         // the spiders' ring
     const nsp = S.spiders, hs = Math.min(-cd * 0.95, top + 1.1 * S.xmax + 0.014 + (nsp - 1) * 0.008);   // the (first) spider's landing
+    if (!STAT) {
+      // the spiders (corrugated cloth, stacked: their inner edge moves with the cone, their outer one stays on the
+      // basket) and the voice coil's former inside
+      for (let j = 0; j < nsp; j++) {
+        const hj = hs - j * 0.008, spider = Array.from({ length: 15 }, (_, k) => [rvc * 1.05 + ((rsp * 0.94 - rvc * 1.05) * k) / 14, hj + (k % 2 ? 0.0035 : -0.0005) + xm * (1 - k / 14)]);
+        lathe(spider, at, dir, [0.8, 0.68, 0.38, 1.05], MOV ? 40 : 56);
+      }
+      lathe([[rvc, coneTo + xm], [rvc, top - S.plate * 0.6 + xm]], at, dir, [0.62, 0.47, 0.22, 1.3], 36);
+    }
+    if (MOV) { grp.o1 = opaque.length; grp.c1 = caps.length; continue; }
+    if (!s.inv && !L.preview) lathe([[rc, 0], [rc, -S.panel]], at, dir, [...FINISH.mdf.inner.map((v) => v * 0.8), 1], 40, sq ? 0 : false);      // the cutout's edge
     const rtp = mr * 0.93;                                                             // the skirt's foot
     const rimH = -Math.min(0.014, S.basket * 0.12);
     lathe([[rs1 * 0.995, 0], [rs1 * 0.985, rimH * 0.6], [rs1 * 0.95, rimH]], at, dir, basketC, 64, sq ? cF : false);              // the rim
@@ -453,12 +511,6 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     const skirt = curve(rsp * 1.06, hsLo - 0.006, rtp, top + 0.005, 8);
     for (let k = 0; k < arms; k++) arm(skirt, ((k + 0.5) / arms) * 2 * Math.PI, (2 * Math.PI / arms) * 0.78, Math.max(0.004, z * 0.012), basketC);
     lathe([[rtp * 1.04, top + 0.007], [rtp * 1.04, top], [rtp * 0.8, top]], at, dir, basketC, 56);
-    // the spiders (corrugated cloth, stacked) and the voice coil's former inside
-    for (let j = 0; j < nsp; j++) {
-      const hj = hs - j * 0.008, spider = Array.from({ length: 15 }, (_, k) => [rvc * 1.05 + ((rsp * 0.94 - rvc * 1.05) * k) / 14, hj + (k % 2 ? 0.0035 : -0.0005)]);
-      lathe(spider, at, dir, [0.8, 0.68, 0.38, 1.05], 56);
-    }
-    lathe([[rvc, coneTo], [rvc, top - S.plate * 0.6]], at, dir, [0.62, 0.47, 0.22, 1.3], 36);
     // the motor: a chrome top plate, the black ferrite slugs (as many as are stacked), a chrome back plate with a bump
     // and the pole's vent
     let h = top;
@@ -469,10 +521,15 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
     disc(rvc * 0.6, mr * 0.5, h, h - S.bump, chrome, 0.002); h -= S.bump;
     lathe([[rvc * 0.6, h], [rvc * 0.6, h + S.back + S.bump + 0.002], [0, h + S.back + S.bump + 0.002]], at, dir, [0.03, 0.03, 0.035, 1], 24);   // the pole's vent
   }
+  if (MOV && mo.inst) inst.push(...[...groups.values()].map((g) => ({ o0: g.o0 / 10, n: (g.o1 - g.o0) / 10, c0: g.c0, c1: g.c1, offs: [[0, 0, 0], ...g.copies] })));
+  else for (const g of groups.values()) for (const d of g.copies) {
+    for (let i = g.o0; i < g.o1; i += 10) opaque.push(opaque[i] + d[0], opaque[i + 1] + d[1], opaque[i + 2] + d[2], opaque[i + 3], opaque[i + 4], opaque[i + 5], opaque[i + 6], opaque[i + 7], opaque[i + 8], opaque[i + 9]);
+    for (let k = g.c0; k < g.c1; k++) { const c = caps[k], v = new Float32Array(c.v); for (let i = 0; i < v.length; i += 8) { v[i] += d[0]; v[i + 1] += d[1]; v[i + 2] += d[2]; } caps.push({ ...c, v }); }
+  }
   // the bracing: wooden dowels
-  if (shown("brace")) { place("brace"); for (const p of L.parts) if (p.kind === "dowel") lathe([[p.r, 0], [p.r, p.len]], W(p.at), toW(p.dir), tint([0.86, 0.72, 0.52, 1]), 18); }
+  if (shown("brace") && !MOV) { place("brace"); for (const p of L.parts) if (p.kind === "dowel") lathe([[p.r, 0], [p.r, p.len]], W(p.at), toW(p.dir), tint([0.86, 0.72, 0.52, 1]), 18); }
   place("port");
-  for (const p of shown("port") ? L.ports : []) for (const tb of p.tubes || []) {
+  for (const p of shown("port") && !MOV ? L.ports : []) for (const tb of p.tubes || []) {
     const at = W(tb.at), dir = toW(tb.dir), r = tb.r, w = 0.003;
     lathe([[r + w, 0], [r + w, tb.len], [r, tb.len], [r, 0]], at, dir, [0.16, 0.16, 0.18, 1], 32);
     lathe([[r, -0.002], [r + 0.022, -0.002], [r + 0.022, 0.001]], at, dir, [0.22, 0.22, 0.25, 1], 32);                  // the flare
@@ -483,7 +540,7 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   // (a port opening out of the right side: the words go on the left one, reading the right way from there)
   const onLeft = L.ports.some((p) => p.face === "right"), side = onLeft ? "left" : "right";
   place(side);
-  const E = shown(side) && !L.preview ? engraveMask() : null;
+  const E = shown(side) && !L.preview && !MOV ? engraveMask() : null;
   if (E) {
     const span = Math.min(L.D, L.Dt), th = Math.min(L.H * 0.12, (span * 0.76) / E.ar), px = th / E.h;
     const z0 = (span - E.w * px) / 2, yTop = L.H / 2 + th / 2, x = onLeft ? -0.0004 : L.W + 0.0004;
@@ -497,17 +554,17 @@ function build(L, mode, finish, paint, asm = null, floor = true) {
   }
   // a faint floor grid under it
   const y = -L.H / 2 - 0.002, ext = Math.max(L.W, L.D) * 0.95, step = ext / 6;
-  for (let i = -6; i <= 6 && floor && !L.preview; i++) {
+  for (let i = -6; i <= 6 && floor && !L.preview && !MOV; i++) {
     const a = 0.1 * (1 - Math.abs(i) / 7);
     lines.push([i * step, y, -ext], [i * step, y, ext], [0.6, 0.55, 1, a]);
     lines.push([-ext, y, i * step], [ext, y, i * step], [0.6, 0.55, 1, a]);
   }
-  return { opaque: new Float32Array(opaque), clear, lines, caps };
+  return { opaque: new Float32Array(opaque), clear, lines, caps, inst };
 }
 
 // ---------------------------------------------------------------------------------------------------- the view
-const VS = `attribute vec3 p; attribute vec3 n; attribute vec4 c; uniform mat4 mvp; uniform mat4 mv; varying vec4 vc; varying vec3 vn;
-void main() { gl_Position = mvp * vec4(p, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vc = c; }`;
+const VS = `attribute vec3 p; attribute vec3 n; attribute vec4 c; uniform mat4 mvp; uniform mat4 mv; uniform vec3 off; varying vec4 vc; varying vec3 vn;
+void main() { gl_Position = mvp * vec4(p + off, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vc = c; }`;
 const FS = `precision mediump float; varying vec4 vc; varying vec3 vn; uniform float lit;
 void main() {
   vec3 N = normalize(vn + vec3(1e-5)), L1 = normalize(vec3(-0.45, 0.75, 0.55)), L2 = normalize(vec3(0.7, 0.1, 0.6));
@@ -520,8 +577,8 @@ void main() {
 }`;
 
 // (a dust cap's picture: drawn with it as a texture, lit like the rest, a little gloss)
-const VS_T = `attribute vec3 p; attribute vec3 n; attribute vec2 t; uniform mat4 mvp; uniform mat4 mv; varying vec2 vt; varying vec3 vn;
-void main() { gl_Position = mvp * vec4(p, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vt = t; }`;
+const VS_T = `attribute vec3 p; attribute vec3 n; attribute vec2 t; uniform mat4 mvp; uniform mat4 mv; uniform vec3 off; varying vec2 vt; varying vec3 vn;
+void main() { gl_Position = mvp * vec4(p + off, 1.0); vn = (mv * vec4(n, 0.0)).xyz; vt = t; }`;
 const FS_T = `precision mediump float; varying vec2 vt; varying vec3 vn; uniform sampler2D tex;
 void main() {
   vec3 N = normalize(vn + vec3(1e-5)), L1 = normalize(vec3(-0.45, 0.75, 0.55)), L2 = normalize(vec3(0.7, 0.1, 0.6));
@@ -534,8 +591,8 @@ function capDrawer(gl) {
   const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS_T)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS_T)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return () => {};
-  const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), t: gl.getAttribLocation(prog, "t"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), tex: gl.getUniformLocation(prog, "tex") };
-  const texs = new Map(), bufs = new WeakMap();
+  const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), t: gl.getAttribLocation(prog, "t"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), tex: gl.getUniformLocation(prog, "tex"), off: gl.getUniformLocation(prog, "off") };
+  const texs = new Map(), bufs = new WeakMap(), dynBuf = gl.createBuffer();
   return (caps, mv, mvp) => {
     if (!caps || !caps.length) return;
     gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv); gl.uniform1i(loc.tex, 0);
@@ -555,11 +612,12 @@ function capDrawer(gl) {
         tx = { t, pic: c.pic }; texs.set(c.id, tx);
       }
       gl.bindTexture(gl.TEXTURE_2D, tx.t);
-      let b = bufs.get(c); if (!b) { b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.STATIC_DRAW); bufs.set(c, b); } else gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      if (c.dyn) { gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.DYNAMIC_DRAW); }
+      else { let b = bufs.get(c); if (!b) { b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.STATIC_DRAW); bufs.set(c, b); } else gl.bindBuffer(gl.ARRAY_BUFFER, b); }
       gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 32, 0);
       gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 32, 12);
       gl.enableVertexAttribArray(loc.t); gl.vertexAttribPointer(loc.t, 2, gl.FLOAT, false, 32, 24);
-      gl.drawArrays(gl.TRIANGLES, 0, c.v.length / 8);
+      for (const o of c.offs || [[0, 0, 0]]) { gl.uniform3f(loc.off, o[0], o[1], o[2]); gl.drawArrays(gl.TRIANGLES, 0, c.v.length / 8); }
     }
     // (its inputs off again: the main pass turns on what it uses)
     gl.disableVertexAttribArray(loc.p); gl.disableVertexAttribArray(loc.n); gl.disableVertexAttribArray(loc.t);
@@ -568,8 +626,8 @@ function capDrawer(gl) {
 
 /** The box's mesh on its own (no floor grid: for the camera view, where the real floor is under it), with its bounds
  * (in metres: x and z across, y up). */
-export function meshOf(L, mode = "solid", finish = "mdf", paint) {
-  const m = build(L, mode, finish, paint, null, false), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+export function meshOf(L, mode = "solid", finish = "mdf", paint, mo = null) {
+  const m = build(L, mode, finish, paint, null, false, mo), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const take = (arr, i) => { for (let k = 0; k < 3; k++) { const v = arr[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } };
   for (let i = 0; i < m.opaque.length; i += 10) take(m.opaque, i);
   for (const t of m.clear) for (let i = 0; i < 30; i += 10) take(t.v, i);
@@ -581,7 +639,7 @@ export function meshDrawer(gl) {
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit") };
+  const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit"), off: gl.getUniformLocation(prog, "off") };
   const buf = gl.createBuffer(), cbuf = gl.createBuffer(), lbuf = gl.createBuffer(), drawCaps = capDrawer(gl);
   let mesh = null, nLines = 0;
   const attrib = () => {
@@ -598,7 +656,7 @@ export function meshDrawer(gl) {
     },
     draw(mv, mvp) {
       if (!mesh) return;
-      gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv);
+      gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv); gl.uniform3f(loc.off, 0, 0, 0);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true); gl.uniform1f(loc.lit, 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); attrib(); gl.drawArrays(gl.TRIANGLES, 0, mesh.opaque.length / 10);
@@ -621,17 +679,17 @@ export { mul4, rotY, trans, persp };
 
 /** The 3D view in `canvas` (labels on `overlay`, a 2D canvas over it). */
 export function boxView(canvas, overlay) {
-  const V = { yaw: -0.62, pitch: 0.38, zoom: 1, mode: "solid", finish: "mdf", L: null, labels: [], vy: 0, vp: 0, raf: 0, mesh: null, dirty: true };
+  const V = { yaw: -0.62, pitch: 0.38, zoom: 1, mode: "solid", finish: "mdf", L: null, labels: [], vy: 0, vp: 0, raf: 0, mesh: null, dirty: true, motion: null, target: null, frameMs: 0 };
   let gl = null;
   try { gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: false }) || canvas.getContext("experimental-webgl"); } catch {}
-  let prog = null, buf = null, cbuf = null, lbuf = null, loc = {}, drawCaps = () => {};
+  let prog = null, buf = null, cbuf = null, lbuf = null, mbuf = null, loc = {}, drawCaps = () => {};
   const setup = () => {
     if (!gl) return;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl = null; return; }
-    loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit") };
-    buf = gl.createBuffer(); cbuf = gl.createBuffer(); lbuf = gl.createBuffer(); drawCaps = capDrawer(gl);
+    loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), c: gl.getAttribLocation(prog, "c"), mvp: gl.getUniformLocation(prog, "mvp"), mv: gl.getUniformLocation(prog, "mv"), lit: gl.getUniformLocation(prog, "lit"), off: gl.getUniformLocation(prog, "off") };
+    buf = gl.createBuffer(); cbuf = gl.createBuffer(); lbuf = gl.createBuffer(); mbuf = gl.createBuffer(); drawCaps = capDrawer(gl);
     V.dirty = true;
   };
   setup();
@@ -648,8 +706,10 @@ export function boxView(canvas, overlay) {
   const matrices = (asp) => {
     const L = V.L, rad = 0.5 * Math.hypot(L.W, L.H, L.D);
     const dist = (rad / Math.sin((34 * Math.PI) / 360)) * 1.08 / V.zoom;
-    const mv = mul4(trans(0, -rad * 0.04, -dist), mul4(rotX(V.pitch), rotY(V.yaw)));
-    const pr = persp((34 * Math.PI) / 180, asp, dist * 0.05, dist * 4);
+    // (looking at the middle of the box, or (the amp test, close up) at a sub)
+    const T = V.target || [0, 0, 0];
+    const mv = mul4(trans(0, -rad * 0.04, -dist), mul4(rotX(V.pitch), mul4(rotY(V.yaw), trans(-T[0], -T[1], -T[2]))));
+    const pr = persp((34 * Math.PI) / 180, asp, dist * 0.03, dist * 4);
     return { mv, mvp: mul4(pr, mv) };
   };
   const attrib = (stride) => {
@@ -662,11 +722,11 @@ export function boxView(canvas, overlay) {
     if (!V.L || !canvas.isConnected) return;
     const { w, h, dpr, cw, ch } = size();
     if (cw < 2 || ch < 2) return;
-    if (V.dirty) { V.mesh = build(V.L, V.mode, V.finish, V.paint, V.asm); V.dirty = false; V.uploaded = false; }
+    if (V.dirty) { V.mesh = build(V.L, V.mode, V.finish, V.paint, V.asm, true, gl && V.motion ? { part: "static" } : null); V.dirty = false; V.uploaded = false; }
     const { mv, mvp } = matrices(w / h);
     if (gl) {
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv);
+      gl.useProgram(prog); gl.uniformMatrix4fv(loc.mvp, false, mvp); gl.uniformMatrix4fv(loc.mv, false, mv); gl.uniform3f(loc.off, 0, 0, 0);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       if (!V.uploaded) {
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, V.mesh.opaque, gl.STATIC_DRAW);
@@ -678,8 +738,21 @@ export function boxView(canvas, overlay) {
       // solid things
       gl.depthMask(true); gl.uniform1f(loc.lit, 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); attrib(10); gl.drawArrays(gl.TRIANGLES, 0, V.mesh.opaque.length / 10);
+      // (the amp test: the cones, surrounds, caps and spiders where they are this frame)
+      let mcaps = [];
+      if (V.motion) {
+        const t0 = performance.now(), m = V.motion(t0) || {};
+        const mm = build(V.L, V.mode, V.finish, V.paint, null, true, { part: "moving", x: m.x, wr: m.wr, wph: m.wph, inst: true });
+        gl.bindBuffer(gl.ARRAY_BUFFER, mbuf); gl.bufferData(gl.ARRAY_BUFFER, mm.opaque, gl.DYNAMIC_DRAW); attrib(10);
+        // (each kind of sub built once, drawn where each of them is)
+        for (const g of mm.inst) for (const o of g.offs) { gl.uniform3f(loc.off, o[0], o[1], o[2]); gl.drawArrays(gl.TRIANGLES, g.o0, g.n); }
+        gl.uniform3f(loc.off, 0, 0, 0);
+        mcaps = mm.caps.map((c, k) => { const g = mm.inst.find((q) => k >= q.c0 && k < q.c1); return g ? { ...c, offs: g.offs } : c; });
+        V.frameMs = V.frameMs * 0.9 + (performance.now() - t0) * 0.1;
+      }
       // the dust caps with a picture on them
-      if (V.mesh.caps && V.mesh.caps.length) { drawCaps(V.mesh.caps, mv, mvp); gl.useProgram(prog); }
+      const allCaps = mcaps.length ? [...(V.mesh.caps || []), ...mcaps] : V.mesh.caps;
+      if (allCaps && allCaps.length) { drawCaps(allCaps, mv, mvp); gl.useProgram(prog); }
       // panel edges and the floor
       gl.uniform1f(loc.lit, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, lbuf); attrib(10); gl.drawArrays(gl.LINES, 0, V.lineData.length / 10);
@@ -732,6 +805,8 @@ export function boxView(canvas, overlay) {
       if (!V.held) { V.yaw += V.vy; V.pitch = clampP(V.pitch + V.vp); V.vy *= 0.93; V.vp *= 0.93; }
       if (!V.held) req();
     }
+    // (the amp test: drawn again every frame while it plays)
+    if (V.motion && gl) req();
   }
   const req = () => { if (!V.raf) V.raf = requestAnimationFrame(draw); };
   const clampP = (p) => Math.max(-1.45, Math.min(1.45, p));
@@ -774,6 +849,16 @@ export function boxView(canvas, overlay) {
       req();
     },
     setMode(m) { V.mode = m; V.dirty = true; req(); },
+    /** The amp test: fn(now) -> { x: [each sub's cone travel, m], wr: [its surround's wrinkles, 0 to 1], wph } each
+     * frame (the cones, surrounds, caps and spiders drawn where they are), or null (still again). */
+    setMotion(fn) { V.motion = fn || null; V.dirty = true; req(); },
+    /** Where the view looks (world metres; null: the box's middle). */
+    setTarget(p) { V.target = p || null; req(); },
+    /** Where a sub is, in the view's world (metres), and the way it faces. */
+    subAt(i = 0) {
+      const L = V.L, s = L && L.subs[i]; if (!s) return null;
+      return { p: [s.at[0] - L.W / 2, s.at[1] - L.H / 2, (L.D + L.Dt) / 4 - s.at[2]], dir: [s.dir[0], s.dir[1], -s.dir[2]], size: s.size };
+    },
     /** Drawn again from scratch (something it shows has changed). */
     rebuild() { V.dirty = true; req(); },
     /** The build preview: { show: Set of the steps' parts so far, anim: { keys, t } (going in now, 0 to 1), hi: [keys]

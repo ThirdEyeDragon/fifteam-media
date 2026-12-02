@@ -811,7 +811,10 @@ function buildScreen(root) {
   const camB = h("button", "btn small block bx-cam"); camB.type = "button"; camB.id = "bx-cam"; camB.append(icon("i-camera"), "See it in your car or room");
   camB.onclick = () => seeItHere();
   arSupport();
-  v3.append(vh, stage, camB);
+  // (an amp hooked up to it, as a demo: the cones moving, the bass knob, a meter, the score to post)
+  const ampB = h("button", "btn small block bx-amptest"); ampB.type = "button"; ampB.id = "bx-amptest"; ampB.append(icon("i-bass"), "Hook up an amp and test it");
+  ampB.onclick = () => ampTest();
+  v3.append(vh, stage, camB, ampB);
   root.append(v3);
 
   // the box type
@@ -1213,6 +1216,20 @@ function seeItHere() {
     title: `${st.count}× ${subLabel()} · ${typeName()}`,
     dims: `${cutLen(L.W)} W × ${cutLen(L.H)} H × ${L.Dt < L.D ? `${cutLen(L.D)}/${cutLen(L.Dt)}` : cutLen(L.D)} D`,
     len: (m) => { if (st.units === "cm") return `${Math.round(m * 100)} cm`; const i = Math.round(m / IN), f = Math.floor(i / 12); return `${f ? f + " ft " : ""}${i % 12} in`; },
+  });
+}
+/** The amp test: this box, these subs, an amp of the design's power to start with (any other picked there). */
+async function ampTest() {
+  if (!res || !view) return;
+  const L = res.L, mine = st.mysub && mySub(st.mysub);
+  const { openAmpTest } = await import("./subtest.js");
+  openAmpTest({
+    L, look: { mode: st.view, finish: st.finish, paint: st.paint },
+    drv: res.drv, count: st.count, power: st.power, type: st.type,
+    sim: (power, fr) => M.simulate({ drv: res.drv, count: st.count, power, type: st.type, series: isSeries(), V: L.net, ports: L.ports.map((p) => ({ S: p.S, S1: p.S1, len: p.len })), ql: st.ql }, fr),
+    title: `${st.count}× ${mine ? mine.name : subLabel()}`,
+    what: `${typeName()}${L.ports.length ? " · " + L.ports.map((p) => p.fb.toFixed(0) + " Hz").join("/") : ""}`,
+    box: () => encodeBox(),
   });
 }
 async function shareBox() {

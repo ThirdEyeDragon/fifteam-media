@@ -94,7 +94,7 @@ function keepNew(k, prev, d) {
     const before = new Map(prev.posts.map((p) => [p && p.id, p]));
     for (const p of d.posts) {
       const q = p && before.get(p.id); if (!q) continue;
-      for (const f of ["priv", "shares", "box"]) if (!(f in p) && f in q) { p[f] = q[f]; changed = true; }
+      for (const f of ["priv", "shares", "box", "score"]) if (!(f in p) && f in q) { p[f] = q[f]; changed = true; }
       // (a comment's picture)
       const had = new Map(arr(q.comments).filter((c) => c && c.img).map((c) => [c.id, c.img]));
       if (had.size) for (const c of arr(p.comments)) if (c && !c.img && had.has(c.id)) { c.img = had.get(c.id); changed = true; }
@@ -610,7 +610,7 @@ export class Hub extends DurableObject {
     const items = [];
     for (const p of posts) {
       const by = p.by, priv = obj(prefs[by]).priv;
-      const what = p.text ? `Posted: ${String(p.text).replace(/\s+/g, " ").slice(0, 100)}` : p.song ? `Posted a song: ${String(p.song.title || "").slice(0, 80)}` : p.playlist ? "Shared a playlist" : p.box ? "Shared a box" : p.video || (p.media && p.media.length) ? "Posted a video or pictures" : p.image ? "Posted a picture" : "Made a new post";
+      const what = p.text ? `Posted: ${String(p.text).replace(/\s+/g, " ").slice(0, 100)}` : p.song ? `Posted a song: ${String(p.song.title || "").slice(0, 80)}` : p.playlist ? "Shared a playlist" : p.score ? `Hit ${Number(p.score.db || 0).toFixed(1)} dB in the amp test` : p.box ? "Shared a box" : p.video || (p.media && p.media.length) ? "Posted a video or pictures" : p.image ? "Posted a picture" : "Made a new post";
       const note = { title: name(by, p.user), body: what, tag: `post-${p.id}`, data: { post: p.id, k: "post" } };
       for (const [who, list] of Object.entries(follows)) {
         if (!arr(list).includes(by) || !ok(by, who) || arr(pmute[who]).includes(by)) continue;

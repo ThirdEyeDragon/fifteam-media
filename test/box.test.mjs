@@ -530,6 +530,35 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   }
   console.log(`square sub: frame ${(2 * front.x / IN).toFixed(2)}″ across, corner reach ${(front.s / front.x).toFixed(3)} (sharp 2, round 1.414); dust cap ${(2 * cap.x / IN).toFixed(2)}″, corner reach ${(cap.s / cap.x).toFixed(3)}`);
   check(front.s / front.x > 1.8 && front.s / front.x < 1.95 && cap.x > 0 && cap.s / cap.x > 1.6 && cap.s / cap.x < 1.9, "a square sub: square out front with rounded corners, its dust cap square with rounder ones");
+  // the amp test: what moves with the cone drawn apart from the rest, where the cone is
+  for (const sq of [false, true]) {
+    const L = { ...sqSub({ capColor: "#c8102e" }) }; L.subs = L.subs.map((s) => ({ ...s, sq }));
+    const all = meshOf(L).opaque.length, still = meshOf(L, "solid", "mdf", undefined, { part: "static" }).opaque.length;
+    const mv = (x, wr) => meshOf(L, "solid", "mdf", undefined, { part: "moving", x: [x], wr: [wr], wph: 0.7 }).opaque;
+    const m0 = mv(0, 0), mOut = mv(0.02, 0), mIn = mv(-0.02, 1);
+    const frontZ = (m) => { let z = -Infinity; for (let i = 0; i < m.length; i += 10) if (Math.abs(m[i + 6] - 200 / 255) < 0.01 && Math.abs(m[i + 7] - 16 / 255) < 0.01) z = Math.max(z, m[i + 2]); return z; };
+    const finite = [m0, mOut, mIn].every((m) => m.every(Number.isFinite));
+    const mFlat = mv(-0.02, 0); let diff = 0; for (let i = 0; i < Math.min(mFlat.length, mIn.length); i += 10) diff = Math.max(diff, Math.abs(mIn[i + 2] - mFlat[i + 2]));
+    console.log(`amp test (${sq ? "square" : "round"}): all ${all / 30} triangles = still ${still / 30} + moving ${m0.length / 30}; the cap ${((frontZ(mOut) - frontZ(m0)) * 1000).toFixed(1)} mm out at +20 mm; wrinkles move the surround up to ${(diff * 1000).toFixed(2)} mm`);
+    check(finite && still < all && Math.abs(all - (still + m0.length)) / all < 0.1 && Math.abs(frontZ(mOut) - frontZ(m0) - 0.02) < 1e-6 && diff > 0.0005, `the amp test (${sq ? "square" : "round"} sub): the moving parts drawn on their own (a little lighter while it plays), the cone moved exactly as far as it travels, the surround wrinkling`);
+  }
+}
+// ---------------------------------------------------------------------------------------------------- the amp test's physics
+{
+  const A = await import("../js/ampsim.js"), { SUBS, subFrom } = await import("../js/subs.js");
+  const d = M.driver(subFrom(SUBS.find((x) => x.model === "VXF-15").row).drv);
+  const r = M.presetPorted(d, 1, d.pe, "loud"), port = { S: 0.02, S1: 0.02, len: M.lenFor(r.V, 0.02, 0.02, r.fb) };
+  const sim = (w) => M.simulate({ drv: d, count: 1, power: w, type: "ported", V: [r.V], ports: [port] }, M.freqs(12, 160, 150));
+  const s1500 = sim(1500), o = { sim: s1500, xmax: d.xmax, pe: d.pe, N: 1, ampW: 1500, car: false };
+  // (linear well above the port's tuning; at the tuning the port's air runs fast enough to compress; pushed far below it
+  // with 4 times the power, the cone goes past Xmax and bottoms)
+  const quiet = A.step(A.fresh(), { ...o, f: 90, v: 0.1 }), full = A.step(A.fresh(), { ...o, f: 90, v: 1 }), hard = A.step(A.fresh(), { ...o, f: 90, v: 2 });
+  const atFb = A.step(A.fresh(), { ...o, f: 40, v: 1 }), sub = A.step(A.fresh(), { ...o, sim: sim(6000), ampW: 6000, f: 18, v: 1.5 }), car = A.step(A.fresh(), { ...o, f: 40, v: 1, car: true });
+  // (a long tone at full power: the coil heats and the level drops; a burp barely)
+  const st = A.fresh(); let burp = null, long = null; for (let t = 0; t <= 30; t += 0.05) { const x = A.step(st, { ...o, f: 40, v: 1 }, 0.05); if (Math.abs(t - 3) < 0.026) burp = x; long = x; }
+  console.log(`amp test physics (VXF-15, ${r.fb} Hz, 1,500 W): 90 Hz at 10% ${quiet.spl.toFixed(1)} dB, full ${full.spl.toFixed(1)} dB, twice full ${hard.spl.toFixed(1)} dB clip ${hard.clip.toFixed(2)}; at 40 Hz ${atFb.spl.toFixed(1)} dB, ${(atFb.x * 1000).toFixed(1)} mm, port ${atFb.vel.toFixed(1)} m/s; 18 Hz at 6,000 W: ${(sub.x * 1000).toFixed(1)} mm (Xmax ${(d.xmax * 1000).toFixed(0)}), bottoming ${sub.bottom.toFixed(2)}; in the car +${(car.spl - atFb.spl).toFixed(1)} dB; coil after 3 s ${burp.T.toFixed(0)} C (-${burp.comp.toFixed(1)} dB), after 30 s ${long.T.toFixed(0)} C (-${long.comp.toFixed(1)} dB)`);
+  check(Math.abs(full.spl - quiet.spl - 20) < 0.5 && hard.clip > 0.5 && hard.spl > full.spl && hard.spl < full.spl + 3 && sub.xr > 1 && sub.x < 1.76 * d.xmax && sub.bottom > 0 && car.spl > atFb.spl + 8 && atFb.chuff > 0 && long.comp > burp.comp + 0.5 && long.T > 150,
+    "the amp test: level follows the drive, the amp clips past full (a little louder, not much), the port's air chuffs at the tuning, the cone compresses past Xmax and bottoms at its limit, the car adds its gain, a long tone heats the coil and loses level");
 }
 console.log(failed ? "FAIL" : "box: all ok");
 process.exit(failed ? 1 : 0);

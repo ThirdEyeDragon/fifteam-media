@@ -166,7 +166,11 @@ function clean(list) {
     // older app that doesn't know them from a phone that changed them)
     const shares = Array.isArray(p.shares) ? [...new Set(p.shares.filter((x) => typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x)))].slice(0, 500) : [];
     const box = typeof p.box === "string" && /^[A-Za-z0-9_-]{20,8000}$/.test(p.box) ? p.box : "";
-    return { ...(box ? { box } : {}), priv: p.priv ? 1 : 0, shares, id: p.id, at: +p.at || 0, edited: +p.edited || 0, user: str(p.user, 24) || "someone", text: str(p.text, 500), image: !!p.image, avatar: !!p.avatar, song: s, likes, by: /^[a-z0-9]{6,16}$/.test(p.by) ? p.by : "", video, comments, music, media, playlist: pl && pl.items.length ? pl : null };
+    const sc = p.score && typeof p.score === "object" && +p.score.db > 40 && +p.score.db < 200 ? {
+      db: Math.round(+p.score.db * 10) / 10, hz: Math.max(5, Math.min(200, Math.round(+p.score.hz || 0))), w: Math.max(0, Math.min(100000, Math.round(+p.score.w || 0))),
+      car: p.score.car ? 1 : 0, x: Math.max(0, Math.min(200, Math.round((+p.score.x || 0) * 10) / 10)), xmax: Math.max(0, Math.min(200, Math.round((+p.score.xmax || 0) * 10) / 10)),
+      sub: str(p.score.sub, 80), what: str(p.score.what, 80) } : null;
+    return { ...(box ? { box } : {}), ...(sc ? { score: sc } : {}), priv: p.priv ? 1 : 0, shares, id: p.id, at: +p.at || 0, edited: +p.edited || 0, user: str(p.user, 24) || "someone", text: str(p.text, 500), image: !!p.image, avatar: !!p.avatar, song: s, likes, by: /^[a-z0-9]{6,16}$/.test(p.by) ? p.by : "", video, comments, music, media, playlist: pl && pl.items.length ? pl : null };
   }).filter(Boolean);
 }
 /** A post's message (for its picture and song links), fetched once per load, a couple at a time. */
@@ -870,6 +874,13 @@ function postCard(p) {
   if (p.video) { vid = videoBlock(p); card.append(vid); }
   if (p.song) { song = songBlock(p); card.append(song); }
   if (p.playlist) card.append(playlistBlock(p));
+  if (p.score) {
+    const s = p.score, sc = h("div", "so-score"), lcd = h("div", "so-sclcd");
+    lcd.append(h("span", "so-sck", "SPL score · amp test demo"), h("b", "", s.db.toFixed(1)), h("span", "so-scu", "dB"));
+    const det = h("div", "so-scd");
+    det.append(h("b", "", `${s.hz} Hz · ${s.w.toLocaleString("en-US")} W · ${s.car ? "in the car" : "outside, 1 m"}`), h("small", "", [s.sub, s.what, s.x && s.xmax ? `cone ${s.x} of ${s.xmax} mm Xmax` : ""].filter(Boolean).join(" · ")));
+    sc.append(lcd, det); card.append(sc);
+  }
   if (p.box) {
     const ob = h("button", "btn small so-boxopen"); ob.type = "button"; ob.append(icon("i-box"), "Open this build in the box creator");
     ob.onclick = () => import("./box.js").then((m) => m.box.openShared(p.box));
@@ -1779,7 +1790,7 @@ function composer(preset) {
     const text = h("textarea", "input so-compose"); text.rows = 3; text.maxLength = 500; text.placeholder = "Say something (@ to mention someone)"; text.setAttribute("aria-label", "Your post");
     setTimeout(() => mentionBox(text, { above: false, z: 140 }), 0);
     text.value = preset.text || "";
-    const again = (more) => composer({ items, song, music, text: text.value, priv: preset.priv, box: preset.box, ...more });
+    const again = (more) => composer({ items, song, music, text: text.value, priv: preset.priv, box: preset.box, score: preset.score, ...more });
     const prev = h("div", "stack-sm");
     const paint = () => {
       prev.replaceChildren();
@@ -1805,6 +1816,11 @@ function composer(preset) {
             chip.append(rm); prev.append(chip);
           }
         }
+      }
+      if (preset.score) {
+        const sc = h("div", "so-mchip so-boxchip"); sc.append(icon("i-bass"), h("span", "", `your score card: ${preset.score.db.toFixed(1)} dB at ${preset.score.hz} Hz`));
+        const rm = h("button", "cs-x", "×"); rm.setAttribute("aria-label", "Don't attach the score"); rm.onclick = () => { preset.score = null; paint(); };
+        sc.append(rm); prev.append(sc);
       }
       if (preset.box) {
         const bc = h("div", "so-mchip so-boxchip"); bc.append(icon("i-box"), h("span", "", "anyone can open your box from the post"));
@@ -1850,7 +1866,7 @@ function composer(preset) {
       if (offensive(text.value)) { err.textContent = OFFENSIVE; return; }
       go.disabled = true; err.textContent = "";
       try {
-        await post(text.value.trim(), items, song, (msg) => { go.textContent = msg; }, pics() && !vids().length ? music : null, !!preset.priv, preset.box || "");
+        await post(text.value.trim(), items, song, (msg) => { go.textContent = msg; }, pics() && !vids().length ? music : null, !!preset.priv, preset.box || "", preset.score || null);
         closeSheet(); toast(preset.priv ? "Posted, only you can see it" : "Posted"); render(); $("view-social").scrollTop = 0;
       } catch (e) { err.textContent = e.message === "setup" ? "FifTeam Social isn't switched on yet." : e.message || "Couldn't post."; go.disabled = false; go.textContent = "Post"; }
     };
@@ -1973,7 +1989,7 @@ async function libraryMp3(t, kbps) {
   const chs = [buf.getChannelData(0), buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0)];
   return (await makeFile(chs, buf.sampleRate, t.title, "mp3", ctx, null, { title: t.title, artist: t.artist || "", album: "FifTeam Social", kbps })).file;
 }
-async function post(text, items, song, say, music, priv = false, box = "") {
+async function post(text, items, song, say, music, priv = false, box = "", score = null) {
   await config();
   items = items || [];
   const files = [], imgsOnly = items.filter((x) => x.k === "i"), vidsOnly = items.filter((x) => x.k === "v");
@@ -2021,11 +2037,12 @@ async function post(text, items, song, say, music, priv = false, box = "") {
     files.push(["song.mp4", await scramble(f)]);
   }
   say(files.length ? `Uploading (${sizeText(files.reduce((a, [, b]) => a + b.size, 0))})…` : "Posting…");
-  const entry = { ...(box ? { box } : {}), priv: priv ? 1 : 0, shares: [], at: Date.now(), user: S.name, text: text.slice(0, 500), image: !!img, video: vtype, ...(media ? { media } : {}), ...((img || (media && !vidsOnly.length)) && music ? { music: { title: music.track.title.slice(0, 120), artist: (music.track.artist || "").slice(0, 80), len: Math.round(music.len) } } : {}), comments: [], avatar: false, by: S.me, likes: [], song: song ? { title: song.title.slice(0, 120), artist: (song.artist || "").slice(0, 80), note: (song.note || "").slice(0, 80), duration: Math.round(song.duration || 0) } : null };
+  const entry = { ...(box ? { box } : {}), ...(score ? { score } : {}), priv: priv ? 1 : 0, shares: [], at: Date.now(), user: S.name, text: text.slice(0, 500), image: !!img, video: vtype, ...(media ? { media } : {}), ...((img || (media && !vidsOnly.length)) && music ? { music: { title: music.track.title.slice(0, 120), artist: (music.track.artist || "").slice(0, 80), len: Math.round(music.len) } } : {}), comments: [], avatar: false, by: S.me, likes: [], song: song ? { title: song.title.slice(0, 120), artist: (song.artist || "").slice(0, 80), note: (song.note || "").slice(0, 80), duration: Math.round(song.duration || 0) } : null };
   // the post's own message
   const lines = [`**${S.name}**`];
   if (entry.text) lines.push(entry.text);
   if (entry.music) lines.push(`Music: ${entry.music.title}${entry.music.artist ? " · " + entry.music.artist : ""}`);
+  if (entry.score) lines.push(`SPL score (amp test demo): ${entry.score.db.toFixed(1)} dB at ${entry.score.hz} Hz`);
   if (entry.box) lines.push("Sub box design");
   if (entry.song) lines.push(`${entry.song.title}${entry.song.artist ? " · " + entry.song.artist : ""}${entry.song.note ? " · " + entry.song.note : ""}`);
   const f = new FormData();
@@ -2145,6 +2162,11 @@ function pullToRefresh() {
   set(0);
 }
 
+/** A score from the amp test: the picture of the box, its design and the score card, ready to post. */
+export function shareScorePost({ img, box, text, score }) {
+  showTab("feed");
+  composer({ items: [{ k: "i", blob: img }], text, box, score });
+}
 /** A sub box from the Box screen: its picture and design, ready to post. */
 export function shareBoxPost({ img, box, text }) {
   showTab("feed");
