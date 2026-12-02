@@ -1883,7 +1883,6 @@ html.at-on, html.at-on body { overflow: hidden; }
 .at-cv { width: 100%; height: 100%; display: block; }
 .at-xchip { position: absolute; left: 10px; top: 10px; font: 600 10.5px/1 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 9px; border-radius: var(--r-sm); background: rgba(7,8,24,0.6); color: var(--dim); border: 1px solid var(--line); transition: color 0.15s, background 0.15s; pointer-events: none; }
 .at-xchip.on { color: #fff; background: linear-gradient(135deg, #ff7a45, #ff3b6b); border-color: transparent; }
-.at-camb { position: absolute; right: 10px; top: 8px; background: rgba(7,8,24,0.6); }
 /* the meter: fixed sizes, so nothing moves while it plays */
 .at-meter { flex: none; display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; margin: 10px 12px 0; padding: 10px 12px; height: 92px;
   border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--ink-1); }
@@ -1918,7 +1917,6 @@ html.at-on, html.at-on body { overflow: hidden; }
 .at-play svg { width: 22px; height: 22px; }
 .at .at-play, .at .at-play.live { color: #fff; border-color: transparent; }
 .at .at-play.live { background: linear-gradient(135deg, #ff5a7a, var(--purple)); }
-.at-now { color: var(--muted); font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .at-remote { flex: none; position: relative; width: 132px; padding: 10px 8px 8px; border-radius: 14px;
   background: linear-gradient(180deg, #2b2a35, #15141c); box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -2px 0 rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.45); }
 .at-rled { position: absolute; right: 12px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #4da3ff; box-shadow: 0 0 6px #4da3ff; }
@@ -1961,20 +1959,19 @@ html.at-on, html.at-on body { overflow: hidden; }
 .at-dlab { font: 600 10px/1.1 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.88); text-align: center; white-space: nowrap; }
 .at-dial.big .at-dlab { font-size: 11px; }
 .at-dval { font-size: 11px; line-height: 14px; height: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.at-how { margin-top: -4px; color: var(--muted); }
 .at-chart { width: 100%; height: 150px; display: block; border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); }
 .at-seg { width: 100%; }
-.at-tone { display: flex; flex-direction: column; gap: 4px; }
-.at-tl { display: flex; justify-content: space-between; font-size: 13px; }
-.at-tl b { font-variant-numeric: tabular-nums; }
-.at-tone input { width: 100%; }
+.at-tone { flex: none; display: flex; align-items: center; gap: 12px; height: 44px; margin: 8px 12px 0; padding: 0 14px; border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--ink-1); }
+.at-tv { flex: none; width: 64px; font: 600 15px/1 var(--font-head); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.at-tone input { flex: 1; min-width: 0; width: auto; }
+.at-tone.follow input { opacity: 0.55; }
+.at-bestt b.at-none { background: none; color: var(--dim); -webkit-text-fill-color: var(--dim); }
 .at-song { display: flex; flex-direction: column; gap: 4px; }
 .at-best { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--ink-1); }
 .at-bestt { display: flex; flex-direction: column; gap: 3px; }
 .at-bestt b { font: 700 26px/1.1 var(--font-head); font-variant-numeric: tabular-nums; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; align-self: flex-start; }
 .at-bestt small { color: var(--muted); }
 .at-share { gap: 8px; } .at-share svg { width: 18px; height: 18px; }
-.at-note { color: var(--dim); line-height: 1.45; }
 /* a score posted on Social */
 .so-score { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--ink-1); }
 .so-sclcd { flex: none; display: flex; flex-direction: column; }

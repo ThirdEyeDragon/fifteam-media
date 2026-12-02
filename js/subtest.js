@@ -94,8 +94,7 @@ export function openAmpTest(c) {
   top.append(x, ttl, h("span", "at-demo", "Demo"));
   const stage = h("div", "at-stage"), cv = h("canvas", "at-cv");
   const xChip = h("span", "at-xchip", "Past Xmax");
-  const camB = h("button", "btn small at-camb", "Whole box"); camB.type = "button";
-  stage.append(cv, xChip, camB);
+  stage.append(cv, xChip);
   // the meter: the reading big, and the sub's state beside it (all one line each, so nothing moves while it plays)
   const meter = h("div", "at-meter");
   const read = h("div", "at-read"), dbN = h("b", "at-db", "--.-"), sub = h("small", "at-sub", "");
@@ -116,8 +115,7 @@ export function openAmpTest(c) {
   remote.append(h("span", "at-rled"), bass.el);
   const pcol = h("div", "at-pcol");
   const play = h("button", "btn primary at-play"); play.type = "button";
-  const playing = h("small", "at-now", "");
-  pcol.append(play, playing);
+  pcol.append(play);
   prow.append(remote, pcol);
   // (the amp's end panel)
   const amp = h("div", "at-amp");
@@ -135,18 +133,16 @@ export function openAmpTest(c) {
   const boostD = dial({ label: "Bass boost", lo: "0", hi: "+18", value: T.boost / 18, show: (v) => (BOOST(v) ? `+${BOOST(v)} dB` : "Off"), onChange: (v) => { T.boost = BOOST(v); changed(true); } });
   dials.append(gainD.el, lpfD.el, hpfD.el, boostD.el);
   amp.append(ahead, dials, h("div", "at-strip"));
-  const ampHint = h("small", "status at-how", "Turn the gain up until the clip light comes on, then back it off a touch: that's the most this amp gives.");
   const chart = h("canvas", "at-chart");
   const segs = [];
   const mkSeg = (items, cur, fn) => { const s = h("div", "seg at-seg"); for (const [k, l] of items) { const b = h("button", "", l); b.type = "button"; b.dataset.k = k; b.onclick = () => { fn(k); paintSegs(); }; s.append(b); } s._cur = cur; segs.push(s); return s; };
   function paintSegs() { for (const s of segs) s.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === String(s._cur()))); }
   const srcSeg = mkSeg([["tone", "Tone"], ["sweep", "Sweep"], ["burp", "Burp"], ["song", "Song"]], () => T.src, (k) => { const was = T.playing; stopSound(); T.src = k; paintSrc(); if (was && k !== "burp") startSound(); });
-  const toneRow = h("label", "at-tone"), toneTop = h("span", "at-tl"), toneV = h("b", "", ""), toneR = h("input"); toneR.type = "range"; toneR.min = "15"; toneR.max = "100"; toneR.step = "0.5"; toneR.value = String(T.f);
-  toneTop.append(h("span", "", "Frequency"), toneV); toneRow.append(toneTop, toneR);
+  const toneRow = h("label", "at-tone"), toneV = h("b", "at-tv", ""), toneR = h("input"); toneR.type = "range"; toneR.min = "15"; toneR.max = "100"; toneR.step = "0.5"; toneR.value = String(T.f); toneR.setAttribute("aria-label", "Frequency");
+  toneRow.append(toneV, toneR);
   toneR.oninput = () => { T.f = +toneR.value; toneV.textContent = `${T.f.toFixed(T.f < 30 ? 1 : 0)} Hz`; if (T.src === "tone" && T.osc) T.osc.frequency.setTargetAtTime(T.f, T.ctx.currentTime, 0.02); drawChart(); };
-  const songRow = h("label", "at-song"), songSel = h("select", "input"); songRow.append(h("span", "label", "Song"), songSel);
+  const songRow = h("label", "at-song"), songSel = h("select", "input"); songSel.setAttribute("aria-label", "Song"); songRow.append(songSel);
   songSel.onchange = () => { const was = T.playing; stopSound(); if (was) startSound(); };
-  const howSrc = h("small", "status at-how", "");
   const ampChips = h("div", "chips at-amps");
   const AMPS = [...new Set([T.ampW, 500, 1000, 2500, 5000, 10000, 20000])].sort((a, b) => a - b);
   for (const w of AMPS) { const b = h("button", "chip", w === T.ampW ? `${fmtW(w)} (yours)` : fmtW(w)); b.type = "button"; b.dataset.w = String(w); b.onclick = () => { T.ampW = w; resim(); paintAmps(); drawChart(); }; ampChips.append(b); }
@@ -154,10 +150,10 @@ export function openAmpTest(c) {
   const whereSeg = mkSeg([["car", "In the car"], ["out", "Outside, 1 m"]], () => (T.car ? "car" : "out"), (k) => { T.car = k === "car"; T.peak = 0; T.hold = 0; rTop.textContent = T.car ? "SPL · in the car" : "SPL · 1 m"; paintMeter(T.r, T.fNow2 || T.f); drawChart(); });
   const bestBox = h("div", "at-best"), bestT = h("div", "at-bestt"), share = h("button", "btn block at-share"); share.type = "button"; share.append(icon("i-share"), "Share your score on Social");
   bestBox.append(bestT, share);
-  const note = h("small", "status at-note", "A demo, nothing's really wired: the numbers come from this box's own model with this sub at that power (the car's gain is a typical car's). A phone's speaker can't play deep bass, so you hear the harmonics, the port and the rattles; headphones or a car stereo play the real low end.");
   const lab = (t) => h("span", "label", t);
-  ctl.append(prow, amp, ampHint, lab("Amp power (RMS)"), ampChips, chart, lab("What it plays"), srcSeg, toneRow, songRow, howSrc, lab("Where the meter is"), whereSeg, bestBox, note);
-  root.append(top, stage, meter, ctl);
+  ctl.append(prow, amp, lab("Amp power"), ampChips, chart, srcSeg, songRow, whereSeg, bestBox);
+  // (the frequency, right under the meter: slid for a tone; for a sweep, a burp or a song it follows what's playing)
+  root.append(top, stage, meter, toneRow, ctl);
   document.body.append(root);
   document.documentElement.classList.add("at-on");
   pushLayer("amptest", () => close(true));
@@ -166,22 +162,17 @@ export function openAmpTest(c) {
   const view = boxView(cv, null); root._view = view;
   view.show(c.L); view.setMode(c.look.mode === "open" ? "solid" : c.look.mode || "solid"); view.setFinish(c.look.finish || "mdf", c.look.paint);
   const rad = 0.5 * Math.hypot(c.L.W, c.L.H, c.L.D);
-  let close1 = true;
   const aim = () => {
     const s = view.subAt(0); if (!s) return;
     const d = s.dir, V = view.state;
     if (Math.abs(d[1]) > 0.7) { V.yaw = -0.4; V.pitch = d[1] > 0 ? 1.0 : -1.0; } else { V.yaw = Math.atan2(-d[0], d[2]) - 0.42; V.pitch = 0.16; }
-    if (close1) {
-      // (several subs: the middle of them all)
-      const ps = c.L.subs.map((_, i) => view.subAt(i).p), m = [0, 1, 2].map((k) => ps.reduce((a, p) => a + p[k], 0) / ps.length);
-      const span = Math.max(...ps.map((p) => Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]))) * 2 + s.size * 1.25;
-      view.setTarget(m); V.zoom = clamp((2.4 * rad) / span, 0.8, 7);
-    } else { view.setTarget(null); V.zoom = 1; }
-    camB.textContent = close1 ? "Whole box" : "Close up";
+    // (close up on the subs: several, the middle of them all)
+    const ps = c.L.subs.map((_, i) => view.subAt(i).p), m = [0, 1, 2].map((k) => ps.reduce((a, p) => a + p[k], 0) / ps.length);
+    const span = Math.max(...ps.map((p) => Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]))) * 2 + s.size * 1.25;
+    view.setTarget(m); V.zoom = clamp((2.4 * rad) / span, 0.8, 7);
     view.redraw();
   };
   aim();
-  camB.onclick = () => { close1 = !close1; aim(); };
   // the cones: where they are each frame (all the same signal), the surrounds' wrinkles
   const motion = () => {
     const x = T.X * Math.sin(T.ph), xr = T.X / xmax;
@@ -332,6 +323,7 @@ export function openAmpTest(c) {
       T.ph += 2 * Math.PI * A.shownRate(f) * dt;
       sound(r, f, v);
       paintMeter(r, f);
+      if (T.src !== "tone" && T.playing) { toneR.value = String(clamp(f, 15, 100)); toneV.textContent = `${f.toFixed(f < 30 ? 1 : 0)} Hz`; }
     }
     if (!T.playing && T.X <= 1e-5) { T.X = 0; view.setMotion(null); paintMeter(null, f); }
     if (T.playing || T.X > 1e-5) { T.chartN = (T.chartN || 0) + 1; if (T.chartN % 4 === 0) drawChart(); loop(); }
@@ -382,17 +374,16 @@ export function openAmpTest(c) {
   function paintPlay() {
     play.replaceChildren(icon(T.playing ? "i-pause" : "i-play"), document.createTextNode(T.playing ? "Stop" : T.src === "burp" ? "Burp it" : "Play"));
     play.classList.toggle("live", T.playing);
-    playing.textContent = { tone: `Tone · ${T.f.toFixed(T.f < 30 ? 1 : 0)} Hz`, sweep: "Sweep · 20 to 100 Hz", burp: "Burp · 3 seconds", song: "Song" }[T.src];
   }
   function paintSrc() {
-    toneRow.hidden = T.src !== "tone"; songRow.hidden = T.src !== "song";
-    howSrc.textContent = { tone: "A steady tone: turn the knobs and slide the frequency while it plays.", sweep: "From 20 to 100 Hz in 12 seconds: see where it's loudest and where the cone moves most.", burp: "A 3 second burp at the box's loudest frequency, as in SPL competitions.", song: "A song from your library, through the amp's own filters." }[T.src];
+    songRow.hidden = T.src !== "song"; toneR.disabled = T.src !== "tone"; toneRow.classList.toggle("follow", T.src !== "tone");
+    if (T.src === "tone") toneR.oninput();
     paintSegs(); paintPlay(); drawChart();
   }
   function paintBest() {
     const b = T.best;
     bestT.replaceChildren();
-    if (!b) { bestT.append(h("span", "label", "Best on this box"), h("small", "", "Play it to set a score")); share.disabled = true; return; }
+    if (!b) { bestT.append(h("span", "label", "Best on this box"), h("b", "at-none", "--.- dB")); share.disabled = true; return; }
     bestT.append(h("span", "label", "Best on this box"), h("b", "", `${b.db.toFixed(1)} dB`), h("small", "", `${b.hz} Hz · ${fmtW(b.w)} · ${b.car ? "in the car" : "outside, 1 m"}${b.boost ? ` · +${b.boost} dB boost` : ""}`));
     share.disabled = false;
   }

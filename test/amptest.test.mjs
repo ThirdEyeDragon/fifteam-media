@@ -27,6 +27,9 @@ try {
   console.log("opened:", JSON.stringify(open));
   check(open.open && open.title === "Meter this box" && /Play/.test(open.play) && open.power && !open.lcd, "it opens ready to play (no hooking up), the amp's power light on");
   check(["Bass", "Gain", "LPF", "Subsonic", "Bass boost"].every((d) => open.dials.includes(d)), "the amp's dials (gain, LPF, subsonic, bass boost) and the bass knob's remote");
+  const plain = JSON.parse(await b.ev(`JSON.stringify({ words: [...document.querySelectorAll('#amptest .at-how, #amptest .at-note, #amptest .at-now, #amptest .status')].map((x) => x.textContent), cam: !!document.querySelector('#amptest .at-camb') || /Whole box|Close up/.test(document.getElementById('amptest').textContent), gap: document.querySelector('#amptest .at-tone').getBoundingClientRect().top - document.querySelector('#amptest .at-meter').getBoundingClientRect().bottom, inCtl: !!document.querySelector('#amptest .at-ctl .at-tone') })`));
+  console.log("no descriptions:", JSON.stringify(plain));
+  check(!plain.words.length && !plain.cam && plain.gap >= 0 && plain.gap <= 12 && !plain.inCtl, "no descriptions and no Whole box button; the frequency slider right under the meter");
   await shot("m1_open");
   // a tone at 40 Hz
   await click("#amptest .at-play"); await b.sleep(1800);
@@ -79,7 +82,8 @@ try {
   check(!t4.playing && t4.X === 0 && !t4.motion && /\d+\.\d/.test(t4.db), "stopped: the cones settle back, the drawing stops, the meter holds its last reading");
   // a sweep
   await segBtn("Sweep"); await click("#amptest .at-play"); await b.sleep(2600);
-  const f1 = await T(`T.fNow2`); await b.sleep(2000); const f2 = await T(`T.fNow2`);
+  const f1 = await T(`T.fNow2`); const s1 = +(await b.ev(`document.querySelector('#amptest .at-tone input').value`)); await b.sleep(2000); const f2 = await T(`T.fNow2`); const s2 = +(await b.ev(`document.querySelector('#amptest .at-tone input').value`));
+  check(s2 > s1 + 3 && (await b.ev(`document.querySelector('#amptest .at-tone input').disabled`)), `the slider follows the sweep (${s1} then ${s2} Hz)`);
   check(f1 > 21 && f2 > f1 + 3, `a sweep: rising through the bass (${f1.toFixed(1)} then ${f2.toFixed(1)} Hz)`);
   await click("#amptest .at-play"); await b.sleep(400);
   // a burp: 3 seconds at the loudest frequency, then stops; the score kept for this box
