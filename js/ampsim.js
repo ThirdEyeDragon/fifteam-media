@@ -1,8 +1,9 @@
 // The amp test's physics (no page needed, so it's tested on its own). From the box's simulation at the amp's full
 // power (boxmath's simulate: SPL at 1 m, the cone's peak excursion, each port's air speed, per frequency), what the
 // subs do at a frequency and a drive level, moment to moment:
-//   the amp: its output a fraction v of full; past full it clips (the wave squared off: a little more level, a lot more
-//   distortion, its CLIP light on);
+//   the amp: its output a fraction v of full (the gain, the bass knob, the filters and the boost set v); past full it
+//   clips: the wave squared off, its CLIP light on, and its protection pulling the level back, so the most it gives is
+//   right at the edge, just before it clips (the way a gain is really set);
 //   the cone: linear up to Xmax, then the suspension stiffens and the motor lets go (the travel compresses, so does the
 //   output), until it bottoms at its mechanical limit (about 1.75 x Xmax: the slap);
 //   the voice coil: it heats with the power in it (seconds, not instantly), its resistance rises with it, and the
@@ -31,11 +32,19 @@ export function base(sim, f) {
   return { spl: at(sim.f, sim.spl, f), x: at(sim.f, sim.x, f), vel };
 }
 
-/** The amp's output for a drive v (1 = its full rated output): clipped past full. */
+/** The amp's output for a drive v (1 = its full rated output): past full it clips, and gives less, not more. */
 export function ampOut(v) {
   v = Math.max(0, v);
-  return v <= 1 ? { out: v, clip: 0 } : { out: 1 + 0.27 * (1 - Math.exp(-2 * (v - 1))), clip: Math.min(1, (v - 1) / 0.6) };
+  return v <= 1 ? { out: v, clip: 0 } : { out: Math.max(0.5, 1 - 0.35 * (v - 1)), clip: Math.min(1, (v - 1) / 0.25) };
 }
+/** The amp's low-pass (24 dB an octave, Linkwitz-Riley) at f, for a crossover at fc: its gain (linear). */
+export const lpfGain = (f, fc) => 1 / (1 + Math.pow(f / Math.max(1, fc), 4));
+/** Its subsonic filter (a high-pass, 24 dB an octave) at f, set at fc. */
+export const hpfGain = (f, fc) => { const r = Math.pow(f / Math.max(1, fc), 4); return r / (1 + r); };
+/** The gain dial (0 to 1, as on an amp: 8 V at the bottom, 0.2 V at the top): the input that gives full output (V). */
+export const gainVolts = (g) => 8 * Math.pow(0.2 / 8, Math.max(0, Math.min(1, g)));
+/** What a 2 V head unit at full volume drives the amp to at that gain (1 = full output). */
+export const gainLevel = (g) => 2 / gainVolts(g);
 
 /** A fresh state: the voice coil at the car's temperature. */
 export const fresh = () => ({ T: 25 });

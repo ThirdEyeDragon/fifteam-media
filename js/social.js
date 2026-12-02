@@ -876,7 +876,7 @@ function postCard(p) {
   if (p.playlist) card.append(playlistBlock(p));
   if (p.score) {
     const s = p.score, sc = h("div", "so-score"), lcd = h("div", "so-sclcd");
-    lcd.append(h("span", "so-sck", "SPL score · amp test demo"), h("b", "", s.db.toFixed(1)), h("span", "so-scu", "dB"));
+    lcd.append(h("span", "so-sck", "Metered · demo"), h("b", "", s.db.toFixed(1)), h("span", "so-scu", "dB"));
     const det = h("div", "so-scd");
     det.append(h("b", "", `${s.hz} Hz · ${s.w.toLocaleString("en-US")} W · ${s.car ? "in the car" : "outside, 1 m"}`), h("small", "", [s.sub, s.what, s.x && s.xmax ? `cone ${s.x} of ${s.xmax} mm Xmax` : ""].filter(Boolean).join(" · ")));
     sc.append(lcd, det); card.append(sc);
@@ -2042,7 +2042,7 @@ async function post(text, items, song, say, music, priv = false, box = "", score
   const lines = [`**${S.name}**`];
   if (entry.text) lines.push(entry.text);
   if (entry.music) lines.push(`Music: ${entry.music.title}${entry.music.artist ? " · " + entry.music.artist : ""}`);
-  if (entry.score) lines.push(`SPL score (amp test demo): ${entry.score.db.toFixed(1)} dB at ${entry.score.hz} Hz`);
+  if (entry.score) lines.push(`SPL score (Meter this box, demo): ${entry.score.db.toFixed(1)} dB at ${entry.score.hz} Hz`);
   if (entry.box) lines.push("Sub box design");
   if (entry.song) lines.push(`${entry.song.title}${entry.song.artist ? " · " + entry.song.artist : ""}${entry.song.note ? " · " + entry.song.note : ""}`);
   const f = new FormData();

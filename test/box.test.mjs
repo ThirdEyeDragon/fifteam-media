@@ -551,14 +551,15 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   const sim = (w) => M.simulate({ drv: d, count: 1, power: w, type: "ported", V: [r.V], ports: [port] }, M.freqs(12, 160, 150));
   const s1500 = sim(1500), o = { sim: s1500, xmax: d.xmax, pe: d.pe, N: 1, ampW: 1500, car: false };
   // (linear well above the port's tuning; at the tuning the port's air runs fast enough to compress; pushed far below it
-  // with 4 times the power, the cone goes past Xmax and bottoms)
+  // with 8 times the power, the cone goes past Xmax and bottoms)
   const quiet = A.step(A.fresh(), { ...o, f: 90, v: 0.1 }), full = A.step(A.fresh(), { ...o, f: 90, v: 1 }), hard = A.step(A.fresh(), { ...o, f: 90, v: 2 });
-  const atFb = A.step(A.fresh(), { ...o, f: 40, v: 1 }), sub = A.step(A.fresh(), { ...o, sim: sim(6000), ampW: 6000, f: 18, v: 1.5 }), car = A.step(A.fresh(), { ...o, f: 40, v: 1, car: true });
+  const atFb = A.step(A.fresh(), { ...o, f: 40, v: 1 }), sub = A.step(A.fresh(), { ...o, sim: sim(12000), ampW: 12000, f: 18, v: 1 }), car = A.step(A.fresh(), { ...o, f: 40, v: 1, car: true });
   // (a long tone at full power: the coil heats and the level drops; a burp barely)
   const st = A.fresh(); let burp = null, long = null; for (let t = 0; t <= 30; t += 0.05) { const x = A.step(st, { ...o, f: 40, v: 1 }, 0.05); if (Math.abs(t - 3) < 0.026) burp = x; long = x; }
-  console.log(`amp test physics (VXF-15, ${r.fb} Hz, 1,500 W): 90 Hz at 10% ${quiet.spl.toFixed(1)} dB, full ${full.spl.toFixed(1)} dB, twice full ${hard.spl.toFixed(1)} dB clip ${hard.clip.toFixed(2)}; at 40 Hz ${atFb.spl.toFixed(1)} dB, ${(atFb.x * 1000).toFixed(1)} mm, port ${atFb.vel.toFixed(1)} m/s; 18 Hz at 6,000 W: ${(sub.x * 1000).toFixed(1)} mm (Xmax ${(d.xmax * 1000).toFixed(0)}), bottoming ${sub.bottom.toFixed(2)}; in the car +${(car.spl - atFb.spl).toFixed(1)} dB; coil after 3 s ${burp.T.toFixed(0)} C (-${burp.comp.toFixed(1)} dB), after 30 s ${long.T.toFixed(0)} C (-${long.comp.toFixed(1)} dB)`);
-  check(Math.abs(full.spl - quiet.spl - 20) < 0.5 && hard.clip > 0.5 && hard.spl > full.spl && hard.spl < full.spl + 3 && sub.xr > 1 && sub.x < 1.76 * d.xmax && sub.bottom > 0 && car.spl > atFb.spl + 8 && atFb.chuff > 0 && long.comp > burp.comp + 0.5 && long.T > 150,
-    "the amp test: level follows the drive, the amp clips past full (a little louder, not much), the port's air chuffs at the tuning, the cone compresses past Xmax and bottoms at its limit, the car adds its gain, a long tone heats the coil and loses level");
+  console.log(`amp test physics (VXF-15, ${r.fb} Hz, 1,500 W): 90 Hz at 10% ${quiet.spl.toFixed(1)} dB, full ${full.spl.toFixed(1)} dB, twice full ${hard.spl.toFixed(1)} dB clip ${hard.clip.toFixed(2)}; at 40 Hz ${atFb.spl.toFixed(1)} dB, ${(atFb.x * 1000).toFixed(1)} mm, port ${atFb.vel.toFixed(1)} m/s; 18 Hz at 12,000 W: ${(sub.x * 1000).toFixed(1)} mm (Xmax ${(d.xmax * 1000).toFixed(0)}), bottoming ${sub.bottom.toFixed(2)}; in the car +${(car.spl - atFb.spl).toFixed(1)} dB; coil after 3 s ${burp.T.toFixed(0)} C (-${burp.comp.toFixed(1)} dB), after 30 s ${long.T.toFixed(0)} C (-${long.comp.toFixed(1)} dB)`);
+  const edge = A.step(A.fresh(), { ...o, f: 90, v: 0.99 }), past = A.step(A.fresh(), { ...o, f: 90, v: 1.2 });
+  check(Math.abs(full.spl - quiet.spl - 20) < 0.5 && hard.clip > 0.5 && hard.spl < full.spl && edge.clip === 0 && past.clip > 0 && edge.spl > past.spl && edge.spl > quiet.spl && sub.xr > 1 && sub.x < 1.76 * d.xmax && sub.bottom > 0 && car.spl > atFb.spl + 8 && atFb.chuff > 0 && long.comp > burp.comp + 0.5 && long.T > 150,
+    "the amp test: level follows the drive, the amp clips past full and gives less (the most right before it clips), the port's air chuffs at the tuning, the cone compresses past Xmax and bottoms at its limit, the car adds its gain, a long tone heats the coil and loses level");
 }
 console.log(failed ? "FAIL" : "box: all ok");
 process.exit(failed ? 1 : 0);

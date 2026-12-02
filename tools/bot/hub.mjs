@@ -610,7 +610,7 @@ export class Hub extends DurableObject {
     const items = [];
     for (const p of posts) {
       const by = p.by, priv = obj(prefs[by]).priv;
-      const what = p.text ? `Posted: ${String(p.text).replace(/\s+/g, " ").slice(0, 100)}` : p.song ? `Posted a song: ${String(p.song.title || "").slice(0, 80)}` : p.playlist ? "Shared a playlist" : p.score ? `Hit ${Number(p.score.db || 0).toFixed(1)} dB in the amp test` : p.box ? "Shared a box" : p.video || (p.media && p.media.length) ? "Posted a video or pictures" : p.image ? "Posted a picture" : "Made a new post";
+      const what = p.text ? `Posted: ${String(p.text).replace(/\s+/g, " ").slice(0, 100)}` : p.song ? `Posted a song: ${String(p.song.title || "").slice(0, 80)}` : p.playlist ? "Shared a playlist" : p.score ? `Metered ${Number(p.score.db || 0).toFixed(1)} dB on their box` : p.box ? "Shared a box" : p.video || (p.media && p.media.length) ? "Posted a video or pictures" : p.image ? "Posted a picture" : "Made a new post";
       const note = { title: name(by, p.user), body: what, tag: `post-${p.id}`, data: { post: p.id, k: "post" } };
       for (const [who, list] of Object.entries(follows)) {
         if (!arr(list).includes(by) || !ok(by, who) || arr(pmute[who]).includes(by)) continue;
