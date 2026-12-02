@@ -41,6 +41,7 @@ export const FEATURES = [
   ["i-port", "6th-order boxes", "Standard, series and hallway 6th orders, the loudest builds"],
   ["i-vol", "Custom intro", "Your own voice before your songs: record it, slow it, pitch it"],
   ["i-tilt", "Build a sub", "Your own sub: its numbers, magnets, spiders, surround, cone, basket, a picture on the dust cap"],
+  ["i-vol", "Meter this box", "Your box on an amp: the dials, the bass knob, the meter, your score on Social"],
 ];
 /** What Supporter adds. */
 export const SUP_FEATURES = [
@@ -109,6 +110,7 @@ const WHY = {
   lossless: () => "Lossless playback (FLAC, WAV, AIFF, Apple Lossless) is a Premium feature.",
   system: () => "My system (your whole system worked out and wired) is a Premium feature.",
   subbuild: () => "Building your own sub is a Premium feature.",
+  meter: () => "Meter this box is a Premium feature.",
   requests: () => "The request page is for Supporters.",
 };
 function featureList(list = FEATURES) {

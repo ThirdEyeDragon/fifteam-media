@@ -18,10 +18,15 @@ const turn = (label, n) => b.ev(`(() => { const d = [...document.querySelectorAl
 try {
   await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await b.open("http://127.0.0.1:8123/#box", 3000);
-  await b.ev(`(localStorage.setItem('fifteam-box-cat', 'design'), localStorage.removeItem('fifteam-amptest'), 1)`);
+  await b.ev(`(localStorage.setItem('fifteam-box-cat', 'design'), localStorage.removeItem('fifteam-amptest'), localStorage.removeItem('fifteam-test-premium'), 1)`);
   await b.open("http://127.0.0.1:8123/?r#box", 4000);
   await b.ev(unblock);
-  check((await b.ev(`(document.getElementById('bx-amptest') || {}).textContent`)) === "Meter this box", "the Box screen has a Meter this box button");
+  check((await b.ev(`(document.getElementById('bx-amptest') || {}).textContent`)) === "Meter this boxPremium" && (await b.ev(`!!document.querySelector('#bx-amptest .pm-badge')`)), "the Box screen has a Meter this box button, marked Premium");
+  // (without Premium: the Premium sheet, saying why, not the meter)
+  await click("#bx-amptest"); await b.sleep(900);
+  const gate = JSON.parse(await b.ev(`JSON.stringify({ meter: !!document.getElementById('amptest'), sheet: document.getElementById('sheet').classList.contains('open'), why: document.getElementById('sheet-panel').textContent })`));
+  check(!gate.meter && gate.sheet && /Meter this box is a Premium feature/.test(gate.why), "without Premium it opens the Premium sheet (why: Meter this box is a Premium feature), not the meter");
+  await b.ev(`import('./js/ui.js').then((u) => (u.closeSheet(), localStorage.setItem('fifteam-test-premium', '1'), 1))`); await b.sleep(500);
   await click("#bx-amptest"); await b.sleep(1500);
   const open = JSON.parse(await b.ev(`JSON.stringify({ open: !!document.getElementById('amptest'), play: document.querySelector('#amptest .at-play').getAttribute('aria-label'), deck: [...document.querySelectorAll('#amptest .at-deck button')].map((x) => x.getAttribute('aria-label') + ':' + x.textContent.trim()).join(' '), power: document.querySelector('#amptest .at-led.p').classList.contains('on'), dials: [...document.querySelectorAll('#amptest .at-dlab')].map((x) => x.textContent), lcd: !!document.querySelector('#amptest .at-lcd'), title: document.querySelector('#amptest .at-ttl b').textContent })`));
   console.log("opened:", JSON.stringify(open));

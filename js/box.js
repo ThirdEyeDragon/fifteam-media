@@ -812,7 +812,9 @@ function buildScreen(root) {
   camB.onclick = () => seeItHere();
   arSupport();
   // (an amp hooked up to it, as a demo: the cones moving, the bass knob, a meter, the score to post)
-  const ampB = h("button", "btn small block bx-amptest"); ampB.type = "button"; ampB.id = "bx-amptest"; ampB.append(icon("i-bass"), "Meter this box");
+  const ampB = h("button", "btn small block bx-amptest"); ampB.type = "button"; ampB.id = "bx-amptest";
+  const ab = h("span", "pm-badge"); ab.append(icon("i-spark"), "Premium");
+  ampB.append(icon("i-bass"), h("span", "", "Meter this box"), ab);
   ampB.onclick = () => ampTest();
   v3.append(vh, stage, camB, ampB);
   root.append(v3);
@@ -1220,6 +1222,7 @@ function seeItHere() {
 }
 /** Meter this box: this box, these subs, an amp of the design's power to start with (any other picked there). */
 async function ampTest() {
+  if (!requirePremium("meter")) return;
   if (!res || !view) return;
   const L = res.L, mine = st.mysub && mySub(st.mysub);
   const { openAmpTest } = await import("./subtest.js");

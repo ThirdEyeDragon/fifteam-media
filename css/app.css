@@ -1868,6 +1868,7 @@ input[type="range"]::-moz-range-thumb { border-radius: 3px; box-shadow: var(--in
 /* ---------------------------------------------------------------------------------------------------- meter this box */
 .bx-amptest { margin-top: 8px; gap: 8px; }
 .bx-amptest svg { width: 18px; height: 18px; }
+.bx-amptest .pm-badge { margin-left: 4px; }
 html.at-on, html.at-on body { overflow: hidden; }
 .at { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; color: var(--ink); overscroll-behavior: contain;
   background: radial-gradient(120% 60% at 50% 0%, var(--bg-2) 0%, var(--bg) 70%); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
