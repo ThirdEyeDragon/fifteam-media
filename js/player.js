@@ -7,6 +7,7 @@ import { makeKnob } from "./knob.js";
 import { eq, describe, GEQ_F, GEQ_MAX, geqResponse } from "./eq.js";
 import { qualityText } from "./quality.js";
 import { premiumNow, openPremium } from "./premium.js";
+import { playingFromSite, playingAhead } from "./builtins.js";
 /** A lossless file of the user's own (FLAC, WAV, AIFF, ALAC added from the phone): Premium to play. */
 let premiumChecked = false;
 export const losslessLocked = (t) => !!(t && t.q && t.q.lossless && (t.kind || "song") === "song" && t.from !== "locked" && !premiumNow());
@@ -67,28 +68,35 @@ function buildOrder(startId) {
   } else { P.order = P.queue.slice(); P.pos = Math.max(0, P.order.indexOf(startId)); }
 }
 
+let loads = 0;
 async function load(id, autoplay) {
   const t = P.tracks.get(id);
   if (!t) return;
+  // (the last one asked for is the one that plays, however long an earlier one takes)
+  const mine = ++loads, late = () => mine !== loads;
   // (a new device may not have heard yet that the account has Premium: asked once before saying no)
   if (losslessLocked(t)) {
     if (!premiumChecked) { premiumChecked = true; try { await (await import("./ban.js")).checkBans(); } catch {} }
     if (losslessLocked(t)) { openPremium("lossless"); return; }
   }
-  let blob = await store.getBlob(id);
-  // (a song that comes with the app: fetched the first time it's played)
-  if (!blob && t.src) blob = await store.cachedSong(t);
-  if (!blob && t.src) { toast("Getting the song…", 60000); try { blob = await store.blobFor(t); toast("Ready", 900); } catch (e) { toast(e.message, 3000); return; } }
+  let blob = await store.localBlob(t);
+  if (late()) return;
+  // (a song that comes with the app, not on the phone yet: straight from the site, at once)
+  if (!blob && t.src) { playingFromSite(id); start(t, store.songUrl(t), "site", autoplay); return; }
   if (!blob && t.remote) {
     // (on the account, from another device: fetched now, kept here after)
     try { blob = await (await import("./cloud.js")).fetchSong(t, (k, n) => toast(n > 1 ? `Getting it from your library… ${Math.round((k / n) * 100)}%` : "Getting it from your library…", 60000)); toast("Ready", 900); }
     catch (e) { toast(e.message || "Couldn't get that song. Are you online?", 3000); return; }
+    if (late()) return;
   }
   if (!blob) { toast("That song's audio is missing. Add it again from your files."); return; }
-  if (P.url) URL.revokeObjectURL(P.url);
-  P.url = URL.createObjectURL(blob);
+  start(t, URL.createObjectURL(blob), "phone", autoplay);
+}
+function start(t, url, from, autoplay) {
+  if (P.url && P.url.startsWith("blob:")) URL.revokeObjectURL(P.url);
+  P.url = url; P.from = from;
   P.cur = t;
-  audio.src = P.url;
+  audio.src = url;
   render();
   bus.emit("now", t);
   if (autoplay) audio.play().catch(() => toast("Tap play to start"));
@@ -237,6 +245,14 @@ export function initPlayer() {
   audio.addEventListener("play", setPlayIcons);
   audio.addEventListener("pause", setPlayIcons);
   audio.addEventListener("ended", () => player.next(true));
+  audio.addEventListener("canplaythrough", () => playingAhead());
+  audio.addEventListener("error", () => {
+    const t = P.cur;
+    if (!t || !t.src || !audio.error || !audio.getAttribute("src")) return;
+    // (the copy kept on the phone won't play: out, and from the site instead)
+    if (P.from === "phone") { const at = audio.currentTime || 0; store.dropSong(t); start(t, store.songUrl(t), "site", true); if (at > 1) audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; }, { once: true }); return; }
+    toast(navigator.onLine === false ? "You're offline" : "Couldn't play that song. Try again.", 3000);
+  });
   audio.addEventListener("play", () => bus.emit("music-playing"));
   if ("mediaSession" in navigator) {
     const ms = navigator.mediaSession;

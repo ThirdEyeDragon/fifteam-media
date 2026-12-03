@@ -84,9 +84,22 @@ const got = async () => JSON.parse(await b.ev(`import('/js/store.js').then(async
 let have = []; for (let i = 0; i < 90 && !((have = await got()).length && have.every(Boolean)); i++) await b.sleep(1000);
 console.log("fetched in the background:", have.filter(Boolean).length, "of", have.length);
 check(have.length === 9 && have.every(Boolean), "all nine songs that come as files come down with the app by themselves, into their own store (not the library's: no copy twice)");
-// the offline worker's list of them matches the app's
-const swList = (await (await fetch("http://127.0.0.1:8123/sw.js")).text()).match(/media\/[^"]+\.flac/g) || [], appList = (await (await fetch("http://127.0.0.1:8123/js/builtins.js")).text()).match(/media\/[^"]+\.flac/g) || [];
-check(swList.length === 9 && JSON.stringify([...swList].sort()) === JSON.stringify([...appList].sort()), "the offline worker brings down exactly the songs the app lists");
+// one not on the phone yet: plays straight from the site, at once; the next one tapped wins; a broken copy is replaced
+const pick = (id) => b.ev(`Promise.all([import('/js/player.js'), import('/js/library.js')]).then(([{ player }, { library }]) => { player.setTracks(library.all()); return player.playFrom(['${id}'], '${id}').then(() => 1); })`);
+const on = async () => JSON.parse(await b.ev(`import('/js/player.js').then(({ player: p }) => JSON.stringify({ playing: p.playing, t: p.audio.currentTime, src: p.audio.src.slice(0, 5), id: p.current.id }))`));
+await b.ev(`import('/js/store.js').then(async (s) => { const t = (await s.listTracks()).find((x) => x.id === 'builtin-luft-23'); await s.dropSong(t); return 1; })`);
+await pick("builtin-luft-23"); await b.sleep(2500); const a1 = await on();
+await b.ev(`import('/js/store.js').then(async (s) => { const t = (await s.listTracks()).find((x) => x.id === 'builtin-nyc-28'); await (await caches.open(s.SONG_CACHE)).put(s.songUrl(t), new Response(new Uint8Array(t.size))); return 1; })`);
+await pick("builtin-nyc-28"); await b.sleep(3000); const a2 = await on();
+await b.ev(`import('/js/store.js').then(async (s) => { const t = (await s.listTracks()).find((x) => x.id === 'builtin-pinch-23'); await (await caches.open(s.SONG_CACHE)).put(s.songUrl(t), new Response(new Uint8Array(1000))); return 1; })`);
+const shortOut = await b.ev(`import('/js/store.js').then(async (s) => !(await s.cachedSong((await s.listTracks()).find((x) => x.id === 'builtin-pinch-23'))))`);
+pick("builtin-pinch-26"); await pick("builtin-woofer-lube-12"); await b.sleep(1500); const a3 = await on();
+console.log("not on the phone:", JSON.stringify(a1), "| a broken copy:", JSON.stringify(a2), "| two tapped:", JSON.stringify(a3));
+check(a1.playing && a1.src === "http:" && a1.t > 0.5, "a song not on the phone yet plays straight from the site");
+check(a2.playing && a2.src === "http:" && a2.t > 0.5 && shortOut, "a copy that won't play, or isn't all there, is dropped: the song plays from the site");
+check(a3.playing && a3.id === "builtin-woofer-lube-12", "two tapped one after the other: the last one plays");
+await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
+check(!/fetch\(url, \{ cache/.test(await (await fetch("http://127.0.0.1:8123/sw.js")).text()), "the offline worker leaves the songs to the app");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

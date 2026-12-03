@@ -425,6 +425,13 @@ try {
     console.log("/unban-free:", un.slice(0, 140));
     check(!after[alice] && /Lifted \*\*\d+\*\*/.test(un), "/unban-free lifts the /ban-free bans");
   }
+  // "Delete for you": kept per account, on the server; needs the account
+  {
+    const hide = (tk, add) => api("/v1/dmhide", { method: "POST", body: JSON.stringify({ tk, add }) });
+    await hide(idToken(ben), ["hiddenmsg0001", "bad id!"]);
+    const b2 = (await (await hide(idToken(ben), ["hiddenmsg0002"])).json()).ids, a2 = (await (await hide(idToken(alice), [])).json()).ids, bad = await hide(idToken(ben).slice(0, -6) + "AAAAAA", []);
+    check(b2.join() === "hiddenmsg0001,hiddenmsg0002" && !a2.length && bad.status === 401, "Delete for you: an account's own list, kept on the server, nobody else's");
+  }
   // "Seen": Ben reads his chat with Alice; her open app hears it at once, and can ask later; it never goes back
   {
     const seen = (tk, b) => api("/v1/seen", { method: "POST", body: JSON.stringify({ tk, ...b }) });

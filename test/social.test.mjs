@@ -464,8 +464,22 @@ try {
     const benPhone = await other.ev(`localStorage.getItem('fifteam-social-me')`);
     const page = JSON.parse(await other.ev(`JSON.stringify({ about: (document.querySelector('#sheet-panel .pf-about') || {}).textContent, tiles: document.querySelectorAll('#sheet-panel .pf-tile').length, tabs: [...document.querySelectorAll('#sheet-panel .pf-seg button')].map(b => b.textContent) })`));
     console.log("Alice's page, seen by Ben:", JSON.stringify(page));
-    check(page.about === "Bass head from Ohio" && page.tiles === 1 && page.tabs.join() === "Pics & videos · 1,Songs · 1", "her page: about me, her picture post, her song post");
-    await other.ev(`document.querySelectorAll('#sheet-panel .pf-seg button')[1].click(), 1`); await sleep(200);
+    const pfTab = (l) => other.ev(`([...document.querySelectorAll('#sheet-panel .pf-seg button')].find(b => b.textContent === '${l}').click(), 1)`);
+    const feedCards = await other.ev(`[...document.querySelectorAll('#sheet-panel .pf-feed .so-post')].map(c => c.textContent.slice(0, 60)).join(' / ')`);
+    await pfTab("Pictures"); await sleep(200);
+    const pfTiles = await other.ev(`document.querySelectorAll('#sheet-panel .pf-tile').length`);
+    await pfTab("Videos"); await sleep(200);
+    const pfVids = await other.ev(`document.querySelectorAll('#sheet-panel .pf-tile').length`);
+    console.log("her feed:", feedCards, "| pictures", pfTiles, "| videos", pfVids);
+    check(page.about === "Bass head from Ohio" && page.tabs.join() === "Feed,Pictures,Videos,Songs" && /Fresh one/.test(feedCards) && pfTiles === 1 && pfVids === 0, "her page: about me, her feed to scroll, her pictures and videos in their own tabs");
+    // a post's comments, opened from her feed and closed: back on her page
+    await pfTab("Feed"); await sleep(200);
+    await other.ev(`document.querySelector('#sheet-panel .pf-feed .so-cbtn').click(), 1`); await sleep(500);
+    const onComments = await other.ev(`document.getElementById('sheet-panel').classList.contains('cs-panel')`);
+    await other.ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(700);
+    const backOn = await other.ev(`document.getElementById('sheet').classList.contains('open') && !!document.querySelector('#sheet-panel.pf-panel .pf-feed .so-post')`);
+    check(onComments && backOn, "comments opened from someone's feed: closing them comes back to their page");
+    await pfTab("Songs"); await sleep(200);
     check((await other.ev(`document.querySelectorAll('#sheet-panel .pf-song .so-song').length`)) === 1, "her rebassed songs tab");
     await other.ev(`document.querySelector('#sheet-panel .pf-follow').click(), 1`);
     for (let i = 0; i < 40 && !(storeNow(META).follows[benPhone] || []).length; i++) await sleep(200);
@@ -606,7 +620,7 @@ try {
     check(((storeNow(META).fok || {})[meNow] || []).includes(benPhone), "going private keeps the followers she had");
     await benOpensAlice();
     seen = await benView();
-    check(!seen.locked && seen.tabs === 2 && seen.follow === "Following", "an existing follower still sees her posts");
+    check(!seen.locked && seen.tabs === 4 && seen.follow === "Following", "an existing follower still sees her posts");
     // Ben as a new follower: unfollowed and not let in (as if he'd never followed)
     { const d = storeNow(META); d.follows[benPhone] = []; d.fok[meNow] = []; setStore(META, d); }
     await benOpensAlice();
@@ -704,18 +718,28 @@ try {
     check(dmNow().length === nBefore + 1 && postMsg.t === benId && !JSON.stringify(postMsg).includes(freshId) && !/look at this/.test(JSON.stringify(dmNow())), "a post sent in a message, sealed (no post id or words in the store)");
     await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
     // Ben sees it as the post (a tap would show it in Social)
-    await other.ev(`import('./js/social.js').then((m) => m.api.ensureProfiles(true)).then(() => 1)`);
+    await other.ev(`import('./js/meta.js').then((m) => m.loadMeta(0)).then(() => import('./js/social.js')).then((m) => m.api.ensureProfiles(true)).then(() => 1)`);
     await other.ev(`import('./js/dms.js').then((m) => m.openChat(${JSON.stringify(alice)})).then(() => 1)`);
     let benPost = "";
     for (let i = 0; i < 85 && !benPost; i++) { benPost = await other.ev(`(() => { const b = [...document.querySelectorAll('#sheet-panel .dm-bubble')].find(b => b.querySelector('.dm-post')); return b ? b.textContent : ''; })()`); await sleep(300); }
     console.log("Ben's chat shows:", benPost);
     if (!benPost) console.log("  (his panel:", await other.ev(`(document.getElementById('sheet-panel') || {}).textContent.slice(0, 300) + ' | open ' + document.getElementById('sheet').classList.contains('open') + ' | bubbles ' + document.querySelectorAll('#sheet-panel .dm-bubble').length`), "| his errors:", other.errors.slice(-5).join(" || ").slice(0, 900), ")");
     check(/Post/.test(benPost) && /Fresh one/.test(benPost) && /look at this/.test(benPost), "Ben's chat shows the post, with Alice's words");
-    // held down: deleted for both of them
+    // held down by Ben (Alice sent it): only for himself; Alice, and the store, still have it
+    const openMenu = (br, sel) => br.ev(`(() => { const b = ${sel}; b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return 1; })()`);
+    const menuOf = (br) => br.ev(`[...document.querySelectorAll('.dm-act .menu-item')].map(b => b.textContent).join(' | ')`);
     await other.ev(`[...document.querySelectorAll('#sheet-panel .dm-bubble')].find(b => b.querySelector('.dm-post')).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 1`);
     await sleep(300);
-    console.log("held:", await other.ev(`[...document.querySelectorAll('.dm-act .menu-item')].map(b => b.textContent).join(' | ')`));
-    await other.ev(`[...document.querySelectorAll('.dm-act .menu-item')].find(b => b.textContent.includes('Delete for both')).click(), 1`);
+    const benMenu = await menuOf(other);
+    await other.ev(`[...document.querySelectorAll('.dm-act .menu-item')].find(b => b.textContent === 'Delete for you').click(), 1`); await sleep(1500);
+    const hidBen = await other.ev(`![...document.querySelectorAll('#sheet-panel .dm-bubble')].some(b => b.querySelector('.dm-post'))`);
+    console.log("Ben holds Alice's message:", benMenu, "| gone for him", hidBen, "| still in the store", dmNow().some((x) => x.id === postMsg.id));
+    check(!/both|everyone/.test(benMenu) && /Delete for you/.test(benMenu) && hidBen && dmNow().some((x) => x.id === postMsg.id), "someone else's message: only Delete for you, and it stays for whoever sent it");
+    // Alice, who sent it: for both
+    await ev(`import('./js/dms.js').then((m) => m.openChat(${JSON.stringify(benId)})).then(() => 1)`); await sleep(1500);
+    await openMenu({ ev }, `[...document.querySelectorAll('#sheet-panel .dm-bubble')].find(b => b.querySelector('.dm-post'))`); await sleep(300);
+    console.log("Alice holds her own:", await menuOf({ ev }));
+    await ev(`[...document.querySelectorAll('.dm-act .menu-item')].find(b => b.textContent.includes('Delete for both')).click(), 1`);
     for (let i = 0; i < 40 && dmNow().some((x) => x.id === postMsg.id); i++) await sleep(250);
     for (let i = 0; i < 40 && (await other.ev(`[...document.querySelectorAll('#sheet-panel .dm-bubble')].some(b => b.querySelector('.dm-post'))`)); i++) await sleep(250);
     const delList = storeNow(DM).del || [];
@@ -723,7 +747,8 @@ try {
     await ev(`import('./js/dms.js').then((m) => m.dms.state.check()).then(() => 1)`);
     const aliceStill = await ev(`import('./js/dms.js').then((m) => m.dms.state.msgs.some((x) => x.id === ${JSON.stringify(postMsg.id)}))`);
     console.log("after deleting: in the store:", dmNow().some((x) => x.id === postMsg.id), "| on the deleted list:", delList.includes(postMsg.id), "| on Ben's screen:", !benGone, "| on Alice's phone:", aliceStill);
-    check(!dmNow().some((x) => x.id === postMsg.id) && delList.includes(postMsg.id) && benGone && !aliceStill, "held down and deleted: gone for both of them");
+    check(!dmNow().some((x) => x.id === postMsg.id) && delList.includes(postMsg.id) && benGone && !aliceStill, "its sender deletes it: gone for both of them");
+    await ev(`document.getElementById('sheet').classList.remove('open'), 1`);
     // an older copy written back (a phone that read the store before the delete) doesn't bring it back
     setStore(DM, { v: 1, msgs: [...dmNow(), postMsg], del: delList });
     await ev(`import('./js/dms.js').then((m) => m.dms.state.check()).then(() => 1)`);
@@ -752,19 +777,16 @@ try {
     for (let i = 0; i < 40 && !inLib; i++) { inLib = await other.ev(`import('./js/library.js').then((m) => { const t = m.library.all().find((x) => x.title === 'Test Rebass'); return t ? t.kind + ' ' + t.size + ' bytes, ' + t.note : ''; })`); await sleep(300); }
     console.log("in Ben's library:", inLib);
     check(/Test Rebass/.test(benSong) && inLib === `rebass ${songBytes.length} bytes, 30-60 Hz`, "Ben opens the song (the same bytes) and adds it to his library");
-    // the whole chat, held in Ben's inbox: deleted for both (the song's file too)
+    // the whole chat, held in Ben's inbox: deleted for him only
     await other.ev(`(window.confirm = () => true, document.getElementById('btn-dms').click(), 1)`);
     for (let i = 0; i < 30 && !(await other.ev(`!!document.querySelector('#sheet-panel .dm-row')`)); i++) await sleep(300);
     await other.ev(`[...document.querySelectorAll('#sheet-panel .dm-row')].find(r => r.textContent.includes('Alice')).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 1`);
     await sleep(300);
-    await other.ev(`[...document.querySelectorAll('.dm-act .menu-item')].find(b => b.textContent.includes('Delete chat')).click(), 1`);
+    await other.ev(`[...document.querySelectorAll('.dm-act .menu-item')].find(b => b.textContent === 'Delete for you').click(), 1`); await sleep(1500);
     const between = (x) => (x.f === alice && x.t === benId) || (x.f === benId && x.t === alice);
-    for (let i = 0; i < 40 && dmNow().some((x) => between(x) && !x.l); i++) await sleep(250);
-    // (the song's file goes after, at low priority: within a few seconds)
-    for (let i = 0; i < 24 && msgs.has(songMsgId); i++) await sleep(250);
-    await sleep(300);
+    const benList = await other.ev(`[...document.querySelectorAll('#sheet-panel .dm-list .dm-row')].some(r => r.textContent.includes('Alice'))`);
     console.log("chat deleted: left in the store:", dmNow().filter((x) => between(x) && !x.l).length, "| the song's file:", msgs.has(songMsgId) ? "still there" : "deleted", "| Ben's inbox:", await other.ev(`document.querySelector('#sheet-panel .dm-list').textContent`));
-    check(!dmNow().some((x) => between(x) && !x.l) && !msgs.has(songMsgId), "a whole chat deleted for both, with its song file");
+    check(!benList && dmNow().some((x) => between(x) && !x.l) && msgs.has(songMsgId), "a whole chat deleted for you: gone from his inbox, still there for Alice");
     await other.ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
 
     // Audio Market: Alice (in Toledo) lists a sub; Ben (about 120 miles away, in Columbus) finds it, asks about it
@@ -978,6 +1000,7 @@ try {
   check(unmuted && muted, "the mute button");
   // on her page: the video plays right there (full screen, with sound), not by jumping to the feed
   await ev(`document.getElementById('btn-me').click(), 1`); await sleep(600);
+  await ev(`([...document.querySelectorAll('#sheet-panel .pf-seg button')].find(b => b.textContent === 'Videos').click(), 1)`); await sleep(300);
   const tiles = await ev(`[...document.querySelectorAll('#sheet-panel .pf-tile')].map(t => t.classList.contains('vid') ? 'video' : 'picture').join(',')`);
   await ev(`document.querySelector('#sheet-panel .pf-tile.vid').click(), 1`);
   await until(`(() => { const v = document.querySelector('#viewer video'); return v && /cdn\.discordapp\.com/.test(v.src) && !v.paused; })()`, 10000, "the video playing on her page");

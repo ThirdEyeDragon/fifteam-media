@@ -46,8 +46,22 @@ export const SONG_CACHE = "fifteam-songs";
 /** A song that comes with the app, if it's on the phone already (null if not). */
 export async function cachedSong(t) {
   if (!t || !t.src) return null;
-  try { const r = await (await caches.open(SONG_CACHE)).match(new URL(t.src, document.baseURI).href); return r ? await r.blob() : null; } catch { return null; }
+  try {
+    const c = await caches.open(SONG_CACHE), url = songUrl(t), r = await c.match(url, { ignoreVary: true });
+    if (!r) return null;
+    const b = await r.blob();
+    // (not all there: out, to be fetched again)
+    if (t.size && b.size !== t.size) { await c.delete(url); return null; }
+    // (always called FLAC: the site calls it "audio/x-flac", which iPhones don't all take)
+    return b.slice(0, b.size, "audio/flac");
+  } catch { return null; }
 }
+/** Where a song that comes with the app is on the site (it can be played straight from there). */
+export const songUrl = (t) => new URL(t.src, document.baseURI).href;
+/** Takes a song that comes with the app out of its store (its copy there couldn't be played). */
+export async function dropSong(t) { try { await (await caches.open(SONG_CACHE)).delete(songUrl(t)); } catch {} }
+/** A song's audio if it's on this phone already (the library, or the songs' own store): null if not. */
+export async function localBlob(t) { return (t && ((await getBlob(t.id)) || (await cachedSong(t)))) || null; }
 /** A song's audio: on this device, or (a song that comes with the app) from its store, or fetched now and kept there. */
 export async function blobFor(t) {
   let b = await getBlob(t.id);
@@ -58,7 +72,9 @@ export async function blobFor(t) {
   let r; try { r = await fetch(url); } catch { r = null; }
   if (!r || !r.ok) throw new Error("Couldn't get that song. Are you online?");
   b = await r.blob();
-  try { await (await caches.open(SONG_CACHE)).put(url, new Response(b, { headers: { "Content-Type": b.type || "audio/flac" } })); } catch {}
+  if (t.size && b.size !== t.size) throw new Error("Couldn't get that song. Are you online?");
+  b = b.slice(0, b.size, "audio/flac");
+  try { await (await caches.open(SONG_CACHE)).put(url, new Response(b, { headers: { "Content-Type": "audio/flac" } })); } catch {}
   return b;
 }
 /** A song's audio taken off this device's library store (it's kept elsewhere now). */

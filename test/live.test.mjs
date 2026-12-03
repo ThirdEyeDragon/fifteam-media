@@ -315,7 +315,7 @@ try {
   await A.ev(`import('./js/profile.js').then(m => { m.openProfile({ by: ${JSON.stringify(alice)}, user: 'Alice' }); return 1; })`); await sleep(700);
   await A.ev(`[...document.querySelectorAll('#sheet-panel .pf-seg button')].find(b => b.textContent.includes('Private')).click(), 1`); await sleep(400);
   const herPrivate = await A.ev(`[...document.querySelectorAll('#sheet-panel .pf-row')].map(r => r.textContent).join(' | ')`);
-  log(`private: gone from Ben's feed after ${goneForBen} ms | Ben's view of her page has it: ${/1 song|Pics & videos · 1/.test(benSeesHer)} | her Private tab: ${herPrivate}`);
+  log(`private: gone from Ben's feed after ${goneForBen} ms | Ben's view of her page has it: ${/my first rebass picture/.test(benSeesHer)} | her Private tab: ${herPrivate}`);
   check(goneForBen >= 0 && herPrivate.includes("my first rebass picture") && !/Private ·/.test(benSeesHer), "a private post: only she sees it, in her Private tab");
   // and public again, by holding it down there
   await A.ev(`document.querySelector('#sheet-panel .pf-row').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 1`); await sleep(400);
@@ -336,7 +336,7 @@ try {
   await sleep(300);
   const likedList = await A.ev(`[...document.querySelectorAll('#sheet-panel .pf-row')].map(r => r.textContent).join(' | ')`);
   log("Ben's page, as Alice sees it: before", JSON.stringify(before), "| after he shows his likes:", JSON.stringify(after), "|", likedList);
-  check(!before.includes("Liked") && after.includes("Liked · 1") && likedList.includes("Alice"), "liked posts: hidden by default; shown on his page once he switches it on");
+  check(!before.includes("Liked") && after.includes("Liked") && likedList.includes("Alice"), "liked posts: hidden by default; shown on his page once he switches it on");
   // an app from before 2.16 writing the feed and the settings can't undo a private post or the likes setting (the server keeps them)
   await A.ev(`import('./js/social.js').then(m => m.api.setPostPrivate(m.api.state.feed.find(p => p.id === ${JSON.stringify(post1)}), true)).then(() => 1)`);
   const ix = await hubStore("index"), oldFeed = { ...ix.d, posts: ix.d.posts.map(({ priv, shares, ...rest }) => rest) };

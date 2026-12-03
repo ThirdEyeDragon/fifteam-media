@@ -7,7 +7,7 @@
 //   The messages live in one store message of their own (social/config.json "dm": a dm.json attached to it).
 //   A message can carry a post (its id: the other phone shows it, if they can see it) or a rebassed song: the song (and
 // its cover) goes up sealed with the same key, in a message of its own, so the file service can't hear it either.
-//   Held down, a message (or a whole conversation) can be deleted for both phones: it's taken out of the store, and its
+//   Held down, a message (or a whole conversation) can be deleted for this account only; one it sent, for both: it's taken out of the store, and its
 // id stays on a short list there (so a phone writing back an older copy can't bring it back).
 //   Group chats: a group has its own key (AES-GCM 256), sealed for each member with the key that member shares with
 // whoever sealed it; its messages are sealed with it. Admins rename it, add people, remove members (a new key then, for
@@ -24,7 +24,7 @@ import { squareJpeg, fitJpeg } from "./image.js";
 import { openProfile } from "./profile.js";
 import { openReport } from "./report.js";
 import { blocksOf, setBlock } from "./meta.js";
-import { hubOn, hubRead, hubWrite, hubBase, live, liveSend, hubDmKeys, hubSeen, hubSeenOf } from "./hub.js";
+import { hubOn, hubRead, hubWrite, hubBase, live, liveSend, hubDmKeys, hubSeen, hubSeenOf, hubHide } from "./hub.js";
 /** The chat open now (a phone, or "g:" and a group's id): the server doesn't send a notification for it. */
 function chatIs(c) { D.chat = c; liveSend({ t: "vis", vis: document.visibilityState === "visible", chat: c || "" }); }
 import { pushing, syncPush } from "./push.js";
@@ -263,7 +263,7 @@ async function load() {
   D.loading = (async () => {
     try {
       D.msgs = await readStore(); D.del = D.msgs.del; D.groups = D.msgs.groups; D.loadedAt = Date.now();
-      saveCache();
+      saveCache(); syncHidden();
       // someone new wrote since the profiles were read: read them again, for their name and key
       const pr = api.state.profiles || {}, me = api.state.me;
       // (a group's message: who wrote it; a group's members too)
@@ -288,9 +288,10 @@ try {
  * request, or nobody; someone it has written to, follows or let in always counts, unless messages are off). */
 // (an Audio Market chat: anyone may ask a seller about what they're selling, unless one has blocked the other)
 // (a group's messages: while this phone is in it)
+// (and not the ones deleted here for this account only)
 const mineOnly = () => {
-  const me = api.state.me, mg = new Set(D.groups.filter((g) => g.members.includes(me)).map((g) => g.id));
-  return D.msgs.filter((m) => !D.gone.has(m.id) && (m.g ? mg.has(m.g) : m.f === me || (m.t === me && (m.l ? !blocked(m.f, me) : dmState(m.f, me, wrote(m.f)) === "ok"))));
+  const me = api.state.me, mg = new Set(D.groups.filter((g) => g.members.includes(me)).map((g) => g.id)), hid = hidden();
+  return D.msgs.filter((m) => !D.gone.has(m.id) && !hid.has(m.id) && (m.g ? mg.has(m.g) : m.f === me || (m.t === me && (m.l ? !blocked(m.f, me) : dmState(m.f, me, wrote(m.f)) === "ok"))));
 };
 /** A conversation: the other phone, and (an Audio Market chat) the listing it's about; or a group. */
 const thread = (m) => (m.g ? "g:" + m.g : (m.f === api.state.me ? m.t : m.f) + "|" + (m.l || ""));
@@ -379,10 +380,10 @@ async function paintInbox(list) {
     mid.append(prev);
     row.append(av, mid, h("span", "dm-time", api.ago(last.at)));
     row.onclick = () => { if (!wasHeld(row)) openChat(other, l); };
-    onHold(row, () => actions(`${nameOf(other)}${l ? " · Audio Market" : ""}`, [["Delete chat for both of you", async () => {
-      if (!confirm(`Delete this whole chat with ${nameOf(other)}? It's deleted on their phone too.`)) return;
-      const all = mineOnly().filter((m) => thread(m) === thread(last));
-      if (await removeMsgs(all)) toast("Chat deleted");
+    onHold(row, () => actions(`${nameOf(other)}${l ? " · Audio Market" : ""}`, [["Delete for you", () => {
+      if (!confirm(`Delete this chat with ${nameOf(other)} for you?`)) return;
+      hideMsgs(mineOnly().filter((m) => thread(m) === thread(last)));
+      toast("Deleted for you", 1600);
       paintInbox(list); paintBadge();
     }, "danger"]]));
     list.append(row);
@@ -498,11 +499,12 @@ async function paintChat() {
     if (x.i) b.append(mediaBubble(m, x.i));
     if (x.t || (!x.p && !x.s && !x.i)) b.append(h("span", "", x.t || "This message can't be opened on this phone."));
     b.append(h("small", "", api.ago(m.at)));
-    // (a group: whoever sent it, or an admin, deletes it for everyone)
-    const canDel = !gid || m.f === me || admin;
+    // (for everyone in it: whoever sent it, or a group's admin; anyone, for themselves)
+    const canDel = m.f === me || admin;
     if (!m.sending) onHold(b, () => actions(gid && m.f !== me ? nameOf(m.f) : "", [
       ...(x.t ? [["Copy", () => { navigator.clipboard && navigator.clipboard.writeText(x.t).then(() => toast("Copied", 1200), () => {}); }]] : []),
       ...(canDel ? [[gid ? (m.f === me ? "Delete for everyone" : "Delete for everyone (admin)") : "Delete for both of you", async () => { if (await removeMsgs([m])) toast(gid ? "Deleted for everyone" : "Deleted for both of you", 1600); paintChat(); }, "danger"]] : []),
+      ["Delete for you", () => { hideMsgs([m]); toast("Deleted for you", 1600); paintChat(); paintBadge(); }, "danger"],
     ]));
     box.append(b);
   });
@@ -584,7 +586,41 @@ async function send(other, text, l = "", extra = null) {
 }
 
 // ---------------------------------------------------------------------------------------------------- deleting
-/** Messages deleted for both phones: out of the store (their sealed songs too), and their ids on its list of deleted
+/** Messages deleted for this account only: never shown to it again, on any device it signs in on (the server keeps its
+ * list); the other person still has them. Kept on the phone too, and sent up later if the server can't be reached. */
+const HIDE = "fifteam-dm-hidden";
+let hid = null;
+function hidden() {
+  const me = api.state.me;
+  if (!hid || hid.me !== me) {
+    let c = null; try { c = JSON.parse(localStorage.getItem(HIDE) || "null"); } catch {}
+    const ok = c && c.me === me, arr = (x) => (Array.isArray(x) ? x.filter((i) => MSG.test(i)) : []);
+    hid = { me, ids: new Set(ok ? arr(c.ids) : []), up: new Set(ok ? arr(c.up) : []), at: 0 };
+  }
+  return hid.ids;
+}
+function saveHidden() { try { localStorage.setItem(HIDE, JSON.stringify({ me: hid.me, ids: [...hid.ids].slice(-4000), up: [...hid.up].slice(-4000) })); } catch {} }
+function hideMsgs(list) {
+  hidden();
+  for (const m of list) if (m && MSG.test(m.id)) { hid.ids.add(m.id); hid.up.add(m.id); }
+  saveHidden(); syncHidden(true);
+}
+async function syncHidden(now = false) {
+  hidden();
+  if (!hid.me || (!now && Date.now() - hid.at < 120000)) return;
+  const h0 = hid, add = [...h0.up].slice(0, 500);
+  h0.at = Date.now();
+  try {
+    const ids = await hubHide(add);
+    for (const i of add) h0.up.delete(i);
+    const n = h0.ids.size; for (const i of ids) if (MSG.test(i)) h0.ids.add(i);
+    if (h0 !== hid) return;
+    saveHidden();
+    if (h0.ids.size !== n) { paintChat(); paintBadge(); }
+    if (h0.up.size) syncHidden(true);
+  } catch { h0.at = 0; }
+}
+/** Messages deleted for everyone in the chat (by whoever sent them, or a group's admin): out of the store (their sealed songs too), and their ids on its list of deleted
  * ones. Gone from this screen at once; back (with a note) if it couldn't be saved. */
 async function removeMsgs(list) {
   list = list.filter((m) => m && MSG.test(m.id));

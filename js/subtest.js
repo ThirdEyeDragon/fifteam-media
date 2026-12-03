@@ -252,9 +252,9 @@ export function openAmpTest(c) {
     if (T.src === "song") {
       const tr = T.tracks.find((x) => x.id === songSel.value);
       if (!tr) { toast("No songs on this phone yet"); return; }
-      let blob; try { blob = await store.blobFor(tr); } catch (e) { toast(e.message || "Couldn't get that song"); return; }
-      if (!blob) { toast("Couldn't get that song"); return; }
-      const el = new Audio(); el.src = URL.createObjectURL(blob); el.loop = true; el.crossOrigin = "anonymous";
+      const blob = await store.localBlob(tr).catch(() => null);
+      if (!blob && !tr.src) { toast("Couldn't get that song"); return; }
+      const el = new Audio(); el.src = blob ? URL.createObjectURL(blob) : store.songUrl(tr); el.loop = true;
       const src = ctx.createMediaElementSource(el); src.connect(T.lp1); src.connect(T.hp);
       T.song = { el, src }; T.knobG.gain.setValueAtTime(A.gainLevel(T.gain) * A.knobLevel(T.knob), t);
       try { await el.play(); } catch { toast("Couldn't play that song"); stopSound(); return; }

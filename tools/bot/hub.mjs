@@ -131,6 +131,7 @@ function keepNew(k, prev, d) {
 //   - a member: leave (the owner leaving hands it to an admin, or the next member);
 //   - the owner: delete it (and its messages);
 //   - a message: sent by a member as itself; deleted by whoever sent it, or an admin.
+// A private message (not a group's): deleted only by whoever sent it. (Anyone can delete it for themselves: dmHide.)
 // Anything else is put back as it was. (An app from before groups leaves them out when it writes: put back too.)
 export const GID = /^g[a-z0-9]{8,23}$/;
 const MID = /^[a-z0-9]{8,24}$/;
@@ -209,6 +210,13 @@ export function guardGroups(prev, d, who) {
     // (deleted: by whoever sent it, an admin, or with its group; left out by an older app: put back)
     const allowed = !g || (del.has(id) && who && (who === p.f || g.admins.includes(who)));
     if (!allowed) { msgs.push(p); del.delete(id); changed = true; }
+  }
+  const was = new Set(arr(prev.del));
+  for (const p of arr(prev.msgs)) {
+    if (!p || p.g || !MID.test(p.id || "") || kept.has(p.id) || was.has(p.id) || (who && who === p.f)) continue;
+    // (left out without being deleted: only the oldest, when the store is full)
+    if (!del.has(p.id) && msgs.length >= 1990) continue;
+    msgs.push(p); del.delete(p.id); changed = true;
   }
   if (changed) { msgs.sort((a, b) => (+(a && a.at) || 0) - (+(b && b.at) || 0)); d.msgs = msgs; d.del = [...del]; }
   d.groups = [...out.values()];
@@ -665,6 +673,14 @@ export class Hub extends DurableObject {
     await this.ctx.storage.put(key, d);
     this.toPhone(other, { t: "seen", by: me, l: l || "", at: d[k] });
     return { status: 200 };
+  }
+  /** Messages this account has deleted for itself (the newest 4000): adds these, gives them all. */
+  async dmHide(me, add) {
+    if (!PHONE.test(me)) return [];
+    const key = "hide:" + me, had = arr(await this.ctx.storage.get(key)), fresh = arr(add).filter((x) => typeof x === "string" && MID.test(x)).slice(0, 500);
+    const all = [...new Set([...had, ...fresh])].slice(-4000);
+    if (fresh.length && all.length + fresh.length > had.length) await this.ctx.storage.put(key, all);
+    return all;
   }
   /** How far each of these phones has read its chat with me: { "phone|listing": at }. */
   async seenOf(me, chats) {

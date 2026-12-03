@@ -245,7 +245,7 @@ async function prepare() {
   try {
     let res = D.cache.get(t.id);
     if (!res) {
-      const blob = await store.getBlob(t.id);
+      const blob = await store.localBlob(t);
       if (!blob) return;
       res = await findHits(blob);
       D.cache.set(t.id, res);

@@ -474,8 +474,9 @@ function fileLevels() {
   if (FL.id !== t.id) {
     if (FL.busy !== t.id) {
       FL.busy = t.id; FL.pcm = null;
-      store.blobFor(t).then(async (blob) => {
-        if (!blob) return;
+      store.localBlob(t).then(async (blob) => {
+        // (not on the phone yet, playing from the site: looked for again shortly)
+        if (!blob) { setTimeout(() => { if (FL.busy === t.id && FL.id !== t.id) FL.busy = ""; }, 3000); return; }
         const ctx = new OfflineAudioContext(1, 1, FL.sr), buf = await ctx.decodeAudioData(await blob.arrayBuffer());
         const pcm = new Float32Array(buf.length);
         for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) pcm[i] += d[i] / buf.numberOfChannels; }

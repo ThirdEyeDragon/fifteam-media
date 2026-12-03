@@ -1,8 +1,8 @@
 // Someone's page on FifTeam Social (a tap on their picture or name): their picture, username, followers and who they
-// follow, their "about me", Follow and Message, and what they've posted, in tabs: pictures and videos, rebassed songs,
-// and (if they let others see it) what they've liked. Your own page has Change picture, Change username and Edit about
-// me instead, and two more tabs: your private posts (only you see them), and what you've liked. Holding one of your own
-// posts down there makes it private, or public again.
+// follow, their "about me", Follow and Message, and what they've posted, in tabs: their feed (every post, words alone
+// too, to scroll through), pictures, videos, rebassed songs, and (if they let others see it) what they've liked. Your own
+// page has Change picture, Change username and Edit about me instead, and two more tabs: your private posts (only you see
+// them), and what you've liked. Holding one of your own posts down there makes it private, or public again.
 import { hubViews } from "./hub.js";
 import { toast, openSheet, closeSheet } from "./ui.js";
 import { pickImage } from "./image.js";
@@ -14,11 +14,11 @@ import { loadMeta, followersOf, followingOf, aboutOf, setupOf, setFollow, setAbo
 
 const PHONE = /^[a-z0-9]{6,16}$/;
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const P = { phone: "", user: "", tab: "media", editing: false };
+const P = { phone: "", user: "", tab: "feed", editing: false, shown: 10, cards: new Map() };
 
 export function openProfile({ by, user }) {
   P.phone = by && PHONE.test(by) ? by : api.findPhone(user);
-  P.user = user || ""; P.tab = "media"; P.editing = false;
+  P.user = user || ""; P.tab = "feed"; P.editing = false; P.shown = 10; P.cards = new Map();
   openSheet((panel) => { panel.classList.add("pf-panel"); panel.append(h("div", "pf-body")); });
   P.bgShown = "";
   paint();
@@ -227,33 +227,56 @@ function paint() {
     box.append(lock);
     return;
   }
-  const all = postsOf(), posts = all.filter((x) => !x.priv), media = posts.filter((x) => x.image || x.video || (x.media && x.media.length)), songs = posts.filter((x) => x.song || x.playlist);
+  const all = postsOf(), posts = all.filter((x) => !x.priv), pics = posts.filter((x) => x.image || (x.media && x.media.includes("i"))), vids = posts.filter((x) => x.video || (x.media && x.media.some((k) => k !== "i"))), songs = posts.filter((x) => x.song || x.playlist);
   const showLikes = self || (P.phone && prefsOf(P.phone).lk);
   const priv = self ? all.filter((x) => x.priv) : [], liked = showLikes && P.phone ? likedBy(P.phone) : [];
-  const seg = h("div", "seg pf-seg" + (self || showLikes ? " pf-seg4" : ""));
-  const tab = (k, label) => { const b = h("button", P.tab === k ? "on" : "", label); b.onclick = () => { P.tab = k; paint(); }; seg.append(b); };
-  tab("media", `Pics & videos · ${media.length}`); tab("songs", `Songs · ${songs.length}`);
-  if (self) tab("private", `Private · ${priv.length}`);
-  if (showLikes) tab("liked", `Liked · ${liked.length}`);
+  const seg = h("div", "seg pf-seg pf-seg4");
+  const tab = (k, label) => { const b = h("button", P.tab === k ? "on" : "", label); b.onclick = () => { P.tab = k; const x = seg.scrollLeft; paint(); const s2 = document.querySelector("#sheet-panel .pf-seg"); if (s2) s2.scrollLeft = x; }; seg.append(b); };
+  tab("feed", "Feed"); tab("pics", "Pictures"); tab("vids", "Videos"); tab("songs", "Songs");
+  if (self) tab("private", "Private");
+  if (showLikes) tab("liked", "Liked");
   box.append(seg);
+  const none = (t) => box.append(h("p", "status pf-none", t));
+  if (P.tab === "feed") {
+    if (!posts.length) { none("No posts yet"); return; }
+    const feed = h("div", "pf-feed");
+    box.append(feed);
+    // (each card kept while the page is open, so nothing reloads when the page is drawn again)
+    const more = (from) => {
+      for (const x of posts.slice(from, P.shown)) {
+        const sig = [x.text, x.edited, x.priv, x.image, x.video, x.media.join()].join("|"), old = P.cards.get(x.id);
+        let c = old && old._pfsig === sig ? old : null;
+        if (c) api.paintCount(c, x); else { c = api.pageCard(x); c._pfsig = sig; P.cards.set(x.id, c); }
+        feed.append(c);
+      }
+      if (P.shown >= posts.length || !("IntersectionObserver" in window)) return;
+      const end = h("div", "pf-end"); feed.append(end);
+      new IntersectionObserver((es, ob) => { if (!es.some((e) => e.isIntersecting)) return; ob.disconnect(); end.remove(); if (!feed.isConnected) return; const n = P.shown; P.shown += 10; more(n); }, { root: document.getElementById("sheet-panel"), rootMargin: "900px" }).observe(end);
+    };
+    more(0);
+    feed.addEventListener("click", (e) => { if (e.target.closest(".so-scom, .so-cbtn, .so-more")) comeBack(); }, true);   // (before it opens over the page)
+    return;
+  }
   if (P.tab === "private" || P.tab === "liked") {
     const list = P.tab === "private" ? priv : liked;
-    if (!list.length) { box.append(h("p", "status pf-none", P.tab === "private" ? "hold one of your posts to make it private" : self ? "Posts you like show up here." : "Nothing liked yet.")); return; }
+    if (!list.length) { none(P.tab === "private" ? "No private posts" : "No liked posts"); return; }
     const grid = h("div", "pf-list");
     for (const x of list) grid.append(postRow(x, self && P.tab === "private"));
     box.append(grid);
-    if (P.tab === "private") box.append(h("p", "status pf-tip", "Hold a post down to make it public again."));
     return;
   }
-  if (P.tab === "media") {
-    if (!media.length) { box.append(h("p", "status pf-none", self ? "Pictures and videos you post show up here." : "No pictures or videos yet.")); return; }
+  if (P.tab === "pics" || P.tab === "vids") {
+    const media = P.tab === "pics" ? pics : vids;
+    if (!media.length) { none(P.tab === "pics" ? "No pictures yet" : "No videos yet"); return; }
     const grid = h("div", "pf-grid");
     for (const x of media) {
       const many = x.media && x.media.length > 1;
-      const tile = h("button", "pf-tile" + (x.video || (many && x.media[0] !== "i") ? " vid" : "") + (x.music ? " mus" : "") + (many ? " many" : "")); tile.setAttribute("aria-label", x.text ? x.text.slice(0, 60) : x.video ? "A video" : "A picture");
+      // (a post with both: its first picture under Pictures, its first video under Videos)
+      const at = x.media && x.media.length ? Math.max(0, x.media.findIndex((k) => (P.tab === "pics") === (k === "i"))) : -1;
+      const tile = h("button", "pf-tile" + (P.tab === "vids" ? " vid" : "") + (x.music ? " mus" : "") + (many ? " many" : "")); tile.setAttribute("aria-label", x.text ? x.text.slice(0, 60) : x.video ? "A video" : "A picture");
       tile.onclick = () => api.openViewer({ post: x });   // (watched right here, over their page)
       if (self) onHold(tile, () => privacyMenu(x));
-      const still = many ? (x.media[0] === "i" ? "m0.jpg" : "m0.poster.jpg") : x.video ? "poster.jpg" : "picture.jpg";
+      const still = at >= 0 ? (x.media[at] === "i" ? `m${at}.jpg` : `m${at}.poster.jpg`) : x.video ? "poster.jpg" : "picture.jpg";
       api.message(x.id).then((m) => { const f = api.fileOf(m, still); if (f) tile.style.backgroundImage = `url("${f.url}")`; }).catch(() => {});
       const vn = h("span", "pf-views"); vn.dataset.id = x.id; vn.hidden = true; tile.append(vn);
       grid.append(tile);
@@ -261,7 +284,7 @@ function paint() {
     box.append(grid);
     showViews(grid);
   } else {
-    if (!songs.length) { box.append(h("p", "status pf-none", self ? "Rebassed songs you post show up here." : "No rebassed songs yet.")); return; }
+    if (!songs.length) { none("No songs yet"); return; }
     const list = h("div", "pf-songs");
     for (const x of songs) {
       if (x.playlist) {
@@ -285,6 +308,25 @@ function paint() {
     box.append(list);
     showViews(list);
   }
+}
+/** Something opened over the page from a post in its feed (its comments, its menu, Send): closing it comes back to the
+ * page, where it was. */
+function comeBack() {
+  const s = document.getElementById("sheet"), p = document.getElementById("sheet-panel");
+  if (!p.classList.contains("pf-panel")) return;
+  const back = { by: P.phone, user: P.user, tab: P.tab, shown: P.shown, cards: P.cards, top: p.scrollTop, hash: location.hash };
+  setTimeout(() => {
+    if (!s.classList.contains("open") || p.classList.contains("pf-panel")) return;
+    const mo = new MutationObserver(() => {
+      if (s.classList.contains("open")) return;
+      mo.disconnect();
+      if (p.classList.contains("pf-panel") || location.hash !== back.hash) return;
+      openProfile({ by: back.by, user: back.user });
+      P.tab = back.tab; P.shown = back.shown; P.cards = back.cards; paint();
+      p.scrollTop = back.top;
+    });
+    mo.observe(s, { attributes: true, attributeFilter: ["class"] });
+  }, 0);
 }
 /** How many people have seen each post on the page (from the server; nothing shows if it can't be reached). */
 const fmtViews = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, "") + "k" : String(n));
@@ -338,7 +380,8 @@ function people(title, list) {
 export function openPostOnProfile(p) {
   openProfile({ by: p.by, user: p.user });
   const media = !!(p.image || p.video || (p.media && p.media.length));
-  P.tab = media ? "media" : "songs";
+  const pic = p.image || (p.media && p.media[0] === "i");
+  P.tab = media ? (pic ? "pics" : "vids") : "songs";
   paint();
   setTimeout(() => {
     if (media) { api.openViewer({ post: p }); return; }

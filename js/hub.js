@@ -189,6 +189,8 @@ const post = async (path, body) => call(path, { method: "POST", headers: { "Cont
 export async function hubSeen(o, l, at) { const r = await post("/v1/seen", { o, l, at }); if (!r.ok) throw new Error("seen " + r.status); }
 /** How far each of these phones has read its chat with this one: { "phone|listing": at }. */
 export async function hubSeenOf(chats) { const r = await post("/v1/seen/of", { chats }); if (!r.ok) throw new Error("seen " + r.status); return (await r.json()).seen || {}; }
+/** Messages this account deleted for itself: add more, and get the whole list back. */
+export async function hubHide(add) { const r = await post("/v1/dmhide", { add }); if (!r.ok) throw new Error("dmhide " + r.status); return (await r.json()).ids || []; }
 /** These posts were on screen here (each counts this phone once). */
 export async function hubViewsAdd(ids) { const r = await post("/v1/views/add", { ids }); if (!r.ok) throw new Error("views " + r.status); }
 /** How many people have seen these posts: { id: n }. */

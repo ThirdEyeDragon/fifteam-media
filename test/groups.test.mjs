@@ -23,6 +23,15 @@ const base = () => ({ v: 1, msgs: [DM, M1, M2], del: [], groups: [G] });
 const write = (prev, d, who) => { d = clone(d); guardGroups(clone(prev), d, who); return d; };
 const grp = (d) => d.groups.find((g) => g.id === G.id);
 
+// a private message: only whoever sent it deletes it for both
+{
+  const del = (who) => write(base(), { ...base(), msgs: [M1, M2], del: [DM.id] }, who);
+  const has = (d) => d.msgs.some((m) => m.id === DM.id);
+  const theirs = del(mem), nobody = del(""), mine = del(own), left = write(base(), { ...base(), msgs: [M1, M2] }, mem);
+  check(has(theirs) && !theirs.del.includes(DM.id) && has(nobody) && !has(mine) && mine.del.includes(DM.id) && has(left), "a private message: deleted for both by its sender; put back if the other person (or nobody known) tries");
+  const again = write({ ...base(), msgs: [M1, M2], del: [DM.id] }, { ...base(), msgs: [M1, M2], del: [DM.id] }, mem);
+  check(!has(again) && again.del.includes(DM.id), "one already deleted stays deleted");
+}
 // making a group
 {
   const fresh = { ...clone(G), id: "gnewgroup0001", by: mem, members: [mem, mem2], admins: [mem], keys: { 1: { [mem]: k(mem), [mem2]: k(mem) } } };

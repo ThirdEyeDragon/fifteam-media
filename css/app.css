@@ -1993,3 +1993,8 @@ html.at-on, html.at-on body { overflow: hidden; }
 .so-scd { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-left: 12px; border-left: 1px solid var(--line); }
 .so-scd b { font-size: 14px; }
 .so-scd small { color: var(--muted); line-height: 1.35; }
+/* someone's page: its feed */
+.pf-feed { display: flex; flex-direction: column; gap: 14px; }
+.pf-feed .so-post { margin: 0; text-align: left; }
+.pf-end { height: 1px; }
+.pf-seg { position: sticky; top: 0; z-index: 4; background-color: #14103a; box-shadow: 0 -16px 0 #14103a; }

@@ -1,6 +1,6 @@
 // FifTeam Media's service worker: the app works offline, and audio files shared to it from other apps (Android) land in
 // its inbox. Bump VERSION whenever the app's files change.
-const VERSION = "fifteam-v91";
+const VERSION = "fifteam-v92";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
@@ -14,38 +14,9 @@ self.addEventListener("install", (e) => {
   // straight from the server (not the browser's cache), so a new version is really new
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
-// The rebassed songs that come with the app (keep in step with js/builtins.js): brought down with the update, into a
-// store of their own that later updates keep, so each one comes down once, ever, and plays at once, offline too.
+// (the rebassed songs that come with the app: the app's own store of them, kept by every update)
 const SONG_CACHE = "fifteam-songs";
-const SONGS = [
-  "media/99-luftballons-15-22-slowed.flac",
-  "media/99-luftballons-23-33.flac",
-  "media/99-luftballons-26-40.flac",
-  "media/perfect-yung-pinch-15-22-slowed.flac",
-  "media/perfect-yung-pinch-23-33.flac",
-  "media/perfect-yung-pinch-26-40.flac",
-  "media/springsteen-18-23-slowed.flac",
-  "media/springsteen-23-32.flac",
-  "media/springsteen-28-36.flac",
-];
-let songsBusy = null;
-function cacheSongs() {
-  if (songsBusy) return songsBusy;
-  songsBusy = (async () => {
-    const c = await caches.open(SONG_CACHE), want = SONGS.map((s) => new URL(s, self.registration.scope).href);
-    // (a song no longer with the app: gone from here too)
-    for (const r of await c.keys()) if (!want.includes(r.url)) await c.delete(r);
-    for (const url of want) {
-      if (await c.match(url)) continue;
-      try { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) break; await c.put(url, r); } catch { break; }
-    }
-  })().finally(() => { songsBusy = null; });
-  return songsBusy;
-}
-self.addEventListener("message", (e) => { if (e.data && e.data.type === "songs") e.waitUntil(cacheSongs().catch(() => {})); });
 self.addEventListener("activate", (e) => {
-  // (the songs start coming down as the update takes over, without holding it up)
-  cacheSongs().catch(() => {});
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== "fifteam-runtime" && k !== MEDIA && k !== "fifteam-flags" && k !== SONG_CACHE && !k.startsWith("fifteam-sep")).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
@@ -123,8 +94,9 @@ self.addEventListener("fetch", (e) => {
   if (url.origin === location.origin) {
     // the bass separator's big files (about 51 MB): the rebass worker downloads them once and keeps them itself
     if (/\/models\/|\.wasm(\.gz)?$/.test(url.pathname)) return;
-    // the songs that come with the app: from their own store (the update brought them down), else from the site
-    if (/\/media\/.*\.(mp3|flac)$/.test(url.pathname)) { e.respondWith(caches.open(SONG_CACHE).then((c) => c.match(req.url)).then((r) => r || fetch(req))); return; }
+    // the songs that come with the app: the app keeps them itself (js/builtins.js), and one not on the phone yet plays
+    // straight from the site, in pieces, which this worker would only get in the way of
+    if (/\/media\/.*\.(mp3|flac)$/.test(url.pathname)) return;
     // FifTeam Social's settings: always the latest
     if (/\/social\//.test(url.pathname)) return;
     // the app's own files: from the cache at once, refreshed in the background

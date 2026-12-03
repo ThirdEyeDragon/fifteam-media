@@ -89,24 +89,51 @@ async function ensureSongs(have) {
 }
 
 /**
- * The songs that come as files, brought down with the update: the app's offline worker fetches them into their own
- * store (see sw.js) as soon as the update is in; asked again each time the app opens, in case it was stopped part way.
- * A phone that had them in its library store already (an older version put them there) has them moved over, not
- * fetched again. Without the offline worker (a first visit), the app fetches them itself.
+ * The songs that come as files, brought down by the app itself while it's open, one at a time, into a store of their own
+ * that updates keep: each comes down once, ever. (Not by the offline worker: phones stop it long before a file this big
+ * is down on a slow connection.) One being played straight from the site comes first, and nothing else comes down until
+ * it has; they carry on where they were the next time the app opens. A phone with no room left for them keeps none, and
+ * plays them from the site.
  */
-export async function preloadSongs() {
-  let c; try { c = await caches.open(store.SONG_CACHE); } catch { return 0; }
-  let n = 0;
+const W = { want: "", ready: true, cur: null, running: null };
+/** A song that isn't on the phone yet is being played from the site: everything else waits for it. */
+export function playingFromSite(id) { W.want = id; W.ready = false; if (W.cur && W.cur.id !== id) W.cur.ac.abort(); }
+/** ...and it's far enough ahead to fetch the rest of it alongside. */
+export function playingAhead() { W.ready = true; }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function bring() {
+  const c = await caches.open(store.SONG_CACHE), want = new Set(SONGS.map((b) => store.songUrl(b)));
+  // (a song no longer with the app: gone from here too)
+  for (const r of await c.keys()) if (!want.has(r.url)) await c.delete(r);
+  // (an older version kept them in the library's store: moved over, not fetched again)
   for (const b of SONGS) {
-    const url = new URL(b.src, document.baseURI).href, old = await store.getBlob(b.id).catch(() => null);
-    if (old) {
-      try { if (!(await c.match(url))) await c.put(url, new Response(old, { headers: { "Content-Type": "audio/flac" } })); await store.deleteBlob(b.id); n++; } catch {}
-    }
+    const old = await store.getBlob(b.id).catch(() => null);
+    if (!old) continue;
+    if (old.size === b.size && !(await store.cachedSong(b))) { try { await c.put(store.songUrl(b), new Response(old, { headers: { "Content-Type": "audio/flac" } })); } catch { continue; } }
+    try { await store.deleteBlob(b.id); } catch {}
   }
-  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
-  if (sw) { sw.postMessage({ type: "songs" }); return n; }
-  for (const b of SONGS) {
-    try { const t = (await store.listTracks()).find((x) => x.id === b.id); if (t && !(await store.cachedSong(t))) { await store.blobFor(t); n++; } } catch { return n; }
+  const left = [];
+  for (const b of SONGS) if (!(await store.cachedSong(b))) left.push(b);
+  let n = 0, bad = 0;
+  while (left.length) {
+    const k = Math.max(0, left.findIndex((b) => b.id === W.want)), b = left[k];
+    if (b.id === W.want) for (let i = 0; i < 40 && !W.ready && W.want === b.id; i++) await wait(500);
+    if (W.want !== b.id && left.some((x) => x.id === W.want)) continue;
+    try { const e = await navigator.storage.estimate(); if (e.quota && e.quota - e.usage < b.size * 3) return n; } catch {}
+    const ac = new AbortController(); W.cur = { id: b.id, ac };
+    let blob = null, stopped = false;
+    try { const r = await fetch(store.songUrl(b), { signal: ac.signal, priority: "low" }); if (r.ok) blob = await r.blob(); } catch { stopped = ac.signal.aborted; }
+    W.cur = null;
+    if (stopped) continue;
+    if (!blob || blob.size !== b.size) { if (++bad >= 4) return n; await wait(6000 * bad); continue; }
+    try { await c.put(store.songUrl(b), new Response(blob, { headers: { "Content-Type": "audio/flac" } })); } catch { return n; }   // (no room)
+    left.splice(left.indexOf(b), 1); n++; bad = 0;
   }
   return n;
+}
+export function preloadSongs() {
+  if (!("caches" in window)) return Promise.resolve(0);
+  // (one copy of the app at a time brings them down)
+  W.running = W.running || (navigator.locks ? navigator.locks.request("fifteam-songs", bring) : bring()).catch(() => 0).finally(() => { W.running = null; });
+  return W.running;
 }

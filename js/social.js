@@ -244,7 +244,7 @@ function message(id, low = false) {
 function gone(id) {
   delete links[id]; saveLinks();
   S.gone.add(id);
-  document.querySelectorAll(`#so-body .so-post[data-id="${id}"]`).forEach((c) => c.remove());
+  document.querySelectorAll(`.so-post[data-id="${id}"]`).forEach((c) => c.remove());
 }
 const fileOf = (m, name) => ((m && m.attachments) || []).find((a) => a.filename === name);
 // A song is stored as song.mp4, its MP3 bytes lightly scrambled behind a "FTS1" mark: the file service only lets the app
@@ -1093,7 +1093,7 @@ function videoBlock(p) {
 }
 function setMuted(m, playing) {
   S.muted = m;
-  document.querySelectorAll("#so-body .so-vid").forEach((b) => {
+  document.querySelectorAll(".so-vid").forEach((b) => {
     const v = b.querySelector("video"), btn = b.querySelector(".so-mute");
     v.muted = m;
     btn.querySelector("use").setAttribute("href", m ? "#i-mute" : "#i-vol");
@@ -1114,7 +1114,7 @@ function videoObserver() {
   }, { threshold: [0, 0.6] });
   return S.vids;
 }
-function pauseVideos() { document.querySelectorAll("#so-body .so-vid video").forEach((v) => v.pause()); }
+function pauseVideos() { document.querySelectorAll(".so-vid video").forEach((v) => v.pause()); }
 
 /** A post's counts: likes and votes on the left, comments on the right; and whether this phone has voted. */
 function paintCount(card, p) {
@@ -1134,11 +1134,11 @@ async function vote(p, btn) {
   const on = !votesOf(p.id).includes(S.me);
   const was = S.weekId;
   const job = setVote(p.id, on);
-  document.querySelectorAll(`#so-body .so-post[data-id="${p.id}"]`).forEach((c) => paintCount(c, p));
+  document.querySelectorAll(`.so-post[data-id="${p.id}"]`).forEach((c) => paintCount(c, p));
   btn.classList.remove("pop"); void btn.offsetWidth; if (on) btn.classList.add("pop");
   if ((weekly(S.feed.filter((x) => !S.gone.has(x.id) && visible(x))) || {}).id !== was) render();
   if (!(await job)) toast("Couldn't save that vote. Try again.");
-  document.querySelectorAll(`#so-body .so-post[data-id="${p.id}"]`).forEach((c) => paintCount(c, p));
+  document.querySelectorAll(`.so-post[data-id="${p.id}"]`).forEach((c) => paintCount(c, p));
   if ((weekly(S.feed.filter((x) => !S.gone.has(x.id) && visible(x))) || {}).id !== S.weekId) render();
 }
 /** Your post's words, changed after it's gone up (marked "edited"). */
@@ -1353,8 +1353,8 @@ async function changeComments(id, change, check, failMsg) {
     }, (now) => { const q = now.find((x) => x.id === id); return !q || check(q.comments); }, true);
   } catch (e) { toast(e.message === "gone" ? "That post is gone." : failMsg); }
   paintSheet();
-  const q = postNow(id), card = document.querySelector(`#so-body .so-post[data-id="${id}"]`);
-  if (q && card) paintCount(card, q);
+  const q = postNow(id);
+  if (q) document.querySelectorAll(`.so-post[data-id="${id}"]`).forEach((card) => paintCount(card, q));
 }
 // (a comment that's only a picture: these words go with it, so an app from before pictures still shows something)
 const PIC_ONLY = "Sent a picture";
@@ -1422,7 +1422,7 @@ async function like(p, btn) {
   } catch { toast("Couldn't save that like. Try again."); }
   S.liking.delete(p.id);
   const q = S.feed.find((x) => x.id === p.id);
-  if (q) { p.likes = q.likes; document.querySelectorAll(`#so-body .so-like[data-id="${p.id}"]`).forEach((b) => paintLike(b, q)); }
+  if (q) { p.likes = q.likes; document.querySelectorAll(`.so-like[data-id="${p.id}"]`).forEach((b) => paintLike(b, q)); }
 }
 /**
  * Double tap a post to like it (a heart pops where it was tapped; already liked, it stays liked). A single tap on a
@@ -1930,7 +1930,7 @@ function pickPart(t, done, back) {
     const hear = h("button", "btn small"); hear.append(icon("i-play"), "Hear it");
     hear.onclick = async () => {
       try {
-        if (!url) { const blob = await store.blobFor(t); if (!blob) throw new Error("missing"); url = URL.createObjectURL(blob); au.src = url; }
+        if (!url) { const blob = await store.localBlob(t); if (!blob && !t.src) throw new Error("missing"); url = blob ? URL.createObjectURL(blob) : store.songUrl(t); au.src = url; }
         stop(); player.pause(); stopSong(); stopClip();
         au.currentTime = start; await au.play();
         stopAt = setTimeout(stop, len * 1000);
@@ -2105,9 +2105,8 @@ async function refresh({ manual = false } = {}) {
   const seeSig = S.feed.filter(visible).length + "|" + [...noPicPhones()].join();
   if (manual || firstTime || sigIds(S.feed) !== S.ids || S.error !== S.shownError || JSON.stringify(S.profiles) !== before || week !== S.weekId || S.bansSig !== [...bannedPhones()].join() || seeSig !== S.seeSig) { S.bansSig = [...bannedPhones()].join(); S.seeSig = seeSig; render(manual); }
   else for (const p of S.feed) {
-    if (!S.liking.has(p.id)) document.querySelectorAll(`#so-body .so-like[data-id="${p.id}"]`).forEach((btn) => paintLike(btn, p));
-    const card = document.querySelector(`#so-body .so-post[data-id="${p.id}"]`);
-    if (card) paintCount(card, p);
+    if (!S.liking.has(p.id)) document.querySelectorAll(`.so-like[data-id="${p.id}"]`).forEach((btn) => paintLike(btn, p));
+    document.querySelectorAll(`.so-post[data-id="${p.id}"]`).forEach((card) => paintCount(card, p));
   }
 }
 const sigIds = (feed) => feed.filter((p) => !S.gone.has(p.id) && visible(p)).map((p) => p.id).join(",");
@@ -2277,5 +2276,7 @@ function showPost(id) {
   }, 350);
 }
 function editName() { closeSheet(); S.editingName = true; if (location.hash !== "#social") location.hash = "#social"; render(); setTimeout(() => { const i = document.querySelector("#so-body .so-nameform input"); if (i) { i.focus(); i.select(); } }, 120); }
-export const api = { goToPost, setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
+/** A post's card for another screen (someone's page): filled in as it nears the screen. */
+function pageCard(p) { const c = postCard(p); c.classList.remove("so-enter"); watcher(); if (c._fill) { if (seen) seen.observe(c); else { c._filled = true; c._fill(); } } return c; }
+export const api = { goToPost, pageCard, paintCount, setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
 export const social = { state: S, prepareVideo };
