@@ -1,6 +1,6 @@
 // A headless Edge driven through the DevTools protocol (no third-party packages), for the tests that need a browser.
 //   const b = await browser(); await b.open(url); await b.ev("1 + 1"); b.close();
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,18 @@ export async function browser({ flags = [], profile } = {}) {
   const prof = profile || mkdtempSync(join(tmpdir(), "ft-"));
   const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--enable-automation",
     "--autoplay-policy=no-user-gesture-required", "--window-size=390,844", ...flags, "about:blank"], { stdio: "ignore" });
+  // (Edge starts itself again under another process, so killing the one started here isn't enough: everything using this
+  // test's own profile folder is stopped, when it's closed and when the test ends, however it ends. One left running
+  // would stay signed in as its phone and write over the next run's.)
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return; stopped = true;
+    try { proc.kill(); } catch {}
+    const name = prof.split(/[\\/]/).pop();
+    if (!/^ft-[A-Za-z0-9-]+$/.test(name)) return;
+    spawnSync("powershell", ["-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--headless=new' -and $_.CommandLine -like '*\\${name}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: "ignore" });
+  };
+  process.on("exit", stop);
   let page;
   for (let i = 0; i < 80 && !page; i++) { await sleep(200); try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch {} }
   if (!page) { proc.kill(); throw new Error("Edge didn't start"); }
@@ -45,6 +57,6 @@ export async function browser({ flags = [], profile } = {}) {
   return {
     send, ev, errors, sleep, on: (f) => listeners.push(f),
     async open(url, wait = 2500) { await send("Page.navigate", { url }); await sleep(wait); },
-    close() { try { ws.close(); } catch {} proc.kill(); },
+    close() { try { ws.close(); } catch {} stop(); },
   };
 }

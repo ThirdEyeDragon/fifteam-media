@@ -725,23 +725,27 @@ export class Hub extends DurableObject {
   async premiumAsk(phone, how = {}) {
     const asks = obj(await this.ctx.storage.get("premium-asks"));
     const was = asks[phone] && typeof asks[phone] === "object" ? asks[phone] : null;
-    const method = how.method === "cash" ? "cash" : "paypal", pay = String(how.pay || "").replace(/\s+/g, " ").trim().slice(0, 60), email = String(how.email || "").slice(0, 120);
+    const method = how.method === "cash" ? "cash" : "paypal", email = String(how.email || "").slice(0, 120);
     const plan = how.plan === "supporter" ? "supporter" : "premium";
+    let pay = String(how.pay || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    // (PayPal again with no name given this time: the one they gave stands)
+    if (!pay && was && was.method === method && (was.plan || "premium") === plan) pay = was.pay || "";
+    const named = pay || "(name not given yet)";
     const first = !asks[phone] || !was || was.pay !== pay || was.method !== method || (was.plan || "premium") !== plan;
     asks[phone] = { at: Date.now(), method, pay, email, plan };
     await this.ctx.storage.put("premium-asks", asks);
     if (first) {
       const feed = this.data(await this.load("index")) || {}, nm = (obj(feed.profiles)[phone] || {}).name || phone;
       const esc = (x) => String(x).replace(/[\\*_~`|>#@<:\[\]()]/g, (c) => "\\" + c), clean = esc(nm);
-      if (pay && plan === "supporter") {
+      if (plan === "supporter") {
         // (Supporter: $20, or $10 for someone with Premium already)
         const mod = this.data(await this.load("mod")) || {}, hasPremium = !!obj(mod.premium)[phone], price = hasPremium ? 10 : 20;
         await this.tellPayments([
           `**Supporter request** ($${price}${hasPremium ? ": upgrade from Premium" : ""})`,
           `**Username:** ${clean}`,
           `**Email:** ${email ? esc(email) : "(none on the account)"}`,
-          `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(pay)}**`,
-          `-# Look for $${price} from ${esc(pay)} in ${method === "cash" ? "Cash App" : "PayPal"}, then /supporter ${clean} · phone \`${phone}\``,
+          `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(named)}**`,
+          `-# Look for $${price} from ${esc(named)} in ${method === "cash" ? "Cash App" : "PayPal"}, then /supporter ${clean} · phone \`${phone}\``,
         ].join("\n"));
         return first;
       }
@@ -750,8 +754,8 @@ export class Hub extends DurableObject {
           `**Premium request** ($10)`,
           `**Username:** ${clean}`,
           `**Email:** ${email ? esc(email) : "(none on the account)"}`,
-          `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(pay)}**`,
-          `-# Look for $10 from ${esc(pay)} in ${method === "cash" ? "Cash App" : "PayPal"}, then /premium ${clean} · phone \`${phone}\``,
+          `**Paying with:** ${method === "cash" ? "Cash App" : "PayPal"} as **${esc(named)}**`,
+          `-# Look for $10 from ${esc(named)} in ${method === "cash" ? "Cash App" : "PayPal"}, then /premium ${clean} · phone \`${phone}\``,
         ].join("\n"));
         return first;
       }

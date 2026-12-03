@@ -1998,3 +1998,4 @@ html.at-on, html.at-on body { overflow: hidden; }
 .pf-feed .so-post { margin: 0; text-align: left; }
 .pf-end { height: 1px; }
 .pf-seg { position: sticky; top: 0; z-index: 4; background-color: #14103a; box-shadow: 0 -16px 0 #14103a; }
+.pm-plain { align-self: center; color: var(--muted); font-size: 13px; text-decoration: underline; padding: 6px 10px; }

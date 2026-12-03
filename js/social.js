@@ -2217,7 +2217,8 @@ export function initSocial() {
   addEventListener("hub:mod", () => { checkBans(); });
   // (another phone's like or comment while this one is open: the bell counts it; the phone shows the notification)
   addEventListener("hub:note", () => activityChanged());
-  addEventListener("fifteam-keys", () => { if (S.name) syncProfile(); });
+  // (the profile being saved just now may still have the key from before: saved again after)
+  addEventListener("fifteam-keys", () => { if (S.name) Promise.resolve(S.avSync).catch(() => {}).then(() => syncProfile()); });
   addEventListener("hub:open", () => { if (Date.now() - lastLook > 20000) look(); });
   startLive();
   addEventListener("fifteam-signed-in", () => { if (live.ws) { try { live.ws.close(); } catch {} } setTimeout(startLive, 500); });

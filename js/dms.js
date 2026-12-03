@@ -102,15 +102,21 @@ function syncRing() {
   return ringP;
 }
 /** This account's keys (made the first time; the account's own from the server once it's been asked). */
+let making = null;
 async function myKeys() {
+  // (made once, however many ask for them at the same moment: a second one made would be lost, and with it whatever
+  // someone sealed for it)
   if (!mine) {
-    let ring = localRing();
-    if (!ring.length) {
-      const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
-      const j = await crypto.subtle.exportKey("jwk", kp.privateKey);
-      ring = [{ kty: "EC", crv: "P-256", x: j.x, y: j.y, d: j.d }];
-    }
-    await setRing(ring);
+    making = making || (async () => {
+      let ring = localRing();
+      if (!ring.length) {
+        const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+        const j = await crypto.subtle.exportKey("jwk", kp.privateKey);
+        ring = [{ kty: "EC", crv: "P-256", x: j.x, y: j.y, d: j.d }];
+      }
+      if (!mine) await setRing(ring);
+    })().finally(() => { making = null; });
+    await making;
   }
   // (the account's keys: asked for once a visit (again a minute later if that didn't work), waited for a little while)
   if (!ringDone && !ringP && Date.now() - ringTry > 60e3) await Promise.race([syncRing(), wait(6000)]);
@@ -259,7 +265,8 @@ async function writeStore(msgs) {
   await api.dc(`/messages/${cfg.dm}`, { method: "PATCH", form: f });
 }
 async function load() {
-  if (D.loading) return D.loading;
+  // (asked while already reading: what's being read may be from before the change, so it's read once more after)
+  if (D.loading) { D.again = D.again || D.loading.catch(() => {}).then(() => { D.again = null; return load(); }); return D.again; }
   D.loading = (async () => {
     try {
       D.msgs = await readStore(); D.del = D.msgs.del; D.groups = D.msgs.groups; D.loadedAt = Date.now();
@@ -475,12 +482,18 @@ export async function openChat(other, l = "") {
     if (D.msgs.map((m) => m.id).join() !== before) paintChat();
   }, 6000);
 }
+let paints = 0;
+const chatSig = () => mineOnly().map((m) => m.id + (m.sending ? "+" : "")).join();
 async function paintChat() {
-  const other = D.chat, box = document.querySelector("#sheet-panel .dm-msgs");
+  const other = D.chat, box = document.querySelector("#sheet-panel .dm-msgs"), n = ++paints;
   if (!other || !box) return;
+  const sig = chatSig();
   const l = D.l || "", gid = other.startsWith("g:") ? other.slice(2) : "", g = gid ? groupOf(gid) : null, me = api.state.me;
   const list = mineOnly().filter((m) => (gid ? m.g === gid : !m.g && (m.f === other || m.t === other) && (m.l || "") === l)).sort((a, b) => a.at - b.at);
   const texts = await Promise.all(list.map(body));
+  // (drawn again meanwhile: that one has the newer messages)
+  if (n !== paints) return;
+  D.shown = sig;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.replaceChildren();
   if (gid) {
@@ -1235,8 +1248,8 @@ export function initDms() {
     const before = D.msgs.map((m) => m.id).join();
     try { await load(); } catch { return; }
     paintBadge();
+    if (D.chat && document.querySelector("#sheet.open .dm-msgs") && D.shown !== chatSig()) paintChat();
     if (D.msgs.map((m) => m.id).join() === before) return;
-    if (D.chat && document.querySelector("#sheet.open .dm-msgs")) paintChat();
     const l = document.querySelector("#sheet.open .dm-list");
     if (l && !document.querySelector("#sheet-panel.dm-send")) paintInbox(l);
     tellNew();

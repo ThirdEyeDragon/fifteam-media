@@ -18,7 +18,26 @@ export const LIMIT = 5, LIMIT_HOURS = 3, DL_LIMIT = 5, PRICE = 10, SUP_PRICE = 2
 const HOUR = 3600e3, KEY = "fifteam-rebass-hour", DL_KEY = "fifteam-dl-hour", ASKED = "fifteam-premium-asked", SUP_ASKED = "fifteam-supporter-asked";
 const SALES = true;
 const PAYPAL = "https://www.paypal.com/paypalme/lnewman21s", CASHAPP = "https://cash.app/$ThirdEyeDragon999", CASHTAG = "$ThirdEyeDragon999";
-const payLink = (method, amount) => (method === "cash" ? `${CASHAPP}/${amount}` : `${PAYPAL}/${amount}USD`);
+// (a PayPal checkout link for an amount, if there's one: it takes a card with no PayPal sign-in)
+const CHECKOUT = {};
+const payLink = (method, amount) => (method === "cash" ? `${CASHAPP}/${amount}` : CHECKOUT[amount] || `${PAYPAL}/${amount}USD`);
+/** How a PayPal link is opened so people are already signed in: the PayPal app itself on Android (the page if it isn't
+ * there); Safari, not the app's own mini browser (which forgets every sign-in), on an iPhone's home screen. */
+export function payHref(url, ua = navigator.userAgent, standalone = !!navigator.standalone) {
+  const bare = url.replace(/^https:\/\//, "");
+  if (/Android/.test(ua) && url.startsWith(PAYPAL)) return `intent://${bare}#Intent;scheme=https;package=com.paypal.android.p2pmobile;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  const ios = /iPhone|iPod|iPad/.test(ua) && /OS (\d+)_/.exec(ua);
+  if (ios && standalone && +ios[1] >= 17) return "x-safari-" + url;
+  return url;
+}
+/** A PayPal button's link, and the plain one under it in case the phone won't open the first. */
+function aimPayPal(a, plain, url) {
+  const to = payHref(url);
+  a.setAttribute("href", to);
+  if (to === url) { a.target = "_blank"; a.rel = "noopener"; } else a.removeAttribute("target");
+  plain.href = url; plain.hidden = to === url;
+}
+function plainLink() { const a = h("a", "pm-plain", "Didn't open? Tap here"); a.target = "_blank"; a.rel = "noopener"; a.hidden = true; return a; }
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const me = () => ls.get("fifteam-social-me") || "";
 const myName = () => ls.get("fifteam-social-name") || "";
@@ -118,8 +137,9 @@ function featureList(list = FEATURES) {
   for (const [i, t, w] of list) { const li = h("li", ""); const ic = h("span", "pm-fi"); ic.append(ico(i)); const tx = h("span", ""); tx.append(h("b", "", t), h("small", "", w)); li.append(ic, tx); ul.append(li); }
   return ul;
 }
-/** How they'll pay (PayPal or Cash App), their name there (so the team knows whose payment it is), and the pay button:
- * tapping it tells the team (plan: "premium" or "supporter"). */
+/** How they'll pay (PayPal or Cash App) and the pay button: tapping it tells the team (plan: "premium" or "supporter").
+ * Cash App: their $cashtag first. PayPal: straight there, with their username copied for the note; the name they paid
+ * from after, if they like. */
 function payForm(p, plan, price, askedKey) {
   const name = myName() || "your username";
   const PAYKEY = "fifteam-premium-pay";
@@ -133,41 +153,66 @@ function payForm(p, plan, price, askedKey) {
   const hint = h("small", "status pm-hint");
   lab.append(h("span", "", ""), inp);
   form.append(seg, lab, hint);
-  const pay = h("a", "btn primary block pm-pay");
-  pay.target = "_blank"; pay.rel = "noopener";
+  const pay = h("a", "btn primary block pm-pay"), plain = plainLink();
+  const after = h("div", "pm-form pm-after"), sent = h("button", "btn block pm-sent", "I paid"); sent.type = "button";
+  const s1 = h("li", "", "Pick how you'll pay, and put the name you'll pay from."), s2 = h("li", "");
   const paint = () => {
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === method));
-    lab.firstChild.textContent = method === "cash" ? "Your Cash App $cashtag" : "Your name on PayPal";
-    inp.placeholder = method === "cash" ? "$yourcashtag" : "First and last name, as on PayPal";
-    hint.textContent = method === "cash" ? `The $cashtag you'll pay from, so we know the $${price} is yours.` : `The name your PayPal shows, so we know the $${price} is yours.`;
+    const cash = method === "cash";
+    lab.firstChild.textContent = cash ? "Your Cash App $cashtag" : "Name you paid with";
+    inp.placeholder = cash ? "$yourcashtag" : "First and last name";
+    if (cash !== inp.value.startsWith("$")) inp.value = (saved.method === "cash") === cash ? saved.pay || "" : "";
+    hint.hidden = !cash; hint.textContent = `The $cashtag you'll pay from, so we know the $${price} is yours.`;
+    // (Cash App: asked first; PayPal: after, once they've gone to pay)
+    if (cash) form.append(lab, hint); else after.prepend(lab);
+    after.hidden = cash || !ls.get(askedKey);
+    s1.hidden = s2.hidden = !cash;
     pay.textContent = method === "cash" ? `Pay $${price} with Cash App (${CASHTAG})` : `Pay $${price} with PayPal`;
-    pay.href = payLink(method, price);
+    if (cash) { pay.href = payLink(method, price); pay.target = "_blank"; pay.rel = "noopener"; plain.hidden = true; } else aimPayPal(pay, plain, payLink(method, price));
     pay.classList.toggle("pm-cash", method === "cash");
   };
-  seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; method = b.dataset.k; paint(); inp.focus(); };
+  seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; method = b.dataset.k; paint(); if (method === "cash") inp.focus(); };
   const steps = h("ol", "pm-steps");
-  const s1 = h("li", "", "Pick how you'll pay, and put the name you'll pay from.");
-  const s2 = h("li", ""); s2.append(`Pay $${price}. In the note (Cash App: "For"), put your username too: `);
+  s2.append(`Pay $${price}. In the note (Cash App: "For"), put your username too: `);
   const nm = h("b", "pm-name", name); s2.append(nm);
   const cp = h("button", "btn small pm-copy", "Copy"); cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(name).then(() => toast("Copied", 1200), () => {}); };
   s2.append(" ", cp);
   const s3 = h("li", "", "It unlocks by itself once the payment's confirmed (usually within a day). You'll see a note here when it does.");
   steps.append(s1, s2, s3);
-  pay.onclick = (e) => {
-    let v = inp.value.replace(/\s+/g, " ").trim();
-    if (method === "cash" && v && !v.startsWith("$")) v = "$" + v;
-    const ok = method === "cash" ? /^\$[A-Za-z0-9_-]{1,20}$/.test(v) : v.length >= 2;
-    if (!ok) { e.preventDefault(); toast(method === "cash" ? "Put the $cashtag you'll pay from first" : "Put your name on PayPal first", 2500); inp.focus(); inp.classList.add("bad"); return; }
-    inp.value = v; inp.classList.remove("bad");
-    ls.set(PAYKEY, JSON.stringify({ method, pay: v }));
+  // (told at once; if the phone's switched to PayPal before it got through, again on the way back)
+  const tell = (v) => {
+    const go = () => hubPremiumAsk({ method, pay: v, plan });
     ls.set(askedKey, String(Date.now()));
-    hubPremiumAsk({ method, pay: v, plan }).catch(() => {});
+    go().catch(() => document.addEventListener("visibilitychange", function again() { if (document.visibilityState !== "visible") return; document.removeEventListener("visibilitychange", again); go().catch(() => {}); }));
+  };
+  const toPayPal = () => {
+    tell(inp.value.trim());
+    try { navigator.clipboard && navigator.clipboard.writeText(name).then(() => toast("Username copied for the note", 2500), () => {}); } catch {}
+    setTimeout(() => { after.hidden = false; const w = document.querySelector("#sheet-panel .pm-wait"); if (w) w.hidden = false; }, 800);
+  };
+  plain.onclick = toPayPal;
+  sent.onclick = () => {
+    const v = inp.value.replace(/\s+/g, " ").trim();
+    if (v.length < 2) { inp.focus(); inp.classList.add("bad"); return; }
+    inp.value = v; inp.classList.remove("bad");
+    saved = { method, pay: v }; ls.set(PAYKEY, JSON.stringify(saved));
+    tell(v); toast("Got it, thank you", 2000);
+  };
+  pay.onclick = (e) => {
+    if (method === "paypal") { toPayPal(); return; }
+    let v = inp.value.replace(/\s+/g, " ").trim();
+    if (v && !v.startsWith("$")) v = "$" + v;
+    if (!/^\$[A-Za-z0-9_-]{1,20}$/.test(v)) { e.preventDefault(); toast("Put the $cashtag you'll pay from first", 2500); inp.focus(); inp.classList.add("bad"); return; }
+    inp.value = v; inp.classList.remove("bad");
+    saved = { method, pay: v }; ls.set(PAYKEY, JSON.stringify(saved));
+    tell(v);
     setTimeout(() => { const w = document.querySelector("#sheet-panel .pm-wait"); if (w) w.hidden = false; }, 800);
   };
   const wait = h("p", "status pm-wait", "Thanks! We'll unlock it as soon as the payment's in.");
   wait.hidden = !ls.get(askedKey);
+  after.append(sent);
   paint();
-  p.append(form, pay, steps, wait);
+  p.append(form, pay, plain, after, steps, wait);
 }
 
 /** FifTeam Premium: why it opened (a locked feature, or a limit reached), what it gives, and how to get it. */
@@ -274,18 +319,19 @@ export function openCoffee() {
     for (const a of [3, 5, 10, 20]) { const b = h("button", "", `$${a}`); b.type = "button"; b.dataset.a = a; seg.append(b); }
     const other = h("input", "input pm-amount"); other.type = "number"; other.min = "1"; other.max = "500"; other.step = "1"; other.placeholder = "Other amount ($)";
     const cash = h("a", "btn block pm-pay pm-cash"), pp = h("a", "btn primary block pm-pay");
-    cash.target = pp.target = "_blank"; cash.rel = pp.rel = "noopener";
+    cash.target = "_blank"; cash.rel = "noopener";
+    const plain = plainLink();
     const paint = () => {
       seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.a === amount && !other.value));
       cash.textContent = `Donate $${amount} with Cash App`; cash.href = payLink("cash", amount);
-      pp.textContent = `Donate $${amount} with PayPal`; pp.href = payLink("paypal", amount);
+      pp.textContent = `Donate $${amount} with PayPal`; aimPayPal(pp, plain, payLink("paypal", amount));
     };
     seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; amount = +b.dataset.a; other.value = ""; paint(); };
     other.oninput = () => { const v = Math.round(+other.value); if (v >= 1 && v <= 500) amount = v; paint(); };
     const thanks = h("p", "status pm-thanks", "Thank you so much!"); thanks.hidden = true;
-    for (const b of [cash, pp]) b.addEventListener("click", () => { thanks.hidden = false; });
+    for (const b of [cash, pp, plain]) b.addEventListener("click", () => { thanks.hidden = false; });
     paint();
-    p.append(hero, seg, other, cash, pp, thanks);
+    p.append(hero, seg, other, cash, pp, plain, thanks);
   });
 }
 
