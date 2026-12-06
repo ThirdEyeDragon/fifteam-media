@@ -108,6 +108,16 @@ const rbShown = await b.ev(`['rb-save', 'rb-share', 'rb-format'].map((id) => doc
 await b.ev(`(localStorage.removeItem('fifteam-test-files'), dispatchEvent(new Event('fifteam-files')), location.hash = '#library', 1)`);
 console.log("Rebass's Save and Share: hidden", rbHidden, "| with /download", rbShown);
 check(rbHidden === "true,true,true" && rbShown === "false,false,false", "Rebass: no Save to phone or Share for everyone; there for people given /download");
+// Library > Rebassed: Save to phone in a song's menu, only for people given /download; it saves the song itself
+const menuItems = () => b.ev(`new Promise((r) => { location.hash = '#library'; setTimeout(() => { document.querySelector('#lib-list .item[data-id="builtin-nyc-23"] .more, #lib-list .item[data-id="builtin-nyc-23"] [data-act="more"], #lib-list .item[data-id="builtin-nyc-23"] button').click(); setTimeout(() => { const m = [...document.querySelectorAll('.menu-item')].map((x) => x.textContent.trim()); document.querySelector('.menu-item') && import('/js/ui.js').then((u) => u.closeSheet()); r(m.join(' | ')); }, 500); }, 500); })`);
+const noSave = await menuItems();
+await b.ev(`(localStorage.setItem('fifteam-test-files', '1'), window.__saved = null, window.showSaveFilePicker = async (o) => ({ createWritable: async () => ({ write: async (f) => { window.__saved = { name: o.suggestedName, size: f.size, type: f.type, head: new TextDecoder().decode(new Uint8Array(await f.slice(0, 4).arrayBuffer())) }; }, close: async () => {} }) }), 1)`);
+const withSave = await menuItems();
+await b.ev(`new Promise((r) => { document.querySelector('#lib-list .item[data-id="builtin-nyc-23"] .more, #lib-list .item[data-id="builtin-nyc-23"] [data-act="more"], #lib-list .item[data-id="builtin-nyc-23"] button').click(); setTimeout(() => { [...document.querySelectorAll('.menu-item')].find((x) => /Save to phone/.test(x.textContent)).click(); r(1); }, 500); })`);
+let saved = null; for (let i = 0; i < 40 && !(saved = JSON.parse(await b.ev(`JSON.stringify(window.__saved)`))); i++) await b.sleep(500);
+await b.ev(`(localStorage.removeItem('fifteam-test-files'), 1)`);
+console.log("library menu:", noSave, "|| with /download:", withSave, "|| saved:", JSON.stringify(saved));
+check(!/Save to phone/.test(noSave) && /Save to phone/.test(withSave) && saved && saved.name === "Springsteen (Rebass 23-32Hz -5dB).flac" && saved.head === "fLaC" && saved.size === 32385411, "Library: Save to phone only for people given /download, and it saves the whole lossless song");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

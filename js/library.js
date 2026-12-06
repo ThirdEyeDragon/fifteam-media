@@ -3,8 +3,8 @@ import * as store from "./store.js";
 import { readTags } from "./tags.js";
 import { $, toast, openSheet, closeSheet, fmtTime, artUrl, forgetArt, placeholderArt, bus, onSeg, segValue } from "./ui.js";
 import { player, losslessLocked } from "./player.js";
-import { premiumNow } from "./premium.js";
-import { sizeText, isIOS } from "./export.js";
+import { premiumNow, filesAllowed } from "./premium.js";
+import { sizeText, isIOS, saveFile } from "./export.js";
 import { pickImage } from "./image.js";
 import { lockedPart } from "./share.js";
 import { categories, coverUrl, newCategory, chooseCategories, editCategory } from "./categories.js";
@@ -14,7 +14,7 @@ let kind = "song";
 let cat = null;   // the category open in Rebassed (null: all of them)
 
 import * as cloud from "./cloud.js";
-import { ensureBuiltins, isBuiltin, preloadSongs, warmSongLinks } from "./builtins.js";
+import { ensureBuiltins, isBuiltin, preloadSongs, warmSongLinks, songLink } from "./builtins.js";
 import { qualityOf, qualityText } from "./quality.js";
 export const library = {
   all: () => tracks,
@@ -182,7 +182,7 @@ function render() {
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.75"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.76"; });
 }
 
 function menu(t) {
@@ -197,6 +197,8 @@ function menu(t) {
     add("i-queue", "Play next", () => { player.playNext(t.id); toast("Plays next"); });
     if ((t.kind || "song") !== "tone") add("i-bass", "Rebass this song", () => bus.emit("rebass", t));
     if (t.kind === "rebass") add("i-send", "Send in a message", () => bus.emit("dm-send-track", t));
+    // (saving the song as a file: only for people given /download)
+    if (filesAllowed()) add("i-save", "Save to phone", () => saveToPhone(t));
     if (t.kind === "rebass") add("i-folder", categories.of(t.id).length ? `Categories: ${categories.of(t.id).map((c) => c.name).join(", ")}`.slice(0, 60) : "Add to a category", () => chooseCategories(t, render));
     // (Woofer Lube and the app's other own tracks: kept as they are, for good)
     if (!isBuiltin(t)) add("i-image", t.hasArt ? "Change cover image" : "Add a cover image", async () => {
@@ -211,6 +213,39 @@ function menu(t) {
       await store.deleteTrack(t.id); await library.refresh(); toast(t.cloud ? "Removed (from your other devices too)" : "Removed");
       if (t.cloud) cloud.removeSong(t.id);
     }, "danger");
+  });
+}
+
+/** Saves a song from the library to the phone as a file, for people given /download. Its audio: on this phone, or
+ * (a song that comes with the app, not down yet) fetched now. A phone allows a save only soon after a tap, so a song
+ * that took a while to come down gets a button to tap. */
+const EXT = { "audio/flac": "flac", "audio/x-flac": "flac", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/opus": "opus", "audio/webm": "webm" };
+async function saveToPhone(t) {
+  if (!filesAllowed()) return;
+  const t0 = Date.now();
+  let b = null;
+  try { b = await store.localBlob(t); } catch {}
+  if (!b && t.src) {
+    toast("Getting the song…", 3000);
+    try { const r = await fetch(await songLink(t)); if (r.ok) b = await r.blob(); } catch {}
+    if (b && t.size && b.size !== t.size) b = null;
+  }
+  if (!b) { toast("Couldn't get that song. Are you online?"); return; }
+  const fromName = String(t.fileName || "").match(/\.([a-z0-9]{2,5})$/i);
+  const type = (b.type && b.type !== "application/octet-stream" ? b.type : "") || t.type || (fromName && fromName[1].toLowerCase() === "flac" ? "audio/flac" : "audio/mpeg");
+  const ext = EXT[type.split(";")[0]] || (fromName ? fromName[1].toLowerCase() : "audio");
+  const name = (String(t.title || "Song").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Song") + "." + ext;
+  const file = new File([b], name, { type });
+  const go = async () => {
+    let r = ""; try { r = await saveFile(file); } catch {}
+    if (r && r !== "cancelled") toast(r === "ios-sheet" ? "Pick Save to Files to keep it" : "Saved to your phone");
+  };
+  if (Date.now() - t0 < 3500) return go();
+  openSheet((p) => {
+    const h = document.createElement("h3"); h.textContent = t.title; p.appendChild(h);
+    const btn = document.createElement("button"); btn.className = "btn primary block";
+    btn.innerHTML = `<svg><use href="#i-save"/></svg><span>Save to phone</span>`;
+    btn.onclick = () => { closeSheet(); go(); }; p.appendChild(btn);
   });
 }
 
