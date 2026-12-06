@@ -74,7 +74,7 @@ const kept = JSON.parse(await nyc()).find((t) => t.id === "builtin-nyc-23");
 const all = JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.builtin).map(async (t) => ({ id: t.id, title: t.title, q: t.q && t.q.lossless, fmt: t.id === 'builtin-nyc-23' ? new TextDecoder().decode(new Uint8Array(await (await s.blobFor(t)).slice(0, 4).arrayBuffer())) : '' })))))`));
 const badges = await b.ev(`[...document.querySelectorAll('#lib-list .item')].filter((li) => /^builtin-/.test(li.dataset.id)).map((li) => /Lossless/i.test(li.textContent)).every(Boolean)`);
 console.log("built-ins:", all.length, "| all lossless:", all.every((t) => t.q), "| the played file starts:", all.find((t) => t.fmt).fmt, "| badges:", badges);
-check(all.length === 12 && all.every((t) => t.q) && all.find((t) => t.fmt).fmt === "fLaC" && badges && all.filter((t) => /^99 Luftballons/.test(t.title)).length === 3, "all twelve built-in rebasses say Lossless, the songs are real FLAC files; 99 Luftballons in three versions");
+check(all.length === 15 && all.every((t) => t.q) && all.find((t) => t.fmt).fmt === "fLaC" && badges && all.filter((t) => /^99 Luftballons/.test(t.title)).length === 3 && all.filter((t) => /^Freak No More/.test(t.title)).length === 3, "all fifteen built-in rebasses say Lossless, the songs are real FLAC files; 99 Luftballons and Freak No More in three versions");
 console.log("played:", JSON.stringify(np), "| kept:", kept.blob);
 check(np.playing && np.title === "Springsteen (Rebass 23-32Hz -5dB)" && kept.blob, "played: fetched from the app, plays, and kept for next time");
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
@@ -83,7 +83,7 @@ await shot("builtins_nyc");
 const got = async () => JSON.parse(await b.ev(`import('/js/store.js').then(async (s) => JSON.stringify(await Promise.all((await s.listTracks()).filter((t) => t.src).map(async (t) => !!(await s.cachedSong(t)) && !(await s.getBlob(t.id))))))`));
 let have = []; for (let i = 0; i < 90 && !((have = await got()).length && have.every(Boolean)); i++) await b.sleep(1000);
 console.log("fetched in the background:", have.filter(Boolean).length, "of", have.length);
-check(have.length === 9 && have.every(Boolean), "all nine songs that come as files come down with the app by themselves, into their own store (not the library's: no copy twice)");
+check(have.length === 12 && have.every(Boolean), "all twelve songs that come as files come down with the app by themselves, into their own store (not the library's: no copy twice)");
 // one not on the phone yet: plays straight from the site, at once; the next one tapped wins; a broken copy is replaced
 const pick = (id) => b.ev(`Promise.all([import('/js/player.js'), import('/js/library.js')]).then(([{ player }, { library }]) => { player.setTracks(library.all()); return player.playFrom(['${id}'], '${id}').then(() => 1); })`);
 const on = async () => JSON.parse(await b.ev(`import('/js/player.js').then(({ player: p }) => JSON.stringify({ playing: p.playing, t: p.audio.currentTime, src: p.audio.src.slice(0, 5), id: p.current.id }))`));

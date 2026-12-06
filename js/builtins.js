@@ -17,6 +17,9 @@ export const BUILTINS = [
 // (rebassed songs that come as files: its range, how fast, its length and size, and the file)
 // (rebassed songs that come as files, all FLAC (lossless, 16-bit 44.1 kHz stereo): the newest first)
 export const SONGS = [
+  { id: "builtin-freak-18", title: "Freak No More (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/freak-no-more-18-23-slowed.flac", duration: 257.83, size: 30534912, art: "icons/freak-no-more.jpg", order: 4 },
+  { id: "builtin-freak-24", title: "Freak No More (Slowed 90%, Rebass 24-30Hz -5dB)", note: "by Mr FifTeam · 90% · 24–30 Hz", src: "media/freak-no-more-24-30-slowed.flac", duration: 229.18, size: 27893157, art: "icons/freak-no-more.jpg", order: 4 },
+  { id: "builtin-freak-26", title: "Freak No More (Rebass 26-38Hz -5dB)", note: "by Mr FifTeam · 26–38 Hz", src: "media/freak-no-more-26-38.flac", duration: 206.26, size: 25635973, art: "icons/freak-no-more.jpg", order: 4 },
   { id: "builtin-luft-15", title: "99 Luftballons (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/99-luftballons-15-22-slowed.flac", duration: 285.7, size: 35174064, art: "icons/99-luftballons.jpg", order: 3 },
   { id: "builtin-luft-23", title: "99 Luftballons (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/99-luftballons-23-33.flac", duration: 228.56, size: 29685583, art: "icons/99-luftballons.jpg", order: 3 },
   { id: "builtin-luft-26", title: "99 Luftballons (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/99-luftballons-26-40.flac", duration: 228.56, size: 29686136, art: "icons/99-luftballons.jpg", order: 3 },
