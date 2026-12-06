@@ -75,6 +75,8 @@ export const COMMANDS = [
       { type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true },
       { type: 5, name: "remove", description: "Take it away (ends their stream if they're live)", required: false }] }] },
   { name: "streamers", description: "Who may go live, and who's live now", type: 1 },
+  { name: "download", description: "Let someone save songs from the app as files (or take it away)", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take it away instead", required: false }] },
+  { name: "downloaders", description: "Who may save songs from the app as files", type: 1 },
   { name: "allow-picture", description: "Let a user have a profile picture again", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }] },
 ].map((c) => ({ ...c, default_member_permissions: "4", dm_permission: false }));   // (4: Ban Members; admins only)
 
@@ -483,6 +485,18 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     return on ? `**${clean(w.name)}** is a Supporter now: everything in Premium, the request page (their requests come to #requests) and the Supporter tag. It unlocks on their devices the next time they check (straight away if the app is open).`
       : `Took Supporter away from **${clean(w.name)}**${"" /* (Premium, if they had it, stays) */}. If they paid for Premium too, it stays.`;
   }
+  // ---------------------------------------------------------------------------------------------------- saving songs
+  async function cmdDownload(user, remove) {
+    const w = await whoIs(user);
+    if (!w.phones.length) return `No phone goes by **${clean(user)}**.`;
+    const at = Date.now();
+    await changeMod((d) => { d.dl = obj(d.dl); for (const p of w.phones) { if (remove) delete d.dl[p]; else d.dl[p] = { at, name: (w.all[p] && w.all[p].name) || String(user).slice(0, 24) }; } }, () => true);
+    return remove ? `**${clean(w.name)}** can't save songs as files any more.` : `**${clean(w.name)}** can save songs from the app as files now (Rebass: Save to phone and Share). It shows on their phone the next time it checks (straight away if the app is open).`;
+  }
+  async function cmdDownloaders() {
+    const list = Object.entries(obj(((await readStore("mod", "mod.json")) || {}).dl)).sort((a, b) => b[1].at - a[1].at);
+    return list.length ? `**May save songs as files** (${list.length}):\n` + list.map(([k, x]) => `• **${clean((x && x.name) || k)}** · \`${k}\``).join("\n") : "Nobody may save songs as files. Give someone it with /download.";
+  }
   async function cmdPremiums() {
     const d = (await readStore("mod", "mod.json")) || {}, paid = Object.entries(obj(d.premium)).sort((a, b) => b[1].at - a[1].at);
     // (an ask: when, and (newer apps) how they're paying, their name there, and their account's email)
@@ -617,6 +631,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         : name === "premium" ? await cmdPremium(v("user"), v("remove"), who.id) : name === "premiums" ? await cmdPremiums()
         : name === "supporter" ? await cmdSupporter(v("user"), v("remove"), who.id)
         : name === "allow" && sub && sub.name === "streaming" ? await cmdAllowStreaming(v("user"), v("remove")) : name === "streamers" ? await cmdStreamers()
+        : name === "download" ? await cmdDownload(v("user"), v("remove")) : name === "downloaders" ? await cmdDownloaders()
         : name === "purge" ? await cmdPurge(v("user")) : name === "clear-profile" ? await cmdClearProfile(v("user")) : name === "allow-picture" ? await cmdAllowPicture(v("user"))
         : "Unknown command";
     } catch (e) { log(`/${name} failed:`, e.message); return `Something went wrong: ${e.message}`; }

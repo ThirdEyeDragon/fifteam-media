@@ -1930,7 +1930,7 @@ function pickPart(t, done, back) {
     const hear = h("button", "btn small"); hear.append(icon("i-play"), "Hear it");
     hear.onclick = async () => {
       try {
-        if (!url) { const blob = await store.localBlob(t); if (!blob && !t.src) throw new Error("missing"); url = blob ? URL.createObjectURL(blob) : store.songUrl(t); au.src = url; }
+        if (!url) { const blob = await store.localBlob(t); if (!blob && !t.src) throw new Error("missing"); url = blob ? URL.createObjectURL(blob) : await (await import("./builtins.js")).songLink(t); au.src = url; }
         stop(); player.pause(); stopSong(); stopClip();
         au.currentTime = start; await au.play();
         stopAt = setTimeout(stop, len * 1000);

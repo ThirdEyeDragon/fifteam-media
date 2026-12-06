@@ -3,6 +3,7 @@
 // Country, rebassed three ways: in the library at once, its song fetched from the app (media/) the first time it's
 // played. Made again if they're ever missing. Never uploaded to an account, never removed.
 import * as store from "./store.js";
+import { hubOn, hubSongLinks } from "./hub.js";
 
 const BV = 3;                                           // (a new version here makes them again)
 // (the whole track at -5 dBFS: every cycle's peak right at -5 dB, never above, no fades)
@@ -89,6 +90,27 @@ async function ensureSongs(have) {
 }
 
 /**
+ * Where a song that comes with the app plays from: the server's private store, through a link for this account that's
+ * good for a quarter of an hour (asked for all of them at once, again before they run out); the site's copy when there
+ * isn't one (no server, or no store yet).
+ */
+const LINKS = { urls: {}, until: 0, asking: null };
+const fileOf = (t) => String(t.src || "").split("/").pop();
+function askLinks() {
+  if (LINKS.asking) return LINKS.asking;
+  LINKS.asking = (async () => {
+    try { if (!(await hubOn())) return; const r = await hubSongLinks(SONGS.map(fileOf)); LINKS.urls = r.urls || {}; LINKS.until = +r.until || 0; } catch {}
+  })().finally(() => { LINKS.asking = null; });
+  return LINKS.asking;
+}
+const fresh = () => LINKS.until - Date.now() > 120e3;
+/** A song's link now, if one's at hand (no waiting): for starting it inside the tap. */
+export function songLinkNow(t) { if (!fresh()) { askLinks(); return ""; } return LINKS.urls[fileOf(t)] || store.songUrl(t); }
+/** A song's link (asked for if there isn't a fresh one). */
+export async function songLink(t) { if (!fresh()) await askLinks(); return (fresh() && LINKS.urls[fileOf(t)]) || store.songUrl(t); }
+export const warmSongLinks = () => askLinks();
+
+/**
  * The songs that come as files, brought down by the app itself while it's open, one at a time, into a store of their own
  * that updates keep: each comes down once, ever. (Not by the offline worker: phones stop it long before a file this big
  * is down on a slow connection.) One being played straight from the site comes first, and nothing else comes down until
@@ -122,7 +144,7 @@ async function bring() {
     try { const e = await navigator.storage.estimate(); if (e.quota && e.quota - e.usage < b.size * 3) return n; } catch {}
     const ac = new AbortController(); W.cur = { id: b.id, ac };
     let blob = null, stopped = false;
-    try { const r = await fetch(store.songUrl(b), { signal: ac.signal, priority: "low" }); if (r.ok) blob = await r.blob(); } catch { stopped = ac.signal.aborted; }
+    try { const r = await fetch(await songLink(b), { signal: ac.signal, priority: "low" }); if (r.ok) blob = await r.blob(); } catch { stopped = ac.signal.aborted; }
     W.cur = null;
     if (stopped) continue;
     if (!blob || blob.size !== b.size) { if (++bad >= 4) return n; await wait(6000 * bad); continue; }

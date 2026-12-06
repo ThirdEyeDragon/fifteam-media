@@ -13,6 +13,9 @@
 //   /v1/dmkey        the account's message keys (the same on every device it signs in on)
 //   /v1/request      a Supporter's request (a sub, a feature, anything): to #requests
 //   /v1/stream/...   live streams: start, end (the video itself goes on the live connection); /v1/streams who's live
+//   /v1/song/ticket  the songs that come with the app: a signed-in account (not banned) gets a link to each, good for a
+//                    quarter of an hour; /v1/song/<file> plays it from the private store (R2, "SONGS"), in pieces as the
+//                    player asks for them. Without the store (not set up yet): no links, and the app plays the site's.
 // And on a timer (the crons in wrangler.toml): every minute, anything older apps wrote merged in; every half hour, the
 // file links refreshed.
 //   Secrets (wrangler secret put, never in the project): BOT_TOKEN, BOT_KEY (the bot's private key, for the sealed
@@ -23,7 +26,7 @@ import { Hub, checkIdToken, STORES } from "./hub.mjs";
 export { Hub };
 
 const hex = (s) => Uint8Array.from(String(s).match(/.{2}/g) || [], (b) => parseInt(b, 16));
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, PUT, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-FT-Auth", "Access-Control-Max-Age": "86400" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-FT-Auth, Range", "Access-Control-Max-Age": "86400" };
 const json = (o, status = 200, cors = false) => new Response(typeof o === "string" ? o : JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(cors ? CORS : {}) } });
 
 /** Whether Discord signed this request (Ed25519 over the timestamp and the body). */
@@ -37,6 +40,14 @@ async function fromDiscord(env, req, body) {
 }
 
 const hubOf = (env) => env.HUB.get(env.HUB.idFromName("fifteam"));
+// (the songs' links: signed with a key only the server has, so a link can't be made up or kept past its time)
+const SONG = /^[a-z0-9-]{3,80}\.flac$/;
+const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function songSig(env, f, until) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("fifteam-songs|" + (env.BOT_TOKEN || "") + "|" + (env.BOT_KEY || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(f + "|" + until)))).slice(0, 32);
+}
+const sameStr = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 let cfgMemo = null;
 async function config(env) {
   if (cfgMemo && Date.now() - cfgMemo.at < 300e3) return cfgMemo.c;
@@ -168,6 +179,30 @@ async function app(req, env, url) {
     if (path === "/v1/seen/of") return json({ seen: await hub.seenOf(phone, b.chats) }, 200, true);
     const r = path === "/v1/seen" ? await hub.seenMark(phone, String(b.o || ""), String(b.l || ""), +b.at || 0) : await hub.viewsAdd(phone, b.ids);
     return json(r.status === 200 ? { ok: true } : { error: r.status }, r.status, true);
+  }
+  // the songs that come with the app: links for a signed-in account, and the songs themselves
+  if (path === "/v1/song/ticket" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
+    if (!env.SONGS) return json({ urls: {} }, 200, true);
+    const mod = (await hubOf(env).readOne("mod")) || {};
+    if (mod.bans && typeof mod.bans === "object" && mod.bans[phone]) return json({ error: "banned" }, 403, true);
+    const until = Math.floor(Date.now() / 1000) + 900, urls = {};
+    for (const f of (Array.isArray(b.fs) ? b.fs : []).map(String).filter((x) => SONG.test(x)).slice(0, 40)) urls[f] = `${url.origin}/v1/song/${f}?e=${until}&s=${await songSig(env, f, until)}`;
+    return json({ urls, until: until * 1000 }, 200, true);
+  }
+  const sm = /^\/v1\/song\/([a-z0-9-]{3,80}\.flac)$/.exec(path);
+  if (sm && (req.method === "GET" || req.method === "HEAD")) {
+    const f = sm[1], until = +url.searchParams.get("e") || 0, sig = String(url.searchParams.get("s") || "");
+    if (!env.SONGS || until * 1000 < Date.now() || !sameStr(sig, await songSig(env, f, until))) return new Response("no", { status: 403, headers: CORS });
+    const obj = await env.SONGS.get(f, { range: req.headers });
+    if (!obj) return new Response("no", { status: 404, headers: CORS });
+    const h = { ...CORS, "Content-Type": "audio/flac", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=600", "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges", ETag: obj.httpEtag };
+    const r = obj.range, part = r && req.headers.has("Range");
+    const off = part ? (r.offset != null ? r.offset : obj.size - r.suffix) : 0, len = part ? (r.length != null ? r.length : obj.size - off) : obj.size;
+    if (part) h["Content-Range"] = `bytes ${off}-${off + len - 1}/${obj.size}`;
+    h["Content-Length"] = String(len);
+    return new Response(req.method === "HEAD" ? null : obj.body, { status: part ? 206 : 200, headers: h });
   }
   // how many people have seen these posts
   if (path === "/v1/views" && req.method === "GET") return json({ views: await hub.viewCounts(String(url.searchParams.get("ids") || "").split(",")) }, 200, true);

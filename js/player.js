@@ -7,13 +7,15 @@ import { makeKnob } from "./knob.js";
 import { eq, describe, GEQ_F, GEQ_MAX, geqResponse } from "./eq.js";
 import { qualityText } from "./quality.js";
 import { premiumNow, openPremium } from "./premium.js";
-import { playingFromSite, playingAhead } from "./builtins.js";
+import { playingFromSite, playingAhead, songLinkNow, songLink } from "./builtins.js";
 /** A lossless file of the user's own (FLAC, WAV, AIFF, ALAC added from the phone): Premium to play. */
 let premiumChecked = false;
 export const losslessLocked = (t) => !!(t && t.q && t.q.lossless && (t.kind || "song") === "song" && t.from !== "locked" && !premiumNow());
 
 const audio = new Audio();
 audio.preload = "auto";
+// (a song that comes with the app plays from the server: asked for openly, so the EQ and the levels can still hear it)
+audio.crossOrigin = "anonymous";
 const P = { tracks: new Map(), queue: [], order: [], pos: -1, shuffle: false, repeat: "off", cur: null, url: null, seeking: false };
 
 export const player = {
@@ -82,7 +84,7 @@ async function load(id, autoplay) {
   let blob = await store.localBlob(t);
   if (late()) return;
   // (a song that comes with the app, not on the phone yet: straight from the site, at once)
-  if (!blob && t.src) { playingFromSite(id); start(t, store.songUrl(t), "site", autoplay); return; }
+  if (!blob && t.src) { playingFromSite(id); const now = songLinkNow(t), u = now || (await songLink(t)); if (late()) return; start(t, u, "site", autoplay); return; }
   if (!blob && t.remote) {
     // (on the account, from another device: fetched now, kept here after)
     try { blob = await (await import("./cloud.js")).fetchSong(t, (k, n) => toast(n > 1 ? `Getting it from your library… ${Math.round((k / n) * 100)}%` : "Getting it from your library…", 60000)); toast("Ready", 900); }
@@ -250,7 +252,7 @@ export function initPlayer() {
     const t = P.cur;
     if (!t || !t.src || !audio.error || !audio.getAttribute("src")) return;
     // (the copy kept on the phone won't play: out, and from the site instead)
-    if (P.from === "phone") { const at = audio.currentTime || 0; store.dropSong(t); start(t, store.songUrl(t), "site", true); if (at > 1) audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; }, { once: true }); return; }
+    if (P.from === "phone") { const at = audio.currentTime || 0; store.dropSong(t); start(t, songLinkNow(t) || store.songUrl(t), "site", true); if (at > 1) audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; }, { once: true }); return; }
     toast(navigator.onLine === false ? "You're offline" : "Couldn't play that song. Try again.", 3000);
   });
   audio.addEventListener("play", () => bus.emit("music-playing"));

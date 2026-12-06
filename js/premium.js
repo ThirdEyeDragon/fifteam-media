@@ -11,7 +11,7 @@
 // And "Buy me a coffee": a tip, any amount, through Cash App or PayPal.
 // Paying is through PayPal or Cash App; the FifTeam team unlocks the account (/premium, /supporter) once the payment's in.
 import { toast, openSheet } from "./ui.js";
-import { isPremium, isSupporter, isDev } from "./ban.js";
+import { isPremium, isSupporter, isDev, canSaveFiles } from "./ban.js";
 import { hubPremiumAsk, hubRequest } from "./hub.js";
 
 export const LIMIT = 5, LIMIT_HOURS = 3, DL_LIMIT = 5, PRICE = 10, SUP_PRICE = 20, SUP_UPGRADE = 10;
@@ -48,6 +48,8 @@ const testingSup = () => local() && ls.get("fifteam-test-supporter") === "1";
 /** Supporter: Premium, and the request page. */
 export const supporterNow = () => testingSup() || isSupporter(me()) || isDev(me());
 export const premiumNow = () => testing() || isPremium(me()) || supporterNow();
+/** Saving songs as files, or handing them to other apps: only for people the team gives /download. */
+export const filesAllowed = () => (local() && ls.get("fifteam-test-files") === "1") || canSaveFiles(me());
 
 /** What Premium gives, for the sheet and Settings: [icon, title, what]. */
 export const FEATURES = [

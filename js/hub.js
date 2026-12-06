@@ -191,6 +191,8 @@ export async function hubSeen(o, l, at) { const r = await post("/v1/seen", { o, 
 export async function hubSeenOf(chats) { const r = await post("/v1/seen/of", { chats }); if (!r.ok) throw new Error("seen " + r.status); return (await r.json()).seen || {}; }
 /** Messages this account deleted for itself: add more, and get the whole list back. */
 export async function hubHide(add) { const r = await post("/v1/dmhide", { add }); if (!r.ok) throw new Error("dmhide " + r.status); return (await r.json()).ids || []; }
+/** Links to the songs that come with the app (fs: their file names): { urls: { name: link }, until } (none yet: {}). */
+export async function hubSongLinks(fs) { const r = await post("/v1/song/ticket", { fs }); if (!r.ok) throw new Error("song " + r.status); return r.json(); }
 /** These posts were on screen here (each counts this phone once). */
 export async function hubViewsAdd(ids) { const r = await post("/v1/views/add", { ids }); if (!r.ok) throw new Error("views " + r.status); }
 /** How many people have seen these posts: { id: n }. */

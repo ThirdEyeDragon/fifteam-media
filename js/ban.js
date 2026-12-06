@@ -37,6 +37,11 @@ export const isSupporter = (phone) => !!phone && supporters.has(phone);
 /** The app's developer (the Developer tag, given only by the owner): everything unlocked, Supporter's too, with no
  * change to the tags shown. */
 export const isDev = (phone) => !!phone && badgesOf(phone).includes("dev");
+let saveFiles = new Set();
+try { saveFiles = new Set(JSON.parse(ls.get(LIST + "-dl") || "[]")); } catch {}
+/** Whether this phone may save songs as files (or send them to other apps): only people given /download (and the
+ * developers). Everyone else keeps songs in the app, and shares them on Social and in messages. */
+export const canSaveFiles = (phone) => !!phone && (saveFiles.has(phone) || isDev(phone));
 let streamers = new Set();
 try { streamers = new Set(JSON.parse(ls.get(LIST + "-stream") || "[]")); } catch {}
 /** Whether this phone may go live in Social (the owner lets them, with /allow streaming). */
@@ -113,6 +118,11 @@ export async function checkBans() {
     const wasSup = supporters.has(ls.get(ME) || "");
     supporters = new Set(sp); ls.set(LIST + "-supporter", JSON.stringify(sp));
     if (!wasSup && supporters.has(ls.get(ME) || "")) window.dispatchEvent(new Event("fifteam-supporter"));
+    // who may save songs as files (/download)
+    const dl = d && d.dl && typeof d.dl === "object" ? Object.keys(d.dl).filter((k) => /^[a-z0-9]{6,16}$/.test(k)) : [];
+    const dlChanged = dl.join() !== [...saveFiles].join();
+    saveFiles = new Set(dl); ls.set(LIST + "-dl", JSON.stringify(dl));
+    if (dlChanged) window.dispatchEvent(new Event("fifteam-files"));
     // who may go live (/allow streaming)
     const sm = d && d.stream && typeof d.stream === "object" ? Object.keys(d.stream).filter((k) => /^[a-z0-9]{6,16}$/.test(k)) : [];
     const streamChanged = sm.join() !== [...streamers].join();

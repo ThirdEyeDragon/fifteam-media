@@ -4,7 +4,7 @@
 // for phones to write in the bot's stores, the copy back to the feed service, what an older app writes there merged in,
 // the live connection, push notifications (encrypted for the phone, checked here by decrypting them), no push while the
 // app is on screen, files for many posts at once, the unlock request, and the bot's /premium through the server.
-import { spawn } from "node:child_process";
+import { spawn, execSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,7 +114,11 @@ const srv = createServer((req, res) => {
 // ---------------------------------------------------------------------------------------------------- the server
 const dir = mkdtempSync(join(tmpdir(), "ft-hub-"));
 for (const f of ["core.mjs", "hub.mjs", "worker.mjs"]) copyFileSync(join(BOT, f), join(dir, f));
-writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "worker.mjs"\ncompatibility_date = "2025-06-01"\n[[durable_objects.bindings]]\nname = "HUB"\nclass_name = "Hub"\n[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Hub"]\n`);
+writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "worker.mjs"\ncompatibility_date = "2025-06-01"\n[[durable_objects.bindings]]\nname = "HUB"\nclass_name = "Hub"\n[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Hub"]\n[[r2_buckets]]\nbinding = "SONGS"\nbucket_name = "fifteam-songs"\n`);
+// (the private song store, on this PC: one small song in it)
+const songBytes = Buffer.alloc(300000); songBytes.write("fLaC"); for (let i = 4; i < songBytes.length; i++) songBytes[i] = (i * 31) & 255;
+writeFileSync(join(dir, "test-song.flac"), songBytes);
+execSync(`npx -y wrangler@4 r2 object put fifteam-songs/test-song.flac --file test-song.flac --content-type audio/flac --local --persist-to "${join(dir, "state")}"`, { cwd: dir, stdio: "ignore" });
 writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `REPLY_API=${ST}/api/v10`, `BOT_TOKEN=test`, `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`].join("\n") + "\n");
 const dev = spawn("npx", ["-y", "wrangler@4", "dev", "--port", String(W), "--ip", "127.0.0.1", "--persist-to", join(dir, "state"), "--test-scheduled"], { cwd: dir, shell: true, stdio: ["ignore", "pipe", "pipe"] });
 let out = ""; dev.stdout.on("data", (d) => (out += d)); dev.stderr.on("data", (d) => (out += d));
@@ -420,6 +424,14 @@ try {
     console.log("/ban-free:", dry.slice(0, 140), "| confirmed:", go.slice(0, 140), "| banned:", Object.keys(bans).join(", "));
     check(/would ban \*\*\d+\*\*/.test(dry) && !dryBans[alice], "/ban-free without confirm: only says how many, bans nobody");
     check(!!(bans[alice] && bans[alice].bulk && !bans[ben]), "/ban-free confirm:True: everyone but Premium banned (Alice), Premium kept (Ben)");
+    // /download: who may save songs as files
+    const dlOn = await say("download", [{ name: "user", value: ben }]);
+    const dlList = await say("downloaders");
+    const dlD = o((await stores("mod")).mod.d.dl);
+    const dlOff = await say("download", [{ name: "user", value: ben }, { name: "remove", value: true }]);
+    const dlD2 = o((await stores("mod")).mod.d.dl);
+    console.log("/download:", dlOn.slice(0, 90), "|", dlList.slice(0, 90), "|", dlOff.slice(0, 80));
+    check(!!dlD[ben] && !dlD[alice] && /Ben/.test(dlList) && !dlD2[ben], "/download: lets someone save songs as files (and takes it away)");
     const un = await say("unban-free");
     const after = o((await stores("mod")).mod.d.bans);
     console.log("/unban-free:", un.slice(0, 140));
@@ -431,6 +443,17 @@ try {
     await hide(idToken(ben), ["hiddenmsg0001", "bad id!"]);
     const b2 = (await (await hide(idToken(ben), ["hiddenmsg0002"])).json()).ids, a2 = (await (await hide(idToken(alice), [])).json()).ids, bad = await hide(idToken(ben).slice(0, -6) + "AAAAAA", []);
     check(b2.join() === "hiddenmsg0001,hiddenmsg0002" && !a2.length && bad.status === 401, "Delete for you: an account's own list, kept on the server, nobody else's");
+  }
+  // the songs that come with the app: links only for a signed-in account, good for a while, and the song in pieces
+  {
+    const tick = (tk) => api("/v1/song/ticket", { method: "POST", body: JSON.stringify({ tk, fs: ["test-song.flac", "../etc.flac", "x"] }) });
+    const t = await (await tick(idToken(ben))).json(), noAcct = await tick("nope"), link = t.urls && t.urls["test-song.flac"];
+    const whole = link ? Buffer.from(await (await fetch(link)).arrayBuffer()) : Buffer.alloc(0);
+    const part = link ? await fetch(link, { headers: { Range: "bytes=1000-1999" } }) : null, pb = part ? Buffer.from(await part.arrayBuffer()) : Buffer.alloc(0);
+    const forged = link ? await fetch(link.replace(/s=[^&]+/, "s=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")) : null, stale = link ? await fetch(link.replace(/e=\d+/, "e=1000")) : null;
+    console.log("song link:", JSON.stringify({ keys: Object.keys(t.urls || {}), whole: whole.length, part: part && part.status, range: part && part.headers.get("content-range"), cors: part && part.headers.get("access-control-allow-origin"), forged: forged && forged.status, stale: stale && stale.status, noAcct: noAcct.status }));
+    check(Object.keys(t.urls || {}).join() === "test-song.flac" && whole.equals(songBytes) && part.status === 206 && pb.equals(songBytes.subarray(1000, 2000)) && /^bytes 1000-1999\/300000$/.test(part.headers.get("content-range")) && part.headers.get("access-control-allow-origin") === "*", "a song from the private store: a link for a signed-in account, the whole song or a piece of it");
+    check(forged.status === 403 && stale.status === 403 && noAcct.status === 401, "a made-up or old link, or no account: no song");
   }
   // "Seen": Ben reads his chat with Alice; her open app hears it at once, and can ask later; it never goes back
   {

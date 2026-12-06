@@ -100,6 +100,14 @@ check(a2.playing && a2.src === "http:" && a2.t > 0.5 && shortOut, "a copy that w
 check(a3.playing && a3.id === "builtin-woofer-lube-12", "two tapped one after the other: the last one plays");
 await b.ev(`import('/js/player.js').then(({ player }) => (player.pause(), 1))`);
 check(!/fetch\(url, \{ cache/.test(await (await fetch("http://127.0.0.1:8123/sw.js")).text()), "the offline worker leaves the songs to the app");
+// saving a rebass as a file, or sending the file to other apps: only for people given /download
+await b.ev(`(location.hash = '#rebass', 1)`); await b.sleep(600);
+const rbHidden = await b.ev(`['rb-save', 'rb-share', 'rb-format'].map((id) => document.getElementById(id).hidden).join()`);
+await b.ev(`(localStorage.setItem('fifteam-test-files', '1'), dispatchEvent(new Event('fifteam-files')), 1)`); await b.sleep(200);
+const rbShown = await b.ev(`['rb-save', 'rb-share', 'rb-format'].map((id) => document.getElementById(id).hidden).join()`);
+await b.ev(`(localStorage.removeItem('fifteam-test-files'), dispatchEvent(new Event('fifteam-files')), location.hash = '#library', 1)`);
+console.log("Rebass's Save and Share: hidden", rbHidden, "| with /download", rbShown);
+check(rbHidden === "true,true,true" && rbShown === "false,false,false", "Rebass: no Save to phone or Share for everyone; there for people given /download");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

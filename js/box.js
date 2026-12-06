@@ -35,7 +35,7 @@ function defaults() {
     style4: "std", style6: "std",                    // bandpass styles: standard (side by side), series (6th), hallway
     lim: { w: 0, h: 0, d: 0 },                       // the space you have (0: no limit)
     fit: "any",                                      // where it goes: anywhere, under a seat, or blow-thru (a truck)
-    invert: false, braceKind: "dowel", portBrace: true,   // subs mounted inverted; dowels or planks; braces across long ports
+    invert: false, subAt: "front", braceKind: "dowel", portBrace: true,   // subs mounted inverted; dowels or planks; braces across long ports
     gap: 1 * IN, braceMode: "std", round: true,      // space between the subs' frames; dowel bracing; rounded port bends
     sub: null, est: [], quick: null,                 // a sub from the list (its brand and model), and what its maker doesn't publish
     mysub: null, look: null,                         // or one you built (Premium): its id, and how it looks
@@ -341,6 +341,7 @@ function spec() {
   return {
     type: st.type, series: isSeries(), style: styleOf(), shape: st.shape, fit: st.fit, braceKind: st.braceKind, portBrace: st.portBrace !== false, gap: st.gap, braceMode: st.braceMode, round: st.round, power: st.power, w: st.w, h: st.h, d: st.d, dt: Math.min(st.dt, st.d), t: st.t, layers: st.layers, brace: st.brace, count: st.count,
     sub: { ...(st.mysub && st.look ? { look: st.look } : {}), size: st.drv.size, cutout: st.drv.cutout, depth: st.drv.depth, disp: st.drv.disp, pe: st.drv.pe, xmax: st.drv.xmax, shape: st.drv.shape, inv: !!st.invert && !st.type.startsWith("bp") }, port: P1, port2: P2, split: st.split,
+    subAt: st.type.startsWith("bp") ? "front" : st.subAt || "front",
   };
 }
 
@@ -782,6 +783,7 @@ function paintAll() {
   if ($("bx-portbrace")) $("bx-portbrace").checked = st.portBrace !== false;
   if ($("bx-invert")) $("bx-invert").checked = !!st.invert;
   if ($("bx-invert-row")) $("bx-invert-row").hidden = st.type.startsWith("bp");
+  if ($("bx-subat-row")) { $("bx-subat-row").hidden = st.type.startsWith("bp"); document.querySelectorAll("#bx-subat button").forEach((b) => b.classList.toggle("on", b.dataset.k === (st.subAt || "front"))); }
   $("bx-round").checked = st.round;
   document.querySelectorAll("#bx-quick .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === st.quick));
   run();
@@ -876,7 +878,14 @@ function buildScreen(root) {
     grid(3, field("drv.cutout", "Cutout", "len"), field("drv.depth", "Mounting depth", "len"), field("drv.disp", "Displacement", "vol", { zero: true })),
     grid(2, field("power", "Amp power (total RMS)", "w", { on: () => {} }), field("drv.size", "Size (frame)", "len")),
     (() => { const q = sw("Square sub", "like kicker L7s", st.drv.shape === "sq", (on) => { st.drv.shape = on ? "sq" : "round"; paintAll(); }); q.querySelector("input").id = "bx-square"; return q; })(),
-    (() => { const q = sw("Inverted (magnet out)", "", st.invert, (on) => { st.invert = on; if (!st.fixed) { compute(); reshape(); } paintAll(); }); q.querySelector("input").id = "bx-invert"; q.id = "bx-invert-row"; return q; })());
+    (() => { const q = sw("Inverted (magnet out)", "", st.invert, (on) => { st.invert = on; if (!st.fixed) { compute(); reshape(); } paintAll(); }); q.querySelector("input").id = "bx-invert"; q.id = "bx-invert-row"; return q; })(),
+    (() => {
+      const r = h("div", "stack-sm"); r.id = "bx-subat-row";
+      const s = seg("bx-subat", [["front", "Front"], ["back", "Back"], ["top", "Top"], ["left", "Left"], ["right", "Right"]], st.subAt || "front");
+      s.onclick = (e) => { const b = e.target.closest("button"); if (!b || b.dataset.k === (st.subAt || "front")) return; st.subAt = b.dataset.k; if (!st.fixed) { compute(); reshape(); } paintAll(); };
+      r.append(h("span", "label", "Subs on"), s);
+      return r;
+    })());
   sD.querySelector(".bx-drvnote").id = "bx-drv-note";
   root.append(sD);
 
@@ -1181,7 +1190,7 @@ function openSubList() {
 }
 
 // ---------------------------------------------------------------------------------------------------- sharing
-const SHARE_KEYS = ["fit", "invert", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu", "look"];
+const SHARE_KEYS = ["fit", "invert", "subAt", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu", "look"];
 /** The design as a short code (base64url JSON), for a post. */
 function encodeBox() {
   const o = { v: 1, fixed: true }; for (const k of SHARE_KEYS) o[k] = st[k];

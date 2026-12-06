@@ -418,7 +418,8 @@ function arrange(n, w, h, d, gap = 0.0254) {
  * count, sub: { size, cutout, depth, disp, pe, xmax, shape ("sq": a square frame and cone, its cutout a square) }, port, port2: { kind ("slot"|"round"), w
  * (slot width), dia, n, auto, len (manual), fb (tuning wanted), at (ported: where it opens, "front" | "back" | "top" |
  * "side"), pos ("left" | "middle" | "right": where on that panel; on the side, which side) }, split (the rear chamber(s)' share of the room
- * across; or wr, a rear room's own width) }.
+ * across; or wr, a rear room's own width), subAt (sealed and ported, rectangular: the panel the subs go on: "front" (as
+ * before), "back", "top", "left" or "right") }.
  * Gives the inside, each chamber's gross and net volume (and what it lost), each port's area, length and tuning, where
  * everything sits (for the 3D view), the cut list and what's wrong with it.
  */
@@ -847,7 +848,8 @@ export function layout(B, quick = false, lite = false) {
   for (const p of ports) if (p.pto == null) p.pto = parts.length;
   const portBraces = [];
 
-  // the subs: on the front (sealed, ported) beside the ports, or on the divider(s) (bandpass), firing into chamber 1
+  // the subs: on the front (sealed, ported) beside the ports, or on the back, the top or a side if asked for; or on the
+  // divider(s) (bandpass), firing into chamber 1
   const subs = [];
   const sz = Math.max(0.05, frameOf(sub)), gap = Math.max(0, B.gap == null ? IN : B.gap);
   const S = (at, dir, panel) => ({ at, dir, size: Math.max(0.05, sub.size || sub.cutout * 1.08), frame: sz, cutout: sub.cutout, depth: sub.depth, pe: sub.pe, xmax: sub.xmax, panel, sq: sub.shape === "sq", ...(inv ? { inv: true } : {}), ...(sub.look ? { look: sub.look } : {}) });
@@ -856,8 +858,24 @@ export function layout(B, quick = false, lite = false) {
   if (!bp) {
     // (on the front a frame may reach over the box's own walls, as long as its cutout stays inside: its lip)
     const lip = Math.max(0, Math.min(t, (sz - sub.cutout) / 2 - 0.002));
-    let xs0 = t - lip, xs1 = W - t + lip;
-    const u = used.get(rooms[0]);
+    // the panel they go on: where on it there's room (u across it, v up it, from where), the way they fire, the panel's
+    // thickness, and how much room there is inside behind it for the magnets. (A wedge's back slopes: front only.)
+    const want = ["back", "top", "left", "right"].includes(B.subAt) ? B.subAt : "front";
+    const face = B.shape === "wedge" ? "front" : want;
+    if (face !== want) warn.push("On a wedge the subs go on the front (its back slopes): pick a rectangular box to put them on the back, top or a side.");
+    const FACE = {
+      front: { at: (u, v) => [u, v, 0], dir: [0, 0, -1], panel: tf, v0: y0 - lip, vl: Hi + 2 * lip, room: Dmin, across: true, deep: "deep" },
+      back: { at: (u, v) => [u, v, D], dir: [0, 0, 1], panel: t, v0: y0 - lip, vl: Hi + 2 * lip, room: Dmin, across: true, deep: "deep" },
+      top: { at: (u, v) => [u, H, v], dir: [0, 1, 0], panel: t, v0: tf - lip, vl: Dmin + 2 * lip, room: Hi, across: true, deep: "tall" },
+      left: { at: (u, v) => [0, v, u], dir: [-1, 0, 0], panel: t, v0: y0 - lip, vl: Hi + 2 * lip, room: Wi, across: false, deep: "wide" },
+      right: { at: (u, v) => [W, v, u], dir: [1, 0, 0], panel: t, v0: y0 - lip, vl: Hi + 2 * lip, room: Wi, across: false, deep: "wide" },
+    }[face];
+    const on = face === "front" ? "on the front" : face === "back" ? "on the back" : face === "top" ? "on the top" : `on the ${face} side`;
+    const pS = (u, v) => S(FACE.at(u, v), FACE.dir, FACE.panel);
+    if (face !== "front" && ports.some((p) => p.F && (p.F.face === face || (face !== "back" && face !== "top" && p.F.face === "side")))) warn.push(`The port opens out of the same panel as the subs: put the subs or the port on another panel.`);
+    // (across the front, the back or the top: beside a port along a wall, as on the front; up a side: its whole depth)
+    let xs0 = FACE.across ? t - lip : tf - lip, xs1 = FACE.across ? W - t + lip : D - t + lip;
+    const u = FACE.across ? used.get(rooms[0]) : null;
     if (u && u.side === "center") {
       // (a port up the middle: half the subs each side of it)
       const x0 = u.at - u.w / 2, x1 = u.at + u.w / 2, lw = Math.max(0, x0 - xs0), rw = Math.max(0, xs1 - x1);
@@ -866,18 +884,20 @@ export function layout(B, quick = false, lite = false) {
       const side = (n, w) => (n ? arrange(n, w, Hi + 2 * lip, sz, gap) : { fit: true, at: [] });
       let nl = tries[0], gl = side(nl, lw), gr = side(N - nl, rw);
       for (const k of tries) { const a = side(k, lw), b = side(N - k, rw); if (a.fit && b.fit) { nl = k; gl = a; gr = b; break; } }
-      if (!gl.fit || !gr.fit) warn.push(`${N > 1 ? "The subs don't" : "The sub doesn't"} fit on the front either side of the port: make the box ${N > 1 ? "wider or taller" : "wider"}.`);
-      for (const [uu, v] of gl.at) subs.push(S([xs0 + uu, y0 - lip + v, 0], [0, 0, -1], tf));
-      for (const [uu, v] of gr.at) subs.push(S([x1 + uu, y0 - lip + v, 0], [0, 0, -1], tf));
+      if (!gl.fit || !gr.fit) warn.push(`${N > 1 ? "The subs don't" : "The sub doesn't"} fit ${on} either side of the port: make the box ${N > 1 ? "wider or taller" : "wider"}.`);
+      for (const [uu, v] of gl.at) subs.push(pS(xs0 + uu, FACE.v0 + v));
+      for (const [uu, v] of gr.at) subs.push(pS(x1 + uu, FACE.v0 + v));
     } else {
     if (u) { if (u.side === "right") xs1 = W - t - u.w; else if (u.side === "both") { xs0 = t + u.w; xs1 = W - t - u.w; } else xs0 = t + u.w; }
-    const g = arrange(N, xs1 - xs0, Hi + 2 * lip, sz, gap);
-    if (!g.fit) warn.push(`${N > 1 ? "The subs don't" : "The sub doesn't"} fit on the front${ports.length ? " next to the port" : ""}: make the box ${N > 1 ? "wider or taller" : Wi < Hi ? "wider" : "taller"}.`);
-    for (const [uu, v] of g.at) subs.push(S([xs0 + uu, y0 - lip + v, 0], [0, 0, -1], tf));
+    const g = arrange(N, xs1 - xs0, FACE.vl, sz, gap);
+    const bigger = face === "front" || face === "back" ? (N > 1 ? "wider or taller" : Wi < Hi ? "wider" : "taller") : face === "top" ? (N > 1 ? "wider or deeper" : Wi < Dmin ? "wider" : "deeper") : N > 1 ? "deeper or taller" : Dmin < Hi ? "deeper" : "taller";
+    if (!g.fit) warn.push(`${N > 1 ? "The subs don't" : "The sub doesn't"} fit ${on}${ports.length && FACE.across ? " next to the port" : ""}: make the box ${bigger}.`);
+    for (const [uu, v] of g.at) subs.push(pS(xs0 + uu, FACE.v0 + v));
     }
+    const grow = { deep: "deeper", tall: "taller", wide: "wider" }[FACE.deep];
     if (inv) {
-      if (invRoom > Dmin - 0.005) warn.push(`Inverted, the cone needs ${fmtLenSI(invRoom)} inside to move: make the box deeper.`);
-    } else if (sub.depth > Dmin - 0.01) warn.push(`The sub is deeper (${fmtLenSI(sub.depth)}) than the inside of the box: it won't fit.`);
+      if (invRoom > FACE.room - 0.005) warn.push(`Inverted, the cone needs ${fmtLenSI(invRoom)} inside to move: make the box ${grow}.`);
+    } else if (sub.depth > FACE.room - 0.01) warn.push(face === "front" ? `The sub is deeper (${fmtLenSI(sub.depth)}) than the inside of the box: it won't fit.` : `The sub is deeper (${fmtLenSI(sub.depth)}) than the box is ${FACE.deep} inside, ${on}: it won't fit. Make the box ${grow}.`);
   } else {
     const topSlot = ports.find((p) => p.top);
     const hTop = topSlot ? topSlot.sw + t : 0;                                 // (a hallway's top port runs over the subs)
@@ -1079,6 +1099,11 @@ export function layout(B, quick = false, lite = false) {
     const dims = [0, 1, 2].map((k) => o.hi[k] - o.lo[k]).sort((a, b) => b - a);
     const what = p.kind === "round" ? `${p.n > 1 ? p.n + " holes" : "a hole"} ${fmtLenSI(p.dia + 0.006)} across for the port tube${p.n > 1 ? "s" : ""}` : `the port's opening, ${fmtLenSI(dims[0])} × ${fmtLenSI(dims[1])}`;
     row.note = [row.note, `${p.F.face === "left" || p.F.face === "right" ? `the ${p.F.face} one: ` : ""}cut ${what} in it`].filter(Boolean).join("; ");
+  }
+  // (subs on the back, the top or a side: their holes in that panel)
+  if (!bp && subs.length && subs[0].dir[2] !== -1) {
+    const d = subs[0].dir, row = cut.find((c) => c.name === (d[2] === 1 ? "Back" : d[1] === 1 ? "Top" : "Sides"));
+    if (row) row.note = [row.note, `${d[0] ? `the ${d[0] < 0 ? "left" : "right"} one: ` : ""}cut ${subs.length > 1 ? `${subs.length} holes` : "the hole"} for the sub${subs.length > 1 ? "s" : ""} in it (${sub.shape === "sq" ? "square, " : ""}${fmtLenSI(sub.cutout)}${sub.shape === "sq" ? "" : " across"})`].filter(Boolean).join("; ");
   }
   if (dividers.length) {
     const bn = layers > 1 ? `${layers} layers glued together for each, ${fmtLenSI(td)} thick: the baffle the subs mount on` : "the baffle the subs mount on";

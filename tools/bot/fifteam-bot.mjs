@@ -11,7 +11,7 @@
 //                                              Needs a free Cloudflare account, signed in once: npx wrangler@4 login
 //   node tools/bot/fifteam-bot.mjs --offline   points Discord back at this PC (then run the bot here, as below)
 //   node tools/bot/fifteam-bot.mjs             runs the bot on this PC (over Discord's gateway, a websocket)
-import { readFileSync, writeFileSync, mkdirSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, appendFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -120,6 +120,24 @@ async function online() {
     const id = (/"id":\s*"([0-9a-f]{32})"/.exec(out) || /id = "([0-9a-f]{32})"/.exec(out) || [])[1];
     if (!id) throw new Error("couldn't make the ban-reasons store: " + out.slice(-300));
     t += `\n[[kv_namespaces]]\nbinding = "NOTES"\nid = "${id}"\n`;
+  }
+  // the songs that come with the app: a private store (R2), filled from the songs kept on this PC (never in the
+  // project, which is public); a song already there isn't sent again. Without R2 on the account: left out for now.
+  let r2 = false;
+  try { const out = wrangler(["r2", "bucket", "list"]); r2 = true; if (!/fifteam-songs/.test(out)) wrangler(["r2", "bucket", "create", "fifteam-songs"]); }
+  catch (e) { console.log("Private song storage (Cloudflare R2) isn't on for this Cloudflare account yet: the songs stay on the site for now."); }
+  if (r2 && !/\[\[r2_buckets\]\]/.test(t)) t += `\n[[r2_buckets]]\nbinding = "SONGS"\nbucket_name = "fifteam-songs"\n`;
+  if (r2) {
+    const dir = join(HOME, "songs"), sentF = join(HOME, "songs-sent.json");
+    let sent = {}; try { sent = JSON.parse(readFileSync(sentF, "utf8")); } catch {}
+    let files = []; try { files = readdirSync(dir).filter((f) => /^[a-z0-9-]+\.flac$/.test(f)); } catch {}
+    for (const f of files) {
+      const size = statSync(join(dir, f)).size;
+      if (sent[f] === size) continue;
+      console.log(`Putting ${f} in the private store…`);
+      wrangler(["r2", "object", "put", `fifteam-songs/${f}`, "--file", JSON.stringify(join(dir, f)), "--content-type", "audio/flac", "--remote"]);
+      sent[f] = size; writeFileSync(sentF, JSON.stringify(sent));
+    }
   }
   writeFileSync(toml, t);
   console.log("Deploying…");

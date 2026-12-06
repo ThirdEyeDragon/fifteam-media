@@ -561,5 +561,20 @@ check(w20.length >= 6 && w20.every((o, i) => !i || o.ohms > w20[i - 1].ohms) && 
   check(Math.abs(full.spl - quiet.spl - 20) < 0.5 && hard.clip > 0.5 && hard.spl < full.spl && edge.clip === 0 && past.clip > 0 && edge.spl > past.spl && edge.spl > quiet.spl && sub.xr > 1 && sub.x < 1.76 * d.xmax && sub.bottom > 0 && car.spl > atFb.spl + 8 && atFb.chuff > 0 && long.comp > burp.comp + 0.5 && long.T > 150,
     "the amp test: level follows the drive, the amp clips past full and gives less (the most right before it clips), the port's air chuffs at the tuning, the cone compresses past Xmax and bottoms at its limit, the car adds its gain, a long tone heats the coil and loses level");
 }
+// ---------------------------------------------------------------------------------------------------- subs on any panel
+{
+  const sub = { size: 12.5 * IN, cutout: 11.1 * IN, depth: 6.5 * IN, disp: 0.1 * FT3, pe: 800 };
+  const at = (subAt, extra = {}) => M.layout({ shape: "rect", type: "ported", w: 34 * IN, h: 16 * IN, d: 18 * IN, t: 0.75 * IN, layers: 1, count: 2, sub, subAt, braceMode: "std", power: 1600, round: true, port: { kind: "slot", w: 2.5 * IN, auto: true, fb: 33, at: "front", pos: "left" }, ...extra });
+  const dirs = { front: "0,0,-1", back: "0,0,1", top: "0,1,0", left: "-1,0,0", right: "1,0,0" }, got = {};
+  for (const f of Object.keys(dirs)) { const L = at(f, f === "left" || f === "right" ? { d: 30 * IN, h: 20 * IN, w: 24 * IN, port: { kind: "slot", w: 2.5 * IN, auto: true, fb: 33, at: "front", pos: f === "left" ? "right" : "left" } } : {}); got[f] = { dir: L.subs.map((s) => s.dir.join()).join(" "), warn: L.warn.join(" / "), note: L.cut.map((c) => c.note || "").join(" ") }; }
+  console.log("subs on each panel:", JSON.stringify(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.dir + (v.warn ? " ! " + v.warn.slice(0, 70) : "")]))));
+  check(Object.entries(dirs).every(([f, d]) => got[f].dir === `${d} ${d}` && !/fit|runs into/.test(got[f].warn)), "subs on the front, the back, the top, or either side: placed there, firing out of it");
+  check(["back", "top", "left", "right"].every((f) => /cut 2 holes for the subs/.test(got[f].note)), "the cut list: the subs' holes on the panel they go on");
+  const wedge = M.layout({ ...at("top").B, shape: "wedge", type: "sealed", w: 34 * IN, h: 16 * IN, d: 18 * IN, dt: 12 * IN, t: 0.75 * IN, layers: 1, count: 1, sub, subAt: "top", braceMode: "std", power: 800, round: true, port: {} });
+  const sideTight = at("left");
+  check(wedge.subs.every((s) => s.dir.join() === "0,0,-1") && /On a wedge the subs go on the front/.test(wedge.warn.join()) && /fit on the left side/.test(sideTight.warn.join()), "a wedge keeps them on the front (and says so); too little room on a panel: said so");
+  const deep = M.layout({ shape: "rect", type: "sealed", w: 30 * IN, h: 8 * IN, d: 24 * IN, t: 0.75 * IN, layers: 1, count: 1, sub, subAt: "top", braceMode: "std", power: 800, round: true, port: {} });
+  check(/deeper .* than the box is tall inside, on the top/.test(deep.warn.join()), "a sub deeper than the room behind its panel: said so");
+}
 console.log(failed ? "FAIL" : "box: all ok");
 process.exit(failed ? 1 : 0);
