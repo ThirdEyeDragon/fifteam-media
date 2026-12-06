@@ -8,6 +8,8 @@
 //   /delete-post, /delete-comment   take one down (a comment goes with its replies)
 //   /purge <user>      every post and comment of theirs, gone
 //   /clear-profile <user>   their picture, about me and setup removed, and no new picture shown until /allow-picture
+//   /lookup <user>     one person: username, phone id, account email, online or last seen, banned or not (and why),
+//                      Premium, Supporter, /download, streaming, tags. (Passwords: never; Firebase keeps none readable.)
 //   /devices           every phone that has used the app (the last half year), with its device; the full list as a file
 //   /tag-member, /tag-founder, /tag-developer, /tag-advertiser <user>   the gradient tag next to their name (remove: True
 //                              takes it off). (FifTeam Premium shows by itself for anyone with Premium.)
@@ -63,6 +65,7 @@ export const COMMANDS = [
   { name: "tag-advertiser", description: "Give someone the FifTeam Advertiser tag", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take the tag off instead", required: false }] },
   { name: "tags", description: "Who has which FifTeam tag", type: 1 },
   { name: "accounts", description: "Every FifTeam account: email, username, phone, online or last seen", type: 1 },
+  { name: "lookup", description: "Look someone up: username, email, online or not, banned or not", type: 1, options: [{ type: 3, name: "user", description: "Their username, phone id or email", required: true, autocomplete: true }] },
   { name: "ban-email", description: "Ban an account by its email (every phone signed in to it)", type: 1, options: [{ type: 3, name: "email", description: "The account's email", required: true, autocomplete: true }] },
   { name: "unban-email", description: "Lift an account's ban", type: 1, options: [{ type: 3, name: "email", description: "The account's email", required: true, autocomplete: true }] },
   { name: "listings", description: "The latest Audio Market listings (or one user's), with their ids", type: 1, options: [{ type: 3, name: "user", description: "Only this user's", required: false, autocomplete: true }] },
@@ -449,6 +452,39 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
       ...rows.map((r) => [r.a.email, r.name, r.device, r.v, iso(r.seen || r.a.last), iso(r.a.created), r.a.verified ? "yes" : "no", r.ban ? "yes" : "", r.a.uid].join("\t"))].join("\n") + "\n";
     return { text: text.length > 1990 ? text.slice(0, text.lastIndexOf("\n", 1900)) + "\n-# …the rest are in the attached list." : text, file: { name: "fifteam-accounts.txt", data: file } };
   }
+  /** One person, by username, phone id or account email: every phone that's theirs, each with its account email,
+   * online or last seen, device and app version, banned or not (by phone or by email, with the reason), and what they
+   * have (Premium, Supporter, saving songs, streaming, tags). */
+  async function cmdLookup(target) {
+    const t = String(target || "").trim();
+    if (!t) return "Who? Give a username, a phone id or an email.";
+    const [all, accts, mod, n] = await Promise.all([people(), allAccounts().catch(() => []), readStore("mod", "mod.json").then((d) => d || {}), notes.get().catch(() => ({}))]);
+    const byPhone = {}; for (const a of accts) if (a.uid) byPhone[a.uid] = a;
+    let phones = resolve(t, all);
+    const byEmail = /@/.test(t) ? accts.filter((a) => a.email === t.toLowerCase()) : [];
+    for (const a of byEmail) if (a.uid && !phones.includes(a.uid)) phones.push(a.uid);
+    if (!phones.length && !byEmail.length) {
+      const low = t.toLowerCase(), near = Object.entries(all).filter(([, v]) => (v.name || "").toLowerCase().includes(low)).slice(0, 5).map(([, v]) => `**${clean(v.name)}**`);
+      return `Nobody goes by **${clean(t)}**.${near.length ? ` Close: ${near.join(", ")}.` : " Try /online or /accounts."}`;
+    }
+    const bans = obj(mod.bans), emailBans = obj(mod.emails), prem = obj(mod.premium), sup = obj(mod.supporter), dl = obj(mod.dl), stream = obj(mod.stream), badges = obj(mod.badges);
+    const now = Date.now(), out = [];
+    const rows = phones.map((p) => ({ p, v: all[p] || {}, a: byPhone[p] || null }));
+    for (const a of byEmail) if (!a.uid) rows.push({ p: "", v: {}, a });
+    for (const { p, v, a } of rows) {
+      const banP = p && bans[p], banE = a && emailBans[await fingerprint(a.email)];
+      const seen = +v.at || 0, online = seen && now - seen < ONLINE_MS;
+      const has = [prem[p] && "Premium", sup[p] && "Supporter", dl[p] && "can save songs (/download)", stream[p] && "can go live", ...(Array.isArray(badges[p]) ? badges[p].map((b) => TAG_NAMES[b] || b) : [])].filter(Boolean);
+      out.push([
+        `**${clean(v.name || "(no username yet)")}**${p ? ` · \`${p}\`` : ""}`,
+        `• **Status:** ${online ? "online now" : seen ? `offline, last seen ${ago(seen)}` : a && a.last ? `offline, signed in ${ago(a.last)}` : "never seen online"}${v.device ? ` · ${clean(v.device, 60)}` : ""}${v.v ? ` · v${clean(v.v)}` : ""}`,
+        `• **Banned:** ${banP ? `yes, ${ago(banP.at)}${n[p] && n[p].why ? ` (${clean(n[p].why)})` : ""}` : banE ? "yes (their email is banned)" : "no"}`,
+        `• **Email:** ${a ? `\`${String(a.email).replace(/`/g, "").slice(0, 80)}\`${a.verified ? "" : " (not confirmed yet)"}${a.created ? ` · joined ${ago(a.created)}` : ""}` : "no account email on file for this phone"}`,
+        has.length ? `• **Has:** ${has.join(", ")}` : "",
+      ].filter(Boolean).join("\n"));
+    }
+    return [...out.slice(0, 6), out.length > 6 ? `-# …and ${out.length - 6} more phones.` : "", "-# Passwords can't be looked up: Firebase never keeps them readable, only scrambled."].filter(Boolean).join("\n\n").slice(0, 1990);
+  }
   async function cmdBanEmail(email, ban, by) {
     email = String(email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "That isn't an email address.";
@@ -624,6 +660,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         : name === "posts" ? await cmdPosts(v("user")) : name === "comments" ? await cmdComments(v("user"))
         : name === "delete-post" ? await cmdDeletePost(v("post")) : name === "delete-comment" ? await cmdDeleteComment(v("comment"))
         : name === "devices" ? await cmdDevices(v("user")) : name === "tags" ? await cmdTags()
+        : name === "lookup" ? await cmdLookup(v("user"))
         : name === "accounts" ? await cmdAccounts() : name === "ban-email" ? await cmdBanEmail(v("email"), true, who.id) : name === "unban-email" ? await cmdBanEmail(v("email"), false)
         : name === "listings" ? await cmdListings(v("user")) : name === "delete-listing" ? await cmdDeleteListing(v("listing"))
         : name === "tag-member" ? await cmdTag("member", v("user"), v("remove")) : name === "tag-founder" ? await cmdTag("founder", v("user"), v("remove")) : name === "tag-developer" ? await cmdTag("dev", v("user"), v("remove"))

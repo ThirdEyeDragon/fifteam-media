@@ -424,6 +424,26 @@ try {
     console.log("/ban-free:", dry.slice(0, 140), "| confirmed:", go.slice(0, 140), "| banned:", Object.keys(bans).join(", "));
     check(/would ban \*\*\d+\*\*/.test(dry) && !dryBans[alice], "/ban-free without confirm: only says how many, bans nobody");
     check(!!(bans[alice] && bans[alice].bulk && !bans[ben]), "/ban-free confirm:True: everyone but Premium banned (Alice), Premium kept (Ben)");
+    // /lookup: one person (Alice is banned by /ban-free just now; Ben has Premium): username, email, online, banned
+    {
+      const seal = async (email) => {
+        const pub = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: botKey.x, y: botKey.y, ext: true }, { name: "ECDH", namedCurve: "P-256" }, false, []);
+        const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+        const key = await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, eph.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+        const jwk = await crypto.subtle.exportKey("jwk", eph.publicKey), iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(email)));
+        return JSON.stringify({ k: `${jwk.x}.${jwk.y}`, iv: b64u(iv), c: b64u(ct) });
+      };
+      const ac = (await stores("accounts")).accounts;
+      await put("accounts", ac.v, { v: 1, a: { ...o(ac.d.a), fpben: { e: await seal("ben@test.invalid"), ok: 1, u: ben, c: Date.now() - 86400e3, at: Date.now() }, fpalice: { e: await seal("alice@test.invalid"), ok: 1, u: alice, c: Date.now() - 2 * 86400e3, at: Date.now() - 3600e3 } } });
+      const pr = (await stores("presence")).presence;
+      await put("presence", pr.v, { ...o(pr.d), on: { ...o(pr.d.on), [ben]: { n: "Ben", d: "iPhone (Safari)", v: "2.76", at: Date.now() }, [alice]: { n: "Alice", d: "Android (Chrome)", v: "2.75", at: Date.now() - 3 * 3600e3 } } });
+      const lb = await say("lookup", [{ name: "user", value: "Ben" }]), la = await say("lookup", [{ name: "user", value: "alice@test.invalid" }]), ln = await say("lookup", [{ name: "user", value: "nobody-here" }]);
+      console.log("/lookup Ben:", lb.replace(/\n/g, " / ").slice(0, 400));
+      console.log("/lookup alice's email:", la.replace(/\n/g, " / ").slice(0, 400), "| nobody:", ln.slice(0, 80));
+      check(/\*\*Ben\*\*/.test(lb) && lb.includes(ben) && /Status:\*\* online now/.test(lb) && /Banned:\*\* no/.test(lb) && lb.includes("ben@test.invalid") && /Premium/.test(lb) && /Passwords can't be looked up/.test(lb) && !/alice/i.test(lb), "/lookup by username: username, phone id, online, not banned, email, Premium");
+      check(/\*\*Alice\*\*/.test(la) && /Status:\*\* offline, last seen 3 h ago/.test(la) && /Banned:\*\* yes/.test(la) && la.includes("alice@test.invalid") && /^Nobody goes by/.test(ln), "/lookup by email: offline (last seen), banned; somebody unknown: said so");
+    }
     // /download: who may save songs as files
     const dlOn = await say("download", [{ name: "user", value: ben }]);
     const dlList = await say("downloaders");
