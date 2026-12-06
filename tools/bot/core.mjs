@@ -10,6 +10,7 @@
 //   /clear-profile <user>   their picture, about me and setup removed, and no new picture shown until /allow-picture
 //   /lookup <user>     one person: username, phone id, account email, online or last seen, banned or not (and why),
 //                      Premium, Supporter, /download, streaming, tags. (Passwords: never; Firebase keeps none readable.)
+//                      send_reset:True emails them Firebase's link to set a new password.
 //   /devices           every phone that has used the app (the last half year), with its device; the full list as a file
 //   /tag-member, /tag-founder, /tag-developer, /tag-advertiser <user>   the gradient tag next to their name (remove: True
 //                              takes it off). (FifTeam Premium shows by itself for anyone with Premium.)
@@ -65,7 +66,7 @@ export const COMMANDS = [
   { name: "tag-advertiser", description: "Give someone the FifTeam Advertiser tag", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take the tag off instead", required: false }] },
   { name: "tags", description: "Who has which FifTeam tag", type: 1 },
   { name: "accounts", description: "Every FifTeam account: email, username, phone, online or last seen", type: 1 },
-  { name: "lookup", description: "Look someone up: username, email, online or not, banned or not", type: 1, options: [{ type: 3, name: "user", description: "Their username, phone id or email", required: true, autocomplete: true }] },
+  { name: "lookup", description: "Look someone up: username, email, online or not, banned or not", type: 1, options: [{ type: 3, name: "user", description: "Their username, phone id or email", required: true, autocomplete: true }, { type: 5, name: "send_reset", description: "Email them a link to set a new password", required: false }] },
   { name: "ban-email", description: "Ban an account by its email (every phone signed in to it)", type: 1, options: [{ type: 3, name: "email", description: "The account's email", required: true, autocomplete: true }] },
   { name: "unban-email", description: "Lift an account's ban", type: 1, options: [{ type: 3, name: "email", description: "The account's email", required: true, autocomplete: true }] },
   { name: "listings", description: "The latest Audio Market listings (or one user's), with their ids", type: 1, options: [{ type: 3, name: "user", description: "Only this user's", required: false, autocomplete: true }] },
@@ -89,9 +90,10 @@ export const COMMANDS = [
  *   notes     { get(): {phone: {why, by}}, set(obj) }  why each ban was made (kept with the bot, never in a store)
  *   token     the bot's token (renews file links in bulk; optional)
  *   log       (...text)
+ *   authApi   Firebase's accounts service (for the password reset emails)
  *   stores    (online) the server's stores: { read(k), change(k, fn), put(k, d), premiumAsks(), premiumDone(phones) };
  *             without it, the store messages are read and written directly */
-export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores = null }) {
+export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores = null, authApi = "https://identitytoolkit.googleapis.com/v1/accounts:" }) {
   const HOOK = `${API}/webhooks/${cfg.hook}/${atob(cfg.key).split("").reverse().join("")}`;
   async function hook(path, opt = {}) {
     for (let i = 0; i < 5; i++) {
@@ -455,7 +457,14 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   /** One person, by username, phone id or account email: every phone that's theirs, each with its account email,
    * online or last seen, device and app version, banned or not (by phone or by email, with the reason), and what they
    * have (Premium, Supporter, saving songs, streaming, tags). */
-  async function cmdLookup(target) {
+  /** Firebase's own "reset your password" email, to an account's address: they tap its link and pick a new password. */
+  async function sendReset(email) {
+    const key = cfg.firebase && cfg.firebase.apiKey;
+    if (!key) throw new Error("the app's Firebase settings aren't there");
+    const r = await fetch(`${authApi}sendOobCode?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestType: "PASSWORD_RESET", email }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || `Firebase said ${r.status}`); }
+  }
+  async function cmdLookup(target, reset) {
     const t = String(target || "").trim();
     if (!t) return "Who? Give a username, a phone id or an email.";
     const [all, accts, mod, n] = await Promise.all([people(), allAccounts().catch(() => []), readStore("mod", "mod.json").then((d) => d || {}), notes.get().catch(() => ({}))]);
@@ -483,7 +492,16 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         has.length ? `• **Has:** ${has.join(", ")}` : "",
       ].filter(Boolean).join("\n"));
     }
-    return [...out.slice(0, 6), out.length > 6 ? `-# …and ${out.length - 6} more phones.` : "", "-# Passwords can't be looked up: Firebase never keeps them readable, only scrambled."].filter(Boolean).join("\n\n").slice(0, 1990);
+    let sent = "";
+    if (reset) {
+      const emails = [...new Set(rows.map((r) => r.a && r.a.email).filter(Boolean))];
+      if (emails.length !== 1) sent = emails.length ? `**No reset sent:** that's ${emails.length} accounts (${emails.map((e) => `\`${e.replace(/`/g, "")}\``).join(", ")}). Look one up by its email and send it again.` : "**No reset sent:** there's no account email on file for them.";
+      else {
+        try { await sendReset(emails[0]); sent = `**Password reset sent** to \`${emails[0].replace(/`/g, "")}\`. They tap the link in it (it may be in spam) and pick a new password, then sign in with it.`; log(`/lookup: reset sent for ${rows[0].p || "an account"}`); }
+        catch (e) { sent = `**Couldn't send the reset:** ${clean(e.message, 120)}`; }
+      }
+    }
+    return [...out.slice(0, 6), out.length > 6 ? `-# …and ${out.length - 6} more phones.` : "", sent, sent ? "" : "-# Passwords can't be looked up (Firebase never keeps them readable). To reset one, run /lookup again with send_reset: True."].filter(Boolean).join("\n\n").slice(0, 1990);
   }
   async function cmdBanEmail(email, ban, by) {
     email = String(email || "").trim().toLowerCase();
@@ -660,7 +678,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         : name === "posts" ? await cmdPosts(v("user")) : name === "comments" ? await cmdComments(v("user"))
         : name === "delete-post" ? await cmdDeletePost(v("post")) : name === "delete-comment" ? await cmdDeleteComment(v("comment"))
         : name === "devices" ? await cmdDevices(v("user")) : name === "tags" ? await cmdTags()
-        : name === "lookup" ? await cmdLookup(v("user"))
+        : name === "lookup" ? await cmdLookup(v("user"), !!v("send_reset"))
         : name === "accounts" ? await cmdAccounts() : name === "ban-email" ? await cmdBanEmail(v("email"), true, who.id) : name === "unban-email" ? await cmdBanEmail(v("email"), false)
         : name === "listings" ? await cmdListings(v("user")) : name === "delete-listing" ? await cmdDeleteListing(v("listing"))
         : name === "tag-member" ? await cmdTag("member", v("user"), v("remove")) : name === "tag-founder" ? await cmdTag("founder", v("user"), v("remove")) : name === "tag-developer" ? await cmdTag("dev", v("user"), v("remove"))

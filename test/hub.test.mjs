@@ -84,12 +84,14 @@ function multipart(body, ctype) {
   }
   return parts;
 }
+const resets = [];
 const cfg = { hook: HOOK, key: Buffer.from(TOKEN.split("").reverse().join("")).toString("base64"), ...IDS, auth: "x.y", firebase: { apiKey: "k", projectId: PROJECT }, push: vapidPub, api: WK };
 const srv = createServer((req, res) => {
   const chunks = []; req.on("data", (c) => chunks.push(c)); req.on("end", () => {
     const body = Buffer.concat(chunks), u = new URL(req.url, ST), send = (code, obj, type = "application/json") => { res.writeHead(code, { "Content-Type": type }); res.end(typeof obj === "string" || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj)); };
     if (u.pathname === "/config.json") return send(200, cfg);
     if (u.pathname === "/jwks") return send(200, { keys: [jwk] });
+    if (u.pathname === "/auth/sendOobCode") { resets.push({ key: u.searchParams.get("key"), ...JSON.parse(body.toString()) }); return send(200, { email: "x" }); }
     if (u.pathname.startsWith("/cdn/")) { const f = files.get(u.pathname.slice(4)); return f ? send(200, f, "application/octet-stream") : send(404, "no"); }
     if (u.pathname.startsWith("/push/")) { pushes.push({ to: u.pathname.slice(6), headers: req.headers, body }); return send(u.pathname.endsWith("gone") ? 410 : 201, ""); }
     if (u.pathname === "/api/v10/attachments/refresh-urls") { const { attachment_urls } = JSON.parse(body.toString()); return send(200, { refreshed_urls: attachment_urls.map((x) => ({ original: x, refreshed: x.replace(/ex=[0-9a-f]+/, "ex=" + Math.floor(Date.now() / 1000 + 86400).toString(16)) })) }); }
@@ -119,7 +121,7 @@ writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "wo
 const songBytes = Buffer.alloc(300000); songBytes.write("fLaC"); for (let i = 4; i < songBytes.length; i++) songBytes[i] = (i * 31) & 255;
 writeFileSync(join(dir, "test-song.flac"), songBytes);
 execSync(`npx -y wrangler@4 r2 object put fifteam-songs/test-song.flac --file test-song.flac --content-type audio/flac --local --persist-to "${join(dir, "state")}"`, { cwd: dir, stdio: "ignore" });
-writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `REPLY_API=${ST}/api/v10`, `BOT_TOKEN=test`, `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`].join("\n") + "\n");
+writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `FIREBASE_AUTH=${ST}/auth/`, `REPLY_API=${ST}/api/v10`, `BOT_TOKEN=test`, `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`].join("\n") + "\n");
 const dev = spawn("npx", ["-y", "wrangler@4", "dev", "--port", String(W), "--ip", "127.0.0.1", "--persist-to", join(dir, "state"), "--test-scheduled"], { cwd: dir, shell: true, stdio: ["ignore", "pipe", "pipe"] });
 let out = ""; dev.stdout.on("data", (d) => (out += d)); dev.stderr.on("data", (d) => (out += d));
 const api = (path, opt = {}) => fetch(WK + path, opt);
@@ -442,6 +444,9 @@ try {
       console.log("/lookup Ben:", lb.replace(/\n/g, " / ").slice(0, 400));
       console.log("/lookup alice's email:", la.replace(/\n/g, " / ").slice(0, 400), "| nobody:", ln.slice(0, 80));
       check(/\*\*Ben\*\*/.test(lb) && lb.includes(ben) && /Status:\*\* online now/.test(lb) && /Banned:\*\* no/.test(lb) && lb.includes("ben@test.invalid") && /Premium/.test(lb) && /Passwords can't be looked up/.test(lb) && !/alice/i.test(lb), "/lookup by username: username, phone id, online, not banned, email, Premium");
+      const lr = await say("lookup", [{ name: "user", value: "Ben" }, { name: "send_reset", value: true }]);
+      console.log("/lookup send_reset:", lr.split("\n").slice(-1)[0].slice(0, 200), "|", JSON.stringify(resets));
+      check(/Password reset sent\*\* to `ben@test.invalid`/.test(lr) && resets.length === 1 && resets[0].requestType === "PASSWORD_RESET" && resets[0].email === "ben@test.invalid" && resets[0].key === "k" && !/reset/i.test(lb.split("Passwords")[0]), "/lookup send_reset: Firebase's reset email to their account's address (only when asked)");
       check(/\*\*Alice\*\*/.test(la) && /Status:\*\* offline, last seen 3 h ago/.test(la) && /Banned:\*\* yes/.test(la) && la.includes("alice@test.invalid") && /^Nobody goes by/.test(ln), "/lookup by email: offline (last seen), banned; somebody unknown: said so");
     }
     // /download: who may save songs as files

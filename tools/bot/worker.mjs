@@ -85,7 +85,7 @@ async function botFor(env) {
     premiumAsks: () => hub.premiumAsks(), premiumDone: (phones) => hub.premiumDone(phones), tellPayments: (text) => hub.tellPayments(text),
     endStreamsOf: (phones) => hub.endStreamsOf(phones), streams: () => hub.streamList(),
   };
-  const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a) });
+  const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a), ...(env.FIREBASE_AUTH ? { authApi: env.FIREBASE_AUTH } : {}) });
   made = { at: Date.now(), bot };
   return bot;
 }
