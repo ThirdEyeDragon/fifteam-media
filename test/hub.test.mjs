@@ -28,6 +28,7 @@ const store = (id, name, data) => msgs.set(id, { id, attachments: [attach(id, na
 const read = (id) => { const a = msgs.get(id).attachments[0]; return JSON.parse(files.get(new URL(a.url).pathname).toString()); };
 const IDS = { index: "900000000000000001", dm: "900000000000000002", meta: "900000000000000003", presence: "900000000000000004", mod: "900000000000000005", links: "900000000000000006", market: "900000000000000007", accounts: "900000000000000008" };
 const alice = "alicephone1", ben = "benphone001";
+const cara = "caraphone01";
 const post1 = "900000000000000100", pic = "900000000000000200";
 store(IDS.index, "feed.json", { v: 1, posts: [{ id: post1, at: Date.now() - 60e3, user: "Alice", by: alice, text: "my rebass", likes: [], comments: [], image: true }], profiles: { [alice]: { name: "Alice", at: 1 }, [ben]: { name: "Ben", at: 1 } } });
 store(IDS.dm, "dm.json", { v: 1, msgs: [] });
@@ -426,6 +427,15 @@ try {
     console.log("/ban-free:", dry.slice(0, 140), "| confirmed:", go.slice(0, 140), "| banned:", Object.keys(bans).join(", "));
     check(/would ban \*\*\d+\*\*/.test(dry) && !dryBans[alice], "/ban-free without confirm: only says how many, bans nobody");
     check(!!(bans[alice] && bans[alice].bulk && !bans[ben]), "/ban-free confirm:True: everyone but Premium banned (Alice), Premium kept (Ben)");
+    // the server remembers (hashed) the IP each account first reached it from, so alts made from the same connection show
+    {
+      const ipTick = (phone, ip) => api("/v1/song/ticket", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip }, body: JSON.stringify({ tk: idToken(phone), fs: [] }) });
+      await ipTick(ben, "203.0.113.7");
+      await ipTick(alice, "203.0.113.7");   // Alice from the very same IP as Ben: a likely alt
+      await ipTick(cara, "198.51.100.9");    // Cara from a different IP
+      const m = await (await api("/v1/stores?k=mod")).json();   // (a read, to let the earlier writes settle)
+      void m;
+    }
     // /lookup: one person (Alice is banned by /ban-free just now; Ben has Premium): username, email, online, banned
     {
       const seal = async (email) => {
@@ -443,7 +453,10 @@ try {
       const lb = await say("lookup", [{ name: "user", value: "Ben" }]), la = await say("lookup", [{ name: "user", value: "alice@test.invalid" }]), ln = await say("lookup", [{ name: "user", value: "nobody-here" }]);
       console.log("/lookup Ben:", lb.replace(/\n/g, " / ").slice(0, 400));
       console.log("/lookup alice's email:", la.replace(/\n/g, " / ").slice(0, 400), "| nobody:", ln.slice(0, 80));
-      check(/\*\*Ben\*\*/.test(lb) && lb.includes(ben) && /Status:\*\* online now/.test(lb) && /Banned:\*\* no/.test(lb) && lb.includes("ben@test.invalid") && /Premium/.test(lb) && /Passwords can't be looked up/.test(lb) && !/alice/i.test(lb), "/lookup by username: username, phone id, online, not banned, email, Premium");
+      const lc = await say("lookup", [{ name: "user", value: cara }]);
+      console.log("/lookup IP — Ben:", (lb.match(/Same IP as:[^\n]*/) || [""])[0].slice(0, 160), "| Cara:", (lc.match(/Same IP as:[^\n]*/) || [""])[0].slice(0, 120));
+      check(/Same IP as:\*\* \*\*Alice\*\* \(`alicephone1`\)/.test(lb) && /Same IP as:\*\* no other account/.test(lc), "/lookup: two accounts made from the same IP are flagged as each other's alt; one from a different IP isn't");
+      check(/\*\*Ben\*\*/.test(lb) && lb.includes(ben) && /Status:\*\* online now/.test(lb) && /Banned:\*\* no/.test(lb) && lb.includes("ben@test.invalid") && /Premium/.test(lb) && /Passwords can't be looked up/.test(lb) && !/alice@/i.test(lb), "/lookup by username: username, phone id, online, not banned, email, Premium");
       const lr = await say("lookup", [{ name: "user", value: "Ben" }, { name: "send_reset", value: true }]);
       console.log("/lookup send_reset:", lr.split("\n").slice(-1)[0].slice(0, 200), "|", JSON.stringify(resets));
       check(/Password reset sent\*\* to `ben@test.invalid`/.test(lr) && resets.length === 1 && resets[0].requestType === "PASSWORD_RESET" && resets[0].email === "ben@test.invalid" && resets[0].key === "k" && !/reset/i.test(lb.split("Passwords")[0]), "/lookup send_reset: Firebase's reset email to their account's address (only when asked)");

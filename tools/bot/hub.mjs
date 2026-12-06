@@ -674,6 +674,31 @@ export class Hub extends DurableObject {
     this.toPhone(other, { t: "seen", by: me, l: l || "", at: d[k] });
     return { status: 200 };
   }
+  /** The IP an account first reached the server from (hashed by the worker, never the real address): kept once, so two
+   * accounts made from the same connection can be spotted (their likely alts). Only the first IP is indexed, so a later
+   * shared network (a cafe, say) doesn't link unrelated people. */
+  async noteIp(phone, h) {
+    if (!PHONE.test(phone) || typeof h !== "string" || !/^[0-9a-f]{8,64}$/.test(h)) return;
+    const key = "ip:" + phone, now = Date.now();
+    let cur = await this.ctx.storage.get(key);
+    if (!cur) {
+      cur = { h, first: now, at: now };
+      await this.ctx.storage.put(key, cur);
+      const rk = "ipa:" + h, list = arr(await this.ctx.storage.get(rk));
+      if (!list.includes(phone)) { list.push(phone); await this.ctx.storage.put(rk, list.slice(-500)); }
+    } else if (now - (cur.at || 0) > 3600e3) { cur.at = now; await this.ctx.storage.put(key, cur); }
+  }
+  /** For each phone: the other accounts that first reached the server from the same IP, and when this one did. */
+  async ipMatches(phones) {
+    const out = {};
+    for (const phone of arr(phones).slice(0, 20)) {
+      if (!PHONE.test(phone)) continue;
+      const cur = await this.ctx.storage.get("ip:" + phone);
+      if (!cur) { out[phone] = null; continue; }
+      out[phone] = { first: cur.first || 0, others: arr(await this.ctx.storage.get("ipa:" + cur.h)).filter((p) => p !== phone) };
+    }
+    return out;
+  }
   /** Messages this account has deleted for itself (the newest 4000): adds these, gives them all. */
   async dmHide(me, add) {
     if (!PHONE.test(me)) return [];

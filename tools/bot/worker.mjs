@@ -84,6 +84,7 @@ async function botFor(env) {
     put: async (k, d) => { await hub.write(k, null, JSON.stringify(d), "bot"); },
     premiumAsks: () => hub.premiumAsks(), premiumDone: (phones) => hub.premiumDone(phones), tellPayments: (text) => hub.tellPayments(text),
     endStreamsOf: (phones) => hub.endStreamsOf(phones), streams: () => hub.streamList(),
+    ipMatches: (phones) => hub.ipMatches(phones),
   };
   const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a), ...(env.FIREBASE_AUTH ? { authApi: env.FIREBASE_AUTH } : {}) });
   made = { at: Date.now(), bot };
@@ -91,6 +92,15 @@ async function botFor(env) {
 }
 /** Proof of the phone's account (a Firebase ID token): its phone id. */
 async function phoneOf(env, tk) { return (await accountOf(env, tk)).phone; }
+// (the client's IP, scrambled with a key so the real address is never kept or shown: only sameness can be seen)
+let ipK = null;
+async function ipHash(env, ip) {
+  ipK = ipK || (await crypto.subtle.importKey("raw", new TextEncoder().encode("fifteam-ip|" + (env.BOT_TOKEN || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]));
+  const mac = await crypto.subtle.sign("HMAC", ipK, new TextEncoder().encode(String(ip).trim()));
+  return [...new Uint8Array(mac).slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const clientIp = (req) => req.headers.get("CF-Connecting-IP") || (req.headers.get("X-Forwarded-For") || "").split(",")[0].trim() || "";
+async function noteIp(env, req, phone) { try { const ip = clientIp(req); if (phone && ip) await hubOf(env).noteIp(phone, await ipHash(env, ip)); } catch {} }
 async function accountOf(env, tk) { const c = await config(env); return checkIdToken(tk, c.firebase.projectId, env.FIREBASE_JWKS); }
 
 async function app(req, env, url) {
@@ -125,6 +135,7 @@ async function app(req, env, url) {
   if (path === "/v1/push" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
     let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
+    await noteIp(env, req, phone);
     try { await hub.subscribe(phone, b.sub, b.prefs); } catch (e) { return json({ error: e.message }, 400, true); }
     return json({ ok: true }, 200, true);
   }
@@ -155,6 +166,7 @@ async function app(req, env, url) {
     const b = await req.json().catch(() => ({}));
     let acc; try { acc = await accountOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
     if (!acc.uid) return json({ error: "account" }, 401, true);
+    await noteIp(env, req, acc.phone);
     return json(await hub.dmKeys(acc.uid, b.add), 200, true);
   }
   // the library on every device (the account's own list and key)
@@ -184,6 +196,7 @@ async function app(req, env, url) {
   if (path === "/v1/song/ticket" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
     let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
+    await noteIp(env, req, phone);
     if (!env.SONGS) return json({ urls: {} }, 200, true);
     const mod = (await hubOf(env).readOne("mod")) || {};
     if (mod.bans && typeof mod.bans === "object" && mod.bans[phone]) return json({ error: "banned" }, 403, true);

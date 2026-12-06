@@ -9,7 +9,9 @@
 //   /purge <user>      every post and comment of theirs, gone
 //   /clear-profile <user>   their picture, about me and setup removed, and no new picture shown until /allow-picture
 //   /lookup <user>     one person: username, phone id, account email, online or last seen, banned or not (and why),
-//                      Premium, Supporter, /download, streaming, tags. (Passwords: never; Firebase keeps none readable.)
+//                      Premium, Supporter, /download, streaming, tags, and any other account made from the same IP
+//                      (its likely alt). The real IP is never kept or shown, only whether two accounts share one.
+//                      (Passwords: never; Firebase keeps none readable.)
 //                      send_reset:True emails them Firebase's link to set a new password.
 //   /devices           every phone that has used the app (the last half year), with its device; the full list as a file
 //   /tag-member, /tag-founder, /tag-developer, /tag-advertiser <user>   the gradient tag next to their name (remove: True
@@ -477,6 +479,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
       return `Nobody goes by **${clean(t)}**.${near.length ? ` Close: ${near.join(", ")}.` : " Try /online or /accounts."}`;
     }
     const bans = obj(mod.bans), emailBans = obj(mod.emails), prem = obj(mod.premium), sup = obj(mod.supporter), dl = obj(mod.dl), stream = obj(mod.stream), badges = obj(mod.badges);
+    const ipm = stores && stores.ipMatches ? await stores.ipMatches(phones).catch(() => null) : null;
     const now = Date.now(), out = [];
     const rows = phones.map((p) => ({ p, v: all[p] || {}, a: byPhone[p] || null }));
     for (const a of byEmail) if (!a.uid) rows.push({ p: "", v: {}, a });
@@ -490,6 +493,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         `• **Banned:** ${banP ? `yes, ${ago(banP.at)}${n[p] && n[p].why ? ` (${clean(n[p].why)})` : ""}` : banE ? "yes (their email is banned)" : "no"}`,
         `• **Email:** ${a ? `\`${String(a.email).replace(/`/g, "").slice(0, 80)}\`${a.verified ? "" : " (not confirmed yet)"}${a.created ? ` · joined ${ago(a.created)}` : ""}` : "no account email on file for this phone"}`,
         has.length ? `• **Has:** ${has.join(", ")}` : "",
+        !ipm ? "" : ipm[p] && ipm[p].others.length ? `• **Same IP as:** ${ipm[p].others.slice(0, 8).map((o) => `**${clean((all[o] && all[o].name) || "unknown")}** (\`${o}\`)`).join(", ")}${ipm[p].others.length > 8 ? ` +${ipm[p].others.length - 8} more` : ""} — possible alt`.slice(0, 400) : "• **Same IP as:** no other account",
       ].filter(Boolean).join("\n"));
     }
     let sent = "";
