@@ -2,7 +2,9 @@
 // Lube by Mr FifTeam in three ranges, in Rebassed on every fresh copy of the app, each a sweep only within its range, with
 // its cover; they can't be removed, come back if they're gone, and are never sent up to an account.
 import { browser } from "./cdp.mjs";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync } from "node:fs";
+// (the Springsteen 23-32 file's size, as the app lists it)
+const nycSize = +readFileSync(new URL("../js/builtins.js", import.meta.url), "utf8").match(/builtin-nyc-23".*?size: (\d+)/)[1];
 const OUT = process.argv[2];
 const b = await browser();
 let fails = 0; const check = (ok, w) => { console.log(`  ${ok ? "ok" : "FAIL"}: ${w}`); if (!ok) fails++; };
@@ -117,7 +119,7 @@ await b.ev(`new Promise((r) => { document.querySelector('#lib-list .item[data-id
 let saved = null; for (let i = 0; i < 40 && !(saved = JSON.parse(await b.ev(`JSON.stringify(window.__saved)`))); i++) await b.sleep(500);
 await b.ev(`(localStorage.removeItem('fifteam-test-files'), 1)`);
 console.log("library menu:", noSave, "|| with /download:", withSave, "|| saved:", JSON.stringify(saved));
-check(!/Save to phone/.test(noSave) && /Save to phone/.test(withSave) && saved && saved.name === "Springsteen (Rebass 23-32Hz -5dB).flac" && saved.head === "fLaC" && saved.size === 32385411, "Library: Save to phone only for people given /download, and it saves the whole lossless song");
+check(!/Save to phone/.test(noSave) && /Save to phone/.test(withSave) && saved && saved.name === "Springsteen (Rebass 23-32Hz -5dB).flac" && saved.head === "fLaC" && saved.size === nycSize, "Library: Save to phone only for people given /download, and it saves the whole lossless song");
 // never sent up to an account
 const src = await (await fetch("http://127.0.0.1:8123/js/cloud.js")).text();
 check(/!t\.builtin/.test(src), "the account's library sync leaves them out");

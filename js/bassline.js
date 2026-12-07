@@ -619,8 +619,9 @@ export function makeFreqAt(an, plan) {
  * times). Returns { bass (mono, peak 1 at its loudest), peak }.
  */
 export function renderBass(an, plan, sr, length, speed = 1, progress) {
-  const out = new Float32Array(length);
-  if (!an.notes.length) return { bass: out, peak: 0 };
+  // (and quad: the same bass a quarter-turn on, so the mix can start each note where its crests dodge the song's peaks)
+  const out = new Float32Array(length), quad = new Float32Array(length);
+  if (!an.notes.length) return { bass: out, quad, peak: 0 };
   const freqAt = makeFreqAt(an, plan), amp = an.amp, fsA = an.fs, nA = amp.length;
   let ph = 0, peak = 0;
   for (let s = 0; s < length; s++) {
@@ -631,20 +632,20 @@ export function renderBass(an, plan, sr, length, speed = 1, progress) {
     const f = freqAt(u);
     ph += (2 * Math.PI * f) / sr;
     if (ph > 6.283185307179586) ph -= 6.283185307179586;
-    if (e > 0) { const v = Math.sin(ph) * e; out[s] = v; const av = v < 0 ? -v : v; if (av > peak) peak = av; }
+    if (e > 0) { const v = Math.sin(ph) * e; out[s] = v; quad[s] = Math.cos(ph) * e; const av = v < 0 ? -v : v; if (av > peak) peak = av; }
     if (progress && (s & 262143) === 0) progress(s / length);
   }
-  return { bass: out, peak };
+  return { bass: out, quad, peak };
 }
 
 /**
  * Hand-placed notes (Custom notes on the Rebass screen): [{ t, d, f, v }], each on the original song's timeline (t, d in
  * seconds), at its own frequency (f, Hz, as it should sound) and level (v, 0..1). One clean sine per note, faded in and
  * out over a few milliseconds (no clicks); notes that overlap sound together. speed < 1: the slowed song (the same
- * notes at the slowed times, at the frequencies chosen). Returns { bass, peak }.
+ * notes at the slowed times, at the frequencies chosen). Returns { bass, quad, peak } (quad: a quarter-turn on).
  */
 export function renderNotes(notes, sr, length, speed = 1, progress) {
-  const out = new Float32Array(length);
+  const out = new Float32Array(length), quad = new Float32Array(length);
   const A = Math.max(1, Math.round(0.006 * sr)), Rel = Math.max(1, Math.round(0.03 * sr)), TAU = 2 * Math.PI;
   notes.forEach((n, i) => {
     const s0 = Math.max(0, Math.round((n.t / speed) * sr)), s1 = Math.min(length, Math.round(((n.t + n.d) / speed) * sr));
@@ -656,11 +657,12 @@ export function renderNotes(notes, sr, length, speed = 1, progress) {
       let e = k < A ? k / A : 1;
       if (s >= s1) e *= 1 - (s - s1) / Rel;
       out[s] += Math.sin(ph) * e * v;
+      quad[s] += Math.cos(ph) * e * v;
       ph += w; if (ph > TAU) ph -= TAU;
     }
     if (progress && (i & 31) === 0) progress(i / notes.length);
   });
   let peak = 0;
   for (let s = 0; s < length; s++) { const a = out[s] < 0 ? -out[s] : out[s]; if (a > peak) peak = a; }
-  return { bass: out, peak };
+  return { bass: out, quad, peak };
 }

@@ -17,19 +17,19 @@ export const BUILTINS = [
 // (rebassed songs that come as files: its range, how fast, its length and size, and the file)
 // (rebassed songs that come as files, all FLAC (lossless, 16-bit 44.1 kHz stereo): the newest first)
 export const SONGS = [
-  { id: "builtin-freak-18", title: "Freak No More (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/freak-no-more-18-23-slowed.flac", duration: 257.83, size: 30534912, art: "icons/freak-no-more.jpg", order: 4 },
-  { id: "builtin-freak-24", title: "Freak No More (Slowed 90%, Rebass 24-30Hz -5dB)", note: "by Mr FifTeam · 90% · 24–30 Hz", src: "media/freak-no-more-24-30-slowed.flac", duration: 229.18, size: 27893157, art: "icons/freak-no-more.jpg", order: 4 },
-  { id: "builtin-freak-26", title: "Freak No More (Rebass 26-38Hz -5dB)", note: "by Mr FifTeam · 26–38 Hz", src: "media/freak-no-more-26-38.flac", duration: 206.26, size: 25635973, art: "icons/freak-no-more.jpg", order: 4 },
-  { id: "builtin-luft-15", title: "99 Luftballons (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/99-luftballons-15-22-slowed.flac", duration: 285.7, size: 35174064, art: "icons/99-luftballons.jpg", order: 3 },
-  { id: "builtin-luft-23", title: "99 Luftballons (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/99-luftballons-23-33.flac", duration: 228.56, size: 29685583, art: "icons/99-luftballons.jpg", order: 3 },
-  { id: "builtin-luft-26", title: "99 Luftballons (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/99-luftballons-26-40.flac", duration: 228.56, size: 29686136, art: "icons/99-luftballons.jpg", order: 3 },
-  { id: "builtin-pinch-15", title: "Perfect Yung Pinch (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/perfect-yung-pinch-15-22-slowed.flac", duration: 276.9, size: 27099335, art: "icons/perfect-yung-pinch.jpg", order: 2 },
-  { id: "builtin-pinch-23", title: "Perfect Yung Pinch (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/perfect-yung-pinch-23-33.flac", duration: 221.52, size: 23371142, art: "icons/perfect-yung-pinch.jpg", order: 2 },
-  { id: "builtin-pinch-26", title: "Perfect Yung Pinch (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/perfect-yung-pinch-26-40.flac", duration: 221.52, size: 23370895, art: "icons/perfect-yung-pinch.jpg", order: 2 },
-  { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/springsteen-18-23-slowed.flac", duration: 329.24, size: 38029400, art: "icons/now-your-country.jpg", order: 1 },
-  { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/springsteen-23-32.flac", duration: 263.39, size: 32385411, art: "icons/now-your-country.jpg", order: 1 },
-  { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/springsteen-28-36.flac", duration: 263.39, size: 32383275, art: "icons/now-your-country.jpg", order: 1 },
-].map((b) => ({ ...b, artist: "Mr FifTeam", bv: 3, q: { lossless: true, codec: "FLAC", bits: 16, rate: 44100, ch: 2 } }));
+  { id: "builtin-freak-18", title: "Freak No More (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/freak-no-more-18-23-slowed-v4.flac", duration: 257.83, size: 30094016, art: "icons/freak-no-more.jpg", order: 4 },
+  { id: "builtin-freak-24", title: "Freak No More (Slowed 90%, Rebass 24-30Hz -5dB)", note: "by Mr FifTeam · 90% · 24–30 Hz", src: "media/freak-no-more-24-30-slowed-v4.flac", duration: 229.18, size: 27306742, art: "icons/freak-no-more.jpg", order: 4 },
+  { id: "builtin-freak-26", title: "Freak No More (Rebass 26-38Hz -5dB)", note: "by Mr FifTeam · 26–38 Hz", src: "media/freak-no-more-26-38-v4.flac", duration: 206.26, size: 25062738, art: "icons/freak-no-more.jpg", order: 4 },
+  { id: "builtin-luft-15", title: "99 Luftballons (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/99-luftballons-15-22-slowed-v4.flac", duration: 285.7, size: 33769969, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-luft-23", title: "99 Luftballons (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/99-luftballons-23-33-v4.flac", duration: 228.56, size: 28453310, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-luft-26", title: "99 Luftballons (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/99-luftballons-26-40-v4.flac", duration: 228.56, size: 28064999, art: "icons/99-luftballons.jpg", order: 3 },
+  { id: "builtin-pinch-15", title: "Perfect Yung Pinch (Slowed 80%, Rebass 15-22Hz -5dB)", note: "by Mr FifTeam · 80% · 15–22 Hz", src: "media/perfect-yung-pinch-15-22-slowed-v4.flac", duration: 276.9, size: 24411179, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-pinch-23", title: "Perfect Yung Pinch (Rebass 23-33Hz -5dB)", note: "by Mr FifTeam · 23–33 Hz", src: "media/perfect-yung-pinch-23-33-v4.flac", duration: 221.52, size: 21474180, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-pinch-26", title: "Perfect Yung Pinch (Rebass 26-40Hz -5dB)", note: "by Mr FifTeam · 26–40 Hz", src: "media/perfect-yung-pinch-26-40-v4.flac", duration: 221.52, size: 21532822, art: "icons/perfect-yung-pinch.jpg", order: 2 },
+  { id: "builtin-nyc-18", title: "Springsteen (Slowed 80%, Rebass 18-23Hz -5dB)", note: "by Mr FifTeam · 80% · 18–23 Hz", src: "media/springsteen-18-23-slowed-v4.flac", duration: 329.24, size: 34666546, art: "icons/now-your-country.jpg", order: 1 },
+  { id: "builtin-nyc-23", title: "Springsteen (Rebass 23-32Hz -5dB)", note: "by Mr FifTeam · 23–32 Hz", src: "media/springsteen-23-32-v4.flac", duration: 263.39, size: 29634661, art: "icons/now-your-country.jpg", order: 1 },
+  { id: "builtin-nyc-28", title: "Springsteen (Rebass 28-36Hz -5dB)", note: "by Mr FifTeam · 28–36 Hz", src: "media/springsteen-28-36-v4.flac", duration: 263.39, size: 29691680, art: "icons/now-your-country.jpg", order: 1 },
+].map((b) => ({ ...b, artist: "Mr FifTeam", bv: 4, q: { lossless: true, codec: "FLAC", bits: 16, rate: 44100, ch: 2 } }));
 export const isBuiltin = (t) => !!(t && (t.builtin || String(t.id || "").startsWith("builtin-")));
 
 /** The sweep as a WAV file: the frequency glides lo -> hi -> lo every PERIOD seconds (evenly in pitch), the phase

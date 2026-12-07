@@ -108,9 +108,9 @@ function renderCustom(p) {
   const notes = (Array.isArray(p.custom) ? p.custom : []).filter((x) => x && x.d > 0 && x.f >= 8 && x.f <= 400 && x.t >= 0).sort((a, b) => a.t - b.t);
   post("build", 0);
   const n = pr.music[0].length;
-  const { bass, peak } = renderNotes(notes, sr, n, sp, (q) => post("build", q));
+  const { bass, quad, peak } = renderNotes(notes, sr, n, sp, (q) => post("build", q));
   const fs = notes.map((x) => x.f), lo = fs.length ? Math.min(...fs) : p.lo, hi = fs.length ? Math.max(...fs) : p.hi;
-  const { out, stats } = rebassMix(pr.music, bass, peak, sr, { bassDb: p.db, band: [lo, hi], progress: (q) => post("master", q) });
+  const { out, stats } = rebassMix(pr.music, bass, peak, sr, { bassDb: p.db, band: [lo, hi], quad, progress: (q) => post("master", q) });
   // the map for the graphs: the old bass, and the note sounding at each moment
   const frames = an0.f0.length, map = new Float32Array(frames * 3);
   let j = 0;
@@ -147,8 +147,8 @@ function render(p) {
   const plan = planMapping(an0, p.lo, p.hi, sp);
   post("build", 0);
   const n = pr.music[0].length;
-  const { bass, peak } = renderBass(an0, plan, sr, n, sp, (q) => post("build", q));
-  const { out, stats } = rebassMix(pr.music, bass, peak, sr, { bassDb: p.db, band: [p.lo, p.hi], progress: (q) => post("master", q) });
+  const { bass, quad, peak } = renderBass(an0, plan, sr, n, sp, (q) => post("build", q));
+  const { out, stats } = rebassMix(pr.music, bass, peak, sr, { bassDb: p.db, band: [p.lo, p.hi], quad, progress: (q) => post("master", q) });
   // the map for the graphs, on the (slowed) song's own timeline: the old bass and the new
   const frames = an0.f0.length, map = new Float32Array(frames * 3), fAt = makeFreqAt(an0, plan);
   for (let i = 0; i < frames; i++) {

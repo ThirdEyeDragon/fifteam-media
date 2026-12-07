@@ -352,33 +352,170 @@ export function truePeak(chs, near = 0.5) {
   return peak;
 }
 
-/** The smallest value over the last `h` samples (this one included), for every sample (a running deque, linear time). */
-function trailingMin(x, h) {
-  const n = x.length, out = new Float32Array(n), q = new Int32Array(n);
-  let qh = 0, qt = 0;
-  for (let i = 0; i < n; i++) {
-    while (qt > qh && x[q[qt - 1]] >= x[i]) qt--;
-    q[qt++] = i;
-    while (q[qh] <= i - h) qh++;
-    out[i] = x[q[qh]];
+/**
+ * Where the waveform passes `C` between the samples (4x oversampled, as truePeak): [[sample, |peak|, peak], ...], the
+ * worst first (peak with its sign).
+ */
+function overs(chs, C) {
+  const TAPS = 16, phases = [0.25, 0.5, 0.75], found = new Map();
+  const kern = phases.map((p) => {
+    const k = new Float32Array(2 * TAPS);
+    for (let j = 0; j < 2 * TAPS; j++) {
+      const t = j - TAPS + 1 - p;
+      k[j] = (t === 0 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t)) * (0.5 + 0.5 * Math.cos((Math.PI * t) / (TAPS + 0.5)));
+    }
+    return k;
+  });
+  const near = C * 0.7;
+  for (const x of chs) {
+    const n = x.length;
+    for (let i = 0; i < n; i++) {
+      let a = Math.abs(x[i]), v = x[i];
+      if (a < near) continue;
+      for (const k of kern) {
+        let acc = 0;
+        for (let j = 0; j < 2 * TAPS; j++) { const idx = i + j - TAPS + 1; if (idx >= 0 && idx < n) acc += x[idx] * k[j]; }
+        if (Math.abs(acc) > a) { a = Math.abs(acc); v = acc; }
+      }
+      if (a > C && !(found.has(i) && found.get(i)[0] >= a)) found.set(i, [a, v]);
+    }
   }
-  return out;
+  return [...found].map(([i, [a, v]]) => [i, a, v]).sort((p, q) => q[1] - p[1]);
+}
+
+/** The song's level beside the bass: the gain for each sample that keeps |g m + b| <= C in every channel (0..1). */
+function roomFor(music, b, C) {
+  const n = b.length, need = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const bi = b[i];
+    let gi = 1;
+    for (const ch of music) {
+      const m = ch[i];
+      const room = m > 0 ? (C - bi) / m : m < 0 ? (C + bi) / -m : 1;
+      if (room < gi) gi = room;
+    }
+    need[i] = gi < 0 ? 0 : gi;
+  }
+  return need;
+}
+
+/** The catch: the song's gain, never above what each sample allows, eased over +-h, back up at `rel` per sample. */
+function catchGain(need, h, rel) {
+  const n = need.length, g = boxAverage(slidingMin(need, h), h, true);
+  for (let i = 1; i < n; i++) if (g[i] > g[i - 1] + rel) g[i] = g[i - 1] + rel;
+  for (let i = 0; i < n; i++) if (need[i] < g[i]) g[i] = need[i];
+  return g;
 }
 
 /**
- * Lays the new bass under the song, the bass at exactly the level chosen, with no clipping.
+ * The song's most audible dip under a gain (dB, <= 0): over every 400 ms stretch (100 ms apart), how much of the song's
+ * energy the gain takes away. Quiet stretches (under -70 dBFS) don't count. e: the song's energy per sample (all channels).
+ */
+function worstDip(e, g, W, H) {
+  const n = g.length;
+  let w = 0, a = 0, e0 = 0, e1 = 0;
+  for (let i = 0; i < Math.min(W, n); i++) { e0 += e[i]; e1 += e[i] * g[i] * g[i]; }
+  for (; a + W <= n; a += H) {
+    if (a > 0) for (let i = a - H; i < a; i++) { e0 -= e[i]; e1 -= e[i] * g[i] * g[i]; }
+    if (a > 0) for (let i = a + W - H; i < a + W; i++) { e0 += e[i]; e1 += e[i] * g[i] * g[i]; }
+    if (e0 > W * 1e-7) { const d = 10 * Math.log10(Math.max(1e-12, e1) / e0); if (d < w) w = d; }
+  }
+  return w;
+}
+
+/**
+ * The song's level for the whole track: the loudest one at which the bass fits everywhere with the song's catches never
+ * taking more than maxDip dB from any 400 ms of it (looked for at 1 ms steps: the room each millisecond allows, its
+ * smallest). Between floorDb and 0 dB. If no level can (a bass at or near full scale leaves no room at its crests), the
+ * level that keeps the most of the song (full: true).
+ */
+function songLevel(need, e, sr, maxDip, floorDb) {
+  const D = Math.max(1, Math.round(sr / 1000)), m = Math.ceil(need.length / D);
+  const nd = new Float32Array(m), ed = new Float32Array(m);
+  for (let k = 0; k < m; k++) {
+    let lo = 1, s = 0;
+    for (let i = k * D, j = Math.min(need.length, i + D); i < j; i++) { if (need[i] < lo) lo = need[i]; s += e[i]; }
+    nd[k] = lo; ed[k] = s;
+  }
+  const x = new Float32Array(m);
+  const gain = (G) => { for (let k = 0; k < m; k++) x[k] = nd[k] >= G ? 1 : nd[k] / G; return catchGain(x, 2, 1 / 60); };
+  const dip = (G) => worstDip(ed, gain(G), 400, 100);
+  if (dip(1) >= -maxDip) return { G: 1, full: false };
+  let lo = floorDb, hi = 0;
+  if (dip(dbToLin(lo)) < -maxDip) {
+    let best = 0, keep = -1;
+    for (let d = 0; d >= floorDb; d -= 0.5) {
+      const G = dbToLin(d), g = gain(G);
+      let k = 0; for (let i = 0; i < m; i++) k += ed[i] * g[i] * g[i] * G * G;
+      if (k > keep) { keep = k; best = d; }
+    }
+    return { G: dbToLin(best), full: true };
+  }
+  for (let it = 0; it < 10; it++) { const mid = (lo + hi) / 2; if (dip(dbToLin(mid)) >= -maxDip) lo = mid; else hi = mid; }
+  return { G: dbToLin(lo), full: false };
+}
+
+/**
+ * Each stretch of the bass (a note, or notes running into one another) started at the turn of its wave that lands its
+ * crests least on the song's own peaks: b cos(p) + q sin(p) of K turns, q the same notes a quarter-turn on. Only the
+ * starting point moves (pitch, timing and level are the bass's own), and only where the song is loud enough to meet it.
+ */
+function phaseNotes(bass, quad, A, music, G, C, K = 12) {
+  // (the bass is never louder than its loudest moment: where the song is under C less that, nothing can meet)
+  let top = 0;
+  for (let i = 0; i < bass.length; i++) { const e = bass[i] * bass[i] + quad[i] * quad[i]; if (e > top) top = e; }
+  const room = C - A * Math.sqrt(top);
+  const n = bass.length, out = new Float32Array(n), cs = [], sn = [];
+  for (let k = 0; k < K; k++) { cs.push(Math.cos((2 * Math.PI * k) / K)); sn.push(Math.sin((2 * Math.PI * k) / K)); }
+  let moved = 0, i = 0;
+  const hot = [];
+  while (i < n) {
+    if (bass[i] === 0 && quad[i] === 0) { i++; continue; }
+    let j = i; while (j < n && !(bass[j] === 0 && quad[j] === 0)) j++;
+    hot.length = 0;
+    for (let x = i; x < j; x++) {
+      let mm = 0;
+      for (const ch of music) { const a = ch[x] < 0 ? -ch[x] : ch[x]; if (a > mm) mm = a; }
+      if (G * mm <= room) continue;
+      if (G * mm + A * Math.sqrt(bass[x] * bass[x] + quad[x] * quad[x]) > C) hot.push(x);
+    }
+    let best = 0;
+    if (hot.length) {
+      let bc = Infinity;
+      for (let k = 0; k < K; k++) {
+        let cost = 0;
+        for (const x of hot) {
+          const v = A * (bass[x] * cs[k] + quad[x] * sn[k]);
+          for (const ch of music) { const o = Math.abs(G * ch[x] + v) - C; if (o > 0) cost += o * o; }
+        }
+        if (cost < bc - 1e-12) { bc = cost; best = k; }
+      }
+    }
+    if (best) moved++;
+    for (let x = i; x < j; x++) out[x] = A * (bass[x] * cs[best] + quad[x] * sn[best]);
+    i = j;
+  }
+  return { b: out, moved };
+}
+
+/**
+ * Lays the new bass under the song: the bass at exactly the level chosen, the song as it was, nothing clipped.
  *   The bass plays at bassDb as an amp-tuning tone does: a sine peaking at bassDb dBFS (0 dB is a full-scale sine,
- *   -5 dB peaks at 0.562 of full scale). It is never turned down: every note that plays at full plays at exactly that.
+ *   -5 dB peaks at 0.562 of full scale). It is never turned down.
  *   The song's own low end goes, up to 90 Hz (or the top of the range, if that's higher), so the new bass is the only
- *   bass in it: nothing sounds lower or higher than the range chosen.
- *   Where song and bass together would pass the ceiling, the song gives way: it is lowered just there, only as far as
- *   needed, eased in over a 15 ms look-ahead, held through the gaps between notes (300 ms), and let back up over a
- *   second, so it neither distorts nor pumps. Everything in the song keeps its balance (the whole song moves together).
+ *   bass in it: nothing sounds lower or higher than the range chosen. Everything else in the song is left as it was.
+ *   A file can't go past full scale, so a song mastered up to it has to make room for the bass somehow. It's done the
+ *   one way that doesn't change it: the whole song at one level, start to finish (no pumping, no part quieter than
+ *   another, its own dynamics untouched), the loudest that leaves the bass room. Each bass note starts at the turn of
+ *   its wave that dodges the song's peaks, which lets that level be as high as it can. What's left, the odd instant
+ *   where a crest still meets a peak, is caught in a couple of milliseconds, never more than maxDipDb (0.2 dB) out of
+ *   any 400 ms of the song: too small and too short to hear.
  *   The waveform between the samples is checked too (4x oversampled): the file never goes over the ceiling.
- * Returns { out: [L, R], stats }.
+ * quad (optional): the same bass a quarter-turn on (renderBass / renderNotes give it), for picking the notes' phase.
+ * Returns { out: [L, R], bass (as laid in: its level and phases), stats }.
  */
 export function rebassMix(chs, bass, bassPeak, sr, opts) {
-  const { bassDb = -3, ceilingDb = -0.1, band = null, progress } = opts;
+  const { bassDb = -3, ceilingDb = -0.1, band = null, quad = null, maxDipDb = 0.2, floorDb = -40, progress } = opts;
   // (the bass's level; the file's ceiling just under full scale, or full scale itself for a 0 dB bass)
   const target = Math.min(1, dbToLin(bassDb));
   const C0 = Math.max(dbToLin(ceilingDb), target);
@@ -387,48 +524,79 @@ export function rebassMix(chs, bass, bassPeak, sr, opts) {
   // the song's own bass out, from the bottom up to 90 Hz (or the range's top): the chosen range belongs to the new bass
   if (band) bandStop(music, sr, 1, Math.max(band[1], 90));
   progress && progress(0.2);
-  const A = bassPeak > 0 ? target / bassPeak : 0;
-  const b = new Float32Array(n); let bassPk = 0;
-  for (let i = 0; i < n; i++) { b[i] = bass[i] * A; const a = b[i] < 0 ? -b[i] : b[i]; if (a > bassPk) bassPk = a; }
-  const h = Math.max(1, Math.round(0.015 * sr)), hold = Math.max(1, Math.round(0.3 * sr)), rel = 1 / (1.0 * sr);
-  const need = new Float32Array(n), out = music.map(() => new Float32Array(n));
-  let C = C0, tp = 0, g = null;
-  for (let pass = 0; pass < 8; pass++) {
-    // the most of the song each sample can keep with the bass as it is: |g m + b| <= C, g in [0, 1]
-    for (let i = 0; i < n; i++) {
-      const bi = b[i];
-      let gi = 1;
-      for (let c = 0; c < nCh; c++) {
-        const m = music[c][i];
-        const room = m > 0 ? (C - bi) / m : m < 0 ? (C + bi) / -m : 1;
-        if (room < gi) gi = room;
-      }
-      need[i] = gi < 0 ? 0 : gi;
+  let A = bassPeak > 0 ? target / bassPeak : 0;
+  let b = new Float32Array(n);
+  for (let i = 0; i < n; i++) b[i] = bass[i] * A;
+  // the song's energy, sample by sample (for how much a catch takes from it)
+  const e = new Float32Array(n);
+  for (const ch of music) for (let i = 0; i < n; i++) e[i] += ch[i] * ch[i];
+  // its level, and the notes' phases against the song at that level (twice: each lets the other go a little further)
+  // (full: a bass at or near full scale, where no level is free of catches: the level is the one that keeps the most)
+  let { G, full } = songLevel(roomFor(music, b, C0), e, sr, maxDipDb, floorDb), moved = 0;
+  progress && progress(0.3);
+  if (quad && A > 0 && G < 1) {
+    for (let it = 0; it < 2 && G < 1; it++) {
+      const r = phaseNotes(bass, quad, A, music, G, C0);
+      b = r.b; moved = r.moved;
+      ({ G, full } = songLevel(roomFor(music, b, C0), e, sr, maxDipDb, floorDb));
     }
-    // eased (never more than allowed: a minimum over +-h, an average over +-h), held, then let back up slowly
-    g = trailingMin(boxAverage(slidingMin(need, h), h, true), hold);
-    for (let i = 1; i < n; i++) if (g[i] > g[i - 1] + rel) g[i] = g[i - 1] + rel;
-    for (let i = 0; i < n; i++) { const gi = Math.min(g[i], need[i]); g[i] = gi; for (let c = 0; c < nCh; c++) out[c][i] = music[c][i] * gi + b[i]; }
-    progress && progress(0.3 + pass * 0.08);
-    // between the samples: if it would pass the ceiling, fit the song under a lower one and go again
-    tp = truePeak(out, C0 * 0.7);
-    if (tp <= C0 * 1.0001) break;
-    C *= (C0 / tp) * 0.999;
+    // (notes that overlap can add up a hair differently once turned: the loudest moment put back exactly on the level)
+    let pk = 0; for (let i = 0; i < n; i++) { const a = b[i] < 0 ? -b[i] : b[i]; if (a > pk) pk = a; }
+    if (pk > 0 && Math.abs(pk - target) > 1e-6 * target) { const k = target / pk; for (let i = 0; i < n; i++) b[i] *= k; A *= k; }
+  }
+  progress && progress(0.5);
+  let bassPk = 0;
+  for (let i = 0; i < n; i++) { const a = b[i] < 0 ? -b[i] : b[i]; if (a > bassPk) bassPk = a; }
+  // the song at its level, then the catch. Between the samples too: where the waveform would pass the ceiling there (a
+  // song's highest notes can overshoot the samples by several percent), the song's share of that peak is cut back just
+  // round that spot and the catch goes again (the rest of the song isn't touched by it). If the catches came out deeper
+  // than allowed, the level comes down to suit.
+  const h = Math.max(1, Math.round(0.002 * sr)), rel = 1 / (0.06 * sr), W = Math.round(0.4 * sr), H = Math.round(0.1 * sr);
+  const out = music.map(() => new Float32Array(n)), room = roomFor(music, b, C0), low = new Map();
+  let tp = 0, g = null, dip = 0;
+  const need = new Float32Array(n);
+  for (let round = 0; round < 4; round++) {
+    for (let pass = 0; pass < 12; pass++) {
+      for (let i = 0; i < n; i++) need[i] = room[i] >= G ? 1 : room[i] / G;
+      for (const [i, cap] of low) if (cap < need[i]) need[i] = cap;
+      g = catchGain(need, h, rel);
+      for (let c = 0; c < nCh; c++) { const o = out[c], m = music[c]; for (let i = 0; i < n; i++) o[i] = m[i] * G * g[i] + b[i]; }
+      const ov = overs(out, C0 * 1.0001);
+      tp = ov.length ? ov[0][1] : truePeak(out, C0 * 0.7);
+      if (!ov.length) break;
+      // (the song's part of the peak: the peak less the bass, which is smooth enough to be the same between the samples;
+      // the song there, either side, cut back by as much as takes the peak to just under the ceiling)
+      for (const [i, , v] of ov) {
+        const part = v - b[i], want = (v > 0 ? 1 : -1) * C0 * (0.998 - 0.002 * pass) - b[i];
+        const k = part !== 0 && want / part > 0 ? Math.min(0.999, want / part) : 0;
+        for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 5); j++) low.set(j, Math.min(low.get(j) ?? 1, g[j] * k));
+      }
+    }
+    dip = worstDip(e, g, W, H);
+    progress && progress(0.6 + round * 0.1);
+    if (dip >= -(maxDipDb + 0.1) || G <= dbToLin(floorDb) * 1.0001 || full) break;
+    G = Math.max(dbToLin(floorDb), G * dbToLin(dip + maxDipDb));
+  }
+  if (tp > C0 * 1.0001) {
+    // (never yet needed: whatever is still over, the song and bass together brought under the ceiling, so nothing clips)
+    const k = (C0 / tp) * 0.9999; for (const o of out) for (let i = 0; i < n; i++) o[i] *= k; tp *= k; bassPk *= k;
   }
   progress && progress(0.95);
-  let peak = 0, over = 0, low = 1, touched = 0, bassOn = 0, eOn = 0;
+  let peak = 0, over = 0, gmin = 1, touched = 0, bassOn = 0, eOn = 0;
   for (let i = 0; i < n; i++) {
-    if (g[i] < low) low = g[i];
+    if (g[i] < gmin) gmin = g[i];
     if (g[i] < 0.999) touched++;
     if (Math.abs(b[i]) > 0.01 * target) { bassOn++; eOn += g[i]; }
   }
   for (const o of out) for (let i = 0; i < n; i++) { const a = Math.abs(o[i]); if (a > peak) peak = a; if (a > 1) over++; }
   if (nCh === 1) out.push(Float32Array.from(out[0]));
   return {
-    out,
+    out, bass: b,
     stats: {
       peakDb: linToDb(peak), truePeakDb: linToDb(tp), clipped: over, bassGain: A, bassActualDb: linToDb(target), bassPlayedDb: linToDb(bassPk),
-      songDb: linToDb(low), songUnderBassDb: bassOn ? linToDb(eOn / bassOn) : 0, songTouchedPct: (100 * touched) / n, bassKeptDb: 0, heldPct: 0,
+      // the song: its one level, and the catches on top (how often, the deepest, the most out of any 400 ms)
+      songLevelDb: linToDb(G), songDb: linToDb(G * gmin), songUnderBassDb: bassOn ? linToDb((G * eOn) / bassOn) : 0,
+      songTouchedPct: (100 * touched) / n, catchDeepestDb: linToDb(gmin), worstDipDb: dip, phased: moved, bassKeptDb: 0, heldPct: 0,
     },
   };
 }

@@ -140,17 +140,32 @@ for (const f of [20, 30, 35, 41, 55, 90]) for (const [name, an] of [["trap", anT
 }
 
 // ---------------------------------------------------------------------------------------------------- the whole rebass
-for (const [lo, hi, db] of [[30, 40, -3], [25, 45, 0], [20, 60, -7.5]]) {
+for (const [lo, hi, db] of [[30, 40, -3], [25, 45, 0], [20, 60, -7.5], [30, 40, -5]]) {
   const plan = planMapping(anT, lo, hi), n = T.L.length;
-  const { bass, peak } = renderBass(anT, plan, SR, n);
-  const { out, stats } = rebassMix([T.L, T.R], bass, peak, SR, { bassDb: db, band: [lo, hi] });
+  const { bass, quad, peak } = renderBass(anT, plan, SR, n);
+  const { out, bass: laid, stats } = rebassMix([T.L, T.R], bass, peak, SR, { bassDb: db, band: [lo, hi], quad });
+  // the song as it went in (its own low end out) beside the song in the mix (the mix less the bass): one level all the
+  // way through, every 400 ms of it within a few tenths of a dB of that level (the catches: too small to hear)
+  const orig = [Float32Array.from(T.L), Float32Array.from(T.R)];
+  bandStop(orig, SR, 1, Math.max(hi, 90));
+  const W = Math.round(0.4 * SR), lvl0 = stats.songLevelDb;
+  let worst = 0, best = -99;
+  for (let a = 0; a + W <= n; a += W / 4) {
+    let e0 = 0, e1 = 0;
+    for (let c = 0; c < 2; c++) for (let i = a; i < a + W; i++) { const m = out[c][i] - laid[i]; e0 += orig[c][i] * orig[c][i]; e1 += m * m; }
+    if (e0 < W * 1e-6) continue;
+    const d = 10 * Math.log10(e1 / e0) - lvl0;
+    worst = Math.min(worst, d); best = Math.max(best, d);
+  }
   // the bass at exactly the level chosen (a tuning tone's: its peak at that many dBFS, 0 dB a full-scale sine), never
-  // held back; the song lowered under it only as needed; nothing over the ceiling (full scale itself for 0 dB)
-  console.log(`rebass trap ${lo}-${hi} Hz ${db} dB: bass plays at ${stats.bassPlayedDb.toFixed(2)} dBFS (asked ${db}), song under the bass ${stats.songUnderBassDb.toFixed(1)} dB, lowest ${stats.songDb.toFixed(1)} dB` +
-    `, true peak ${stats.truePeakDb.toFixed(2)} dBTP, clipped ${stats.clipped}`);
+  // held back; nothing over the ceiling (full scale itself for 0 dB)
+  console.log(`rebass trap ${lo}-${hi} Hz ${db} dB: bass plays at ${stats.bassPlayedDb.toFixed(2)} dBFS (asked ${db}) | the song at ${lvl0.toFixed(2)} dB throughout, ` +
+    `every 400 ms within ${worst.toFixed(2)}..${best.toFixed(2)} dB of that (catches on ${stats.songTouchedPct.toFixed(2)}%, ${stats.phased} notes turned) | true peak ${stats.truePeakDb.toFixed(2)} dBTP, clipped ${stats.clipped}`);
   if (process.env.V) console.log("   exact:", stats.truePeakDb, stats.bassActualDb, stats.peakDb);
   const ceil = db === 0 ? 0 : -0.1;
   check(stats.clipped === 0 && stats.truePeakDb <= ceil + 0.001 && Math.abs(stats.bassPlayedDb - db) < 0.01 && stats.heldPct === 0, `rebass ${lo}-${hi} ${db}: the bass at exactly ${db} dB, never held back, nothing over`);
+  // (a 0 dB bass is a full-scale sine: at its crests there's no room left at all, so there the song has to give way)
+  if (db < 0) check(worst > -0.35 && best < 0.01, `rebass ${lo}-${hi} ${db}: the song at one level, never dipping audibly`);
 }
 
 console.log(failed ? "FAIL" : "PASS");

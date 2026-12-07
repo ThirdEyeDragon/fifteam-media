@@ -34,8 +34,8 @@ let seed = 3; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; re
   check(Math.abs(onset - first) < 0.012 && stats.clipped === 0 && Math.abs(stats.bassActualDb + 4) < 0.02, "slowed rebass");
 }
 // the new bass at exactly its level (-3 dB: a sine peaking at -3 dBFS), the song making room for it: the voice (220 Hz,
-// 1 kHz) keeps its balance, lowered only as far as needed; the song's own sub (50 Hz, under 90 Hz) gone, so nothing
-// plays as bass but the range chosen
+// 1 kHz) keeps its balance, at one level throughout (no pumping); the song's own sub (50 Hz, under 90 Hz) gone, so
+// nothing plays as bass but the range chosen
 {
   const sr = 48000, n = sr * 6, L = new Float32Array(n), R = new Float32Array(n), bass = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -43,11 +43,13 @@ let seed = 3; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; re
     L[i] = R[i] = 0.25 * Math.sin(2 * Math.PI * 220 * t) + 0.15 * Math.sin(2 * Math.PI * 1000 * t) + 0.2 * Math.sin(2 * Math.PI * 50 * t);
     bass[i] = Math.sin(2 * Math.PI * 35 * t);
   }
-  const { out, stats } = rebassMix([L, R], bass, 1, sr, { bassDb: -3, band: [25, 45] });
+  const quad = Float32Array.from(bass, (_, i) => Math.cos(2 * Math.PI * 35 * i / sr));
+  const { out, stats } = rebassMix([L, R], bass, 1, sr, { bassDb: -3, band: [25, 45], quad });
   const lvl = (x, f) => { let re = 0, im = 0; for (let i = sr; i < n - sr; i++) { re += x[i] * Math.cos(2 * Math.PI * f * i / sr); im += x[i] * Math.sin(2 * Math.PI * f * i / sr); } return 2 * Math.hypot(re, im) / (n - 2 * sr); };
   const d = (f) => 20 * Math.log10(lvl(out[0], f) / lvl(L, f)), bassAt = 20 * Math.log10(lvl(out[0], 35));
-  console.log(`the song kept: 220 Hz ${d(220).toFixed(3)} dB, 1 kHz ${d(1000).toFixed(3)} dB | its own 50 Hz sub ${d(50).toFixed(1)} dB | the new bass at 35 Hz ${(20 * Math.log10(lvl(out[0], 35))).toFixed(1)} dBFS (set −3) | song touched ${stats.songTouchedPct.toFixed(2)}%, clipped ${stats.clipped}`);
-  check(Math.abs(d(220) - d(1000)) < 0.05 && d(220) > -6 && d(50) < -40 && Math.abs(bassAt + 3) < 0.05 && stats.clipped === 0 && stats.truePeakDb <= -0.099, "the bass at exactly -3 dB; the voice lowered together (its balance kept) only as far as needed; the song's own sub gone");
+  console.log(`the song kept: 220 Hz ${d(220).toFixed(3)} dB, 1 kHz ${d(1000).toFixed(3)} dB (its level ${stats.songLevelDb.toFixed(2)} dB, most out of any 400 ms ${stats.worstDipDb.toFixed(2)} dB) | its own 50 Hz sub ${d(50).toFixed(1)} dB | the new bass at 35 Hz ${bassAt.toFixed(2)} dBFS (set −3) | true peak ${stats.truePeakDb.toFixed(3)}, clipped ${stats.clipped}`);
+  check(Math.abs(d(220) - d(1000)) < 0.05 && Math.abs(d(220) - stats.songLevelDb) < 0.35 && stats.worstDipDb > -0.35 && d(50) < -40 && Math.abs(bassAt + 3) < 0.05 && stats.clipped === 0 && stats.truePeakDb <= -0.099,
+    "the bass at exactly -3 dB; the voice at one level (its balance kept, no dips); the song's own sub gone");
 }
 console.log(failed ? "FAIL" : "PASS");
 process.exit(failed ? 1 : 0);
