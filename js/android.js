@@ -57,7 +57,8 @@ async function sendArt(list, force) {
     try { have = new Set(JSON.parse(call("artIds") || "[]")); } catch {}
     for (const t of list) {
       if (!t.hasArt || (have.has(t.id) && !(force && force.has(t.id)))) continue;
-      try { const b = await store.getArt(t.id); if (b) call("art", t.id, await jpeg(b, 384)); } catch {}
+      // (big enough for the car's full-screen player, behind the controls)
+      try { const b = await store.getArt(t.id); if (b) call("art", t.id, await jpeg(b, 720)); } catch {}
     }
   })();
   try { await artBusy; } finally { artBusy = null; }
@@ -157,6 +158,24 @@ function fileShims() {
   };
 }
 
+// ---------------------------------------------------------------------------------------------------- the rest of a browser
+// what Chrome does for an installed web app that a page inside an app can't do on its own: the phone's
+function browserShims() {
+  // Copy
+  const clip = navigator.clipboard || {};
+  const writeText = async (t) => { if (call("copy", String(t == null ? "" : t)) !== "ok") throw new Error("copy"); };
+  try { Object.defineProperty(navigator, "clipboard", { configurable: true, value: Object.assign(Object.create(Object.getPrototypeOf(clip)), { writeText, readText: clip.readText ? clip.readText.bind(clip) : async () => "" }) }); } catch {}
+  // the screen kept on (going live)
+  const sentinel = () => { const s = new EventTarget(); s.released = false; s.type = "screen"; s.release = async () => { if (!s.released) { s.released = true; call("keepScreenOn", false); s.dispatchEvent(new Event("release")); } }; return s; };
+  try { Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => { call("keepScreenOn", true); return sentinel(); } } }); } catch {}
+  // upright, or turning with the phone (Radio mode)
+  const o = screen.orientation;
+  if (o) {
+    try { o.lock = async (m) => { call("orient", /portrait/.test(String(m)) ? "portrait" : "any"); }; } catch {}
+    try { o.unlock = () => { call("orient", "any"); }; } catch {}
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------- notifications
 function notes() {
   // (the server's notes come over the live connection; on screen the app shows them itself, in the background the
@@ -179,6 +198,7 @@ export function initAndroid() {
   if (!A) return;
   document.documentElement.classList.add("android-app");
   fileShims();
+  browserShims();
   notes();
   // the library, now and whenever it changes
   const set = player.setTracks.bind(player);

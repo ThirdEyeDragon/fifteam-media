@@ -508,7 +508,11 @@ try {
       const dc = await adm(ben, "delete-comment", { id: `${ap}:spamc1` }), dp = await adm(ben, "delete-post", { id: ap2 });
       const bn = await adm(ben, "ban", { who: cara, name: "Cara", reason: "spam DMs" });
       const self = await adm(ben, "ban", { who: ben }), noAcct = await adm(null, "ban", { who: cara });
+      const reqBefore = await post("/v1/request", { tk: idToken(alice), kind: "feature", text: "an admin's idea" });
       await say("admin", [{ name: "user", value: alice }]);
+      const reqAdmin = await post("/v1/request", { tk: idToken(alice), kind: "feature", text: "an admin's idea" });
+      check(reqBefore.status === 403 && reqAdmin.status === 200, `an admin has everything unlocked, the Supporters' request page too (${reqBefore.status} before, ${reqAdmin.status} as an admin)`);
+      check(!o(o((await stores("mod")).mod.d).supporter)[alice] && !o(o((await stores("mod")).mod.d).premium)[alice], "without being made Premium or a Supporter (no tag)");
       const banAdmin = await adm(ben, "ban", { who: alice });
       await until(() => reports.length >= 3, 6000);
       const feed = (await stores("index")).index.d.posts, p1 = feed.find((x) => x.id === ap), bans = o((await stores("mod")).mod.d.bans);

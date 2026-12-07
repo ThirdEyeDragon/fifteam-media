@@ -41,16 +41,19 @@ let saveFiles = new Set();
 try { saveFiles = new Set(JSON.parse(ls.get(LIST + "-dl") || "[]")); } catch {}
 /** Whether this phone may save songs as files (or send them to other apps): only people given /download (and the
  * developers). Everyone else keeps songs in the app, and shares them on Social and in messages. */
-export const canSaveFiles = (phone) => !!phone && (saveFiles.has(phone) || isDev(phone));
+export const canSaveFiles = (phone) => !!phone && (saveFiles.has(phone) || isDev(phone) || isAdmin(phone));
 let admins = new Set();
 try { admins = new Set(JSON.parse(ls.get(LIST + "-admin") || "[]")); } catch {}
 /** Whether this phone is an admin (the owner made them one with /admin): their FifTeam Android app shows the admin
  * tools. (The server checks again for everything they do.) */
 export const isAdmin = (phone) => !!phone && admins.has(phone);
+/** The team: the developer (the Developer tag) and the admins (/admin): everything unlocked (Premium, Supporter's, saving
+ * files, going live), with no change to the tags shown. */
+export const isTeam = (phone) => isDev(phone) || isAdmin(phone);
 let streamers = new Set();
 try { streamers = new Set(JSON.parse(ls.get(LIST + "-stream") || "[]")); } catch {}
 /** Whether this phone may go live in Social (the owner lets them, with /allow streaming). */
-export const isStreamer = (phone) => !!phone && streamers.has(phone);
+export const isStreamer = (phone) => !!phone && (streamers.has(phone) || isAdmin(phone));
 let badges = {};
 try { badges = JSON.parse(ls.get(LIST + "-badges") || "{}") || {}; } catch {}
 const BADGES = ["founder", "dev", "advertiser", "member"];

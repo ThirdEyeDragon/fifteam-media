@@ -209,7 +209,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const all = await people(), accts = await allAccounts().catch(() => []);
     const mod = (await readStore("mod", "mod.json")) || {}, prem = obj(mod.premium), sup = obj(mod.supporter), badges = obj(mod.badges), bans = obj(mod.bans);
     const phones = new Set([...Object.keys(all), ...accts.map((a) => a.uid).filter((u) => u && PHONE.test(u))]);
-    const keep = (p) => !!(prem[p] || sup[p] || (Array.isArray(badges[p]) && badges[p].some((b) => b === "founder" || b === "dev")));
+    const keep = (p) => !!(prem[p] || sup[p] || obj(mod.admin)[p] || (Array.isArray(badges[p]) && badges[p].some((b) => b === "founder" || b === "dev")));
     const hit = [...phones].filter((p) => !keep(p) && !bans[p]), kept = [...phones].filter(keep).length;
     if (!hit.length) return `Nobody to ban: everyone left is Premium, a Supporter or on the team (${kept}).`;
     if (!confirm) return `This would ban **${hit.length}** account${hit.length === 1 ? "" : "s"} (everyone but Premium) and keep **${kept}** (Premium, Supporters and the team). Nothing's been done: run \`/ban-free confirm:True\` to go ahead. /unban-free undoes it.`;
@@ -571,7 +571,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     await changeMod((d) => { d.admin = obj(d.admin); for (const p of w.phones) { if (remove) delete d.admin[p]; else d.admin[p] = { at, name: (w.all[p] && w.all[p].name) || String(user).slice(0, 24), by: String(by || "") }; } }, () => true);
     if (stores && stores.tellAdmin) await stores.tellAdmin(remove ? `**${clean(w.name)}** isn't an admin any more${by ? ` (by <@${by}>)` : ""}.` : `**${clean(w.name)}** is an admin now${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
     return remove ? `**${clean(w.name)}** isn't an admin any more. The admin tools leave their FifTeam Android app the next time it checks, and the server stops taking anything from them at once.`
-      : `**${clean(w.name)}** is an admin now. In the FifTeam Android app, signed in to their account, they can ban people and take down posts and comments. Everything they do is logged in #admin-log. The tools show up the next time their app checks (straight away if it's open).`;
+      : `**${clean(w.name)}** is an admin now. In the FifTeam Android app, signed in to their account, they can ban people and take down posts and comments, and everything in the app is unlocked for them (no tag shown). Everything they do is logged in #admin-log. The tools show up the next time their app checks (straight away if it's open).`;
   }
   async function cmdAdmins() {
     const list = Object.entries(obj(((await readStore("mod", "mod.json")) || {}).admin)).sort((a, b) => b[1].at - a[1].at);

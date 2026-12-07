@@ -858,8 +858,8 @@ export class Hub extends DurableObject {
   async request(phone, r) {
     r = obj(r);
     const mod = this.data(await this.load("mod")) || {};
-    // (Supporters, and the app's developer: the Developer tag)
-    if ((!obj(mod.supporter)[phone] && !arr(obj(mod.badges)[phone]).includes("dev")) || obj(mod.bans)[phone]) return { status: 403 };
+    // (Supporters, and the team: the Developer tag, the admins)
+    if ((!obj(mod.supporter)[phone] && !arr(obj(mod.badges)[phone]).includes("dev") && !obj(mod.admin)[phone]) || obj(mod.bans)[phone]) return { status: 403 };
     const kind = ["sub", "feature", "other"].includes(r.kind) ? r.kind : "other", text = String(r.text || "").replace(/\r/g, "").trim().slice(0, 1000);
     if (text.length < 3) return { status: 400 };
     const key = "requests:" + phone, recent = arr(await this.ctx.storage.get(key)).filter((t) => Date.now() - t < 864e5);
@@ -957,7 +957,7 @@ export class Hub extends DurableObject {
   /** Going live (or carrying on: a new key for the same stream). */
   async streamStart(phone, title) {
     const mod = await this.streamMod();
-    if (!obj(mod.stream)[phone] || obj(mod.bans)[phone]) return { status: 403 };
+    if ((!obj(mod.stream)[phone] && !obj(mod.admin)[phone]) || obj(mod.bans)[phone]) return { status: 403 };
     const name = String(((await this.streamNames())[phone] || {}).name || "FifTeam").slice(0, 24);
     title = String(title || "").replace(/\s+/g, " ").trim().slice(0, 80);
     const key = rid(24);
