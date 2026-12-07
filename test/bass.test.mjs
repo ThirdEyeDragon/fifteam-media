@@ -144,11 +144,13 @@ for (const [lo, hi, db] of [[30, 40, -3], [25, 45, 0], [20, 60, -7.5]]) {
   const plan = planMapping(anT, lo, hi), n = T.L.length;
   const { bass, peak } = renderBass(anT, plan, SR, n);
   const { out, stats } = rebassMix([T.L, T.R], bass, peak, SR, { bassDb: db, band: [lo, hi] });
-  // the vocals' range untouched: compare 150 Hz - 8 kHz before and after (song level aside)
-  console.log(`rebass trap ${lo}-${hi} Hz ${db} dB: bass peak ${stats.bassActualDb.toFixed(2)} dBFS, song ${stats.songDb.toFixed(2)} dB (untouched: 0), bass held back ${stats.heldPct.toFixed(1)}%` +
+  // the bass at exactly the level chosen (a tuning tone's: its peak at that many dBFS, 0 dB a full-scale sine), never
+  // held back; the song lowered under it only as needed; nothing over the ceiling (full scale itself for 0 dB)
+  console.log(`rebass trap ${lo}-${hi} Hz ${db} dB: bass plays at ${stats.bassPlayedDb.toFixed(2)} dBFS (asked ${db}), song under the bass ${stats.songUnderBassDb.toFixed(1)} dB, lowest ${stats.songDb.toFixed(1)} dB` +
     `, true peak ${stats.truePeakDb.toFixed(2)} dBTP, clipped ${stats.clipped}`);
   if (process.env.V) console.log("   exact:", stats.truePeakDb, stats.bassActualDb, stats.peakDb);
-  check(stats.clipped === 0 && stats.truePeakDb <= -0.099 && Math.abs(stats.bassActualDb - Math.min(db, -0.1)) < 0.02 && stats.songTouchedPct === 0, `rebass ${lo}-${hi} ${db}: clean, song untouched`);
+  const ceil = db === 0 ? 0 : -0.1;
+  check(stats.clipped === 0 && stats.truePeakDb <= ceil + 0.001 && Math.abs(stats.bassPlayedDb - db) < 0.01 && stats.heldPct === 0, `rebass ${lo}-${hi} ${db}: the bass at exactly ${db} dB, never held back, nothing over`);
 }
 
 console.log(failed ? "FAIL" : "PASS");

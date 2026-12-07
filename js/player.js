@@ -247,7 +247,11 @@ export function initPlayer() {
   audio.addEventListener("play", setPlayIcons);
   audio.addEventListener("pause", setPlayIcons);
   audio.addEventListener("ended", () => player.next(true));
-  audio.addEventListener("canplaythrough", () => playingAhead());
+  // (a song from the site: the phone's other song downloads wait until all of it is here, or it's paused or over, so
+  // they never take from the music on a slow connection)
+  const allHere = () => { const d = audio.duration, b = audio.buffered; return !!(d && isFinite(d) && b.length && b.start(0) <= 0.5 && b.end(b.length - 1) >= d - 0.5); };
+  const siteCheck = () => { if (P.from !== "site" || audio.paused || audio.ended || allHere()) playingAhead(); else if (P.cur) playingFromSite(P.cur.id); };
+  for (const e of ["progress", "canplaythrough", "play", "playing", "pause", "ended", "emptied"]) audio.addEventListener(e, siteCheck);
   audio.addEventListener("error", () => {
     const t = P.cur;
     if (!t || !t.src || !audio.error || !audio.getAttribute("src")) return;

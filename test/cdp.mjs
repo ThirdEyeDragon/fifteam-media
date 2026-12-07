@@ -1,7 +1,7 @@
 // A headless Edge driven through the DevTools protocol (no third-party packages), for the tests that need a browser.
 //   const b = await browser(); await b.open(url); await b.ev("1 + 1"); b.close();
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,6 +11,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function browser({ flags = [], profile } = {}) {
   const port = 9600 + Math.floor(Math.random() * 300);
   const prof = profile || mkdtempSync(join(tmpdir(), "ft-"));
+  // (a throwaway profile, this one's or a test's own in the temp folder: deleted when it's done)
+  const own = !profile || (join(prof, "..") === join(tmpdir(), ".") && /^ft-/.test(prof.split(/[\\/]/).pop()));
   const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--enable-automation",
     "--autoplay-policy=no-user-gesture-required", "--window-size=390,844", ...flags, "about:blank"], { stdio: "ignore" });
   // (Edge starts itself again under another process, so killing the one started here isn't enough: everything using this
@@ -23,6 +25,8 @@ export async function browser({ flags = [], profile } = {}) {
     const name = prof.split(/[\\/]/).pop();
     if (!/^ft-[A-Za-z0-9-]+$/.test(name)) return;
     spawnSync("powershell", ["-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--headless=new' -and $_.CommandLine -like '*\\${name}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: "ignore" });
+    // (the throwaway profile itself, once nothing is using it: a few tries, as Edge lets go of its files a moment late)
+    if (own) for (let k = 0; k < 10; k++) { try { rmSync(prof, { recursive: true, force: true }); break; } catch { spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 300)"]); } }
   };
   process.on("exit", stop);
   let page;

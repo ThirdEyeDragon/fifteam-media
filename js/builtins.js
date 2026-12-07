@@ -121,9 +121,10 @@ export const warmSongLinks = () => askLinks();
  * plays them from the site.
  */
 const W = { want: "", ready: true, cur: null, running: null };
-/** A song that isn't on the phone yet is being played from the site: everything else waits for it. */
-export function playingFromSite(id) { W.want = id; W.ready = false; if (W.cur && W.cur.id !== id) W.cur.ac.abort(); }
-/** ...and it's far enough ahead to fetch the rest of it alongside. */
+/** A song that isn't on the phone yet is being played from the site: nothing else comes down until all of it is here
+ * (on a slow connection, a car's say, anything fetched alongside takes from the song, and the music runs dry: cuts). */
+export function playingFromSite(id) { W.want = id; W.ready = false; if (W.cur) W.cur.ac.abort(); }
+/** ...and all of it is here now (or it's paused, finished, or a song on the phone plays instead): the rest can come. */
 export function playingAhead() { W.ready = true; }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function bring() {
@@ -141,13 +142,13 @@ async function bring() {
   for (const b of SONGS) if (!(await store.cachedSong(b))) left.push(b);
   let n = 0, bad = 0;
   while (left.length) {
+    // (never while a song streams from the site: it would share the connection with the music)
+    while (!W.ready) await wait(1000);
     const k = Math.max(0, left.findIndex((b) => b.id === W.want)), b = left[k];
-    if (b.id === W.want) for (let i = 0; i < 40 && !W.ready && W.want === b.id; i++) await wait(500);
-    if (W.want !== b.id && left.some((x) => x.id === W.want)) continue;
     try { const e = await navigator.storage.estimate(); if (e.quota && e.quota - e.usage < b.size * 3) return n; } catch {}
     const ac = new AbortController(); W.cur = { id: b.id, ac };
     let blob = null, stopped = false;
-    try { const r = await fetch(await songLink(b), { signal: ac.signal, priority: "low" }); if (r.ok) blob = await r.blob(); } catch { stopped = ac.signal.aborted; }
+    try { if (!W.ready) throw new Error("streaming"); const r = await fetch(await songLink(b), { signal: ac.signal, priority: "low" }); if (r.ok) blob = await r.blob(); } catch { stopped = ac.signal.aborted || !W.ready; }
     W.cur = null;
     if (stopped) continue;
     if (!blob || blob.size !== b.size) { if (++bad >= 4) return n; await wait(6000 * bad); continue; }

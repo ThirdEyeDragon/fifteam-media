@@ -12,6 +12,10 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateKeyPairSync, createSign, createECDH, createHmac, createDecipheriv, randomBytes, sign as edSign } from "node:crypto";
 import { browser } from "./cdp.mjs";
+// (every temp folder this test makes: deleted when it ends, however it ends)
+const tmps = [];
+const tmpDir = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); tmps.push(d); return d; };
+process.on("exit", () => { for (const d of tmps) { try { rmSync(d, { recursive: true, force: true }); } catch {} } });
 
 const HERE = dirname(fileURLToPath(import.meta.url)), BOT = join(HERE, "..", "tools", "bot");
 const P = 8797, W = 8798, APP = 8799, ST = `http://127.0.0.1:${P}`, WK = `http://127.0.0.1:${W}`, SITE = `http://127.0.0.1:${APP}`;
@@ -114,7 +118,7 @@ function serve(method, url, headers, body, fromPhone) {
 const srv = createServer((req, res) => { const c = []; req.on("data", (x) => c.push(x)); req.on("end", () => { const r = serve(req.method, ST + req.url, req.headers, Buffer.concat(c), false); res.writeHead(r.status, { "Content-Type": r.type }); res.end(r.body); }); }).listen(P);
 
 // ---------------------------------------------------------------------------------------------------- the server and the site
-const dir = mkdtempSync(join(tmpdir(), "ft-live-"));
+const dir = tmpDir("ft-live-");
 for (const f of ["core.mjs", "hub.mjs", "worker.mjs"]) copyFileSync(join(BOT, f), join(dir, f));
 writeFileSync(join(dir, "wrangler.toml"), ['name = "fifteam-live-test"', 'main = "worker.mjs"', 'compatibility_date = "2025-06-01"', "[[durable_objects.bindings]]", 'name = "HUB"', 'class_name = "Hub"', "[[migrations]]", 'tag = "v1"', 'new_sqlite_classes = ["Hub"]', ""].join(NL));
 writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `REPLY_API=${ST}/api/v10`, "BOT_TOKEN=test", `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`, ""].join(NL));
@@ -128,7 +132,7 @@ const hubStore = async (k) => (await (await fetch(`${WK}/v1/stores?k=${k}`)).jso
 /** A phone, signed in as `ph` with username `name`, everything it asks the outside world for answered by the stand-ins. */
 async function phone(ph, name) {
   // (a pretend camera and microphone, for going live)
-  const b = await browser({ profile: mkdtempSync(join(tmpdir(), "ft-lv-")), flags: ["--use-fake-device-for-media-stream=device-count=2", "--use-fake-ui-for-media-stream"] });
+  const b = await browser({ profile: tmpDir("ft-lv-"), flags: ["--use-fake-device-for-media-stream=device-count=2", "--use-fake-ui-for-media-stream"] });
   const CORS = [{ name: "Access-Control-Allow-Origin", value: "*" }, { name: "Access-Control-Allow-Headers", value: "Content-Type" }, { name: "Access-Control-Allow-Methods", value: "GET, POST, PATCH, DELETE, OPTIONS" }];
   b.on(async (m) => {
     if (m.method !== "Fetch.requestPaused") return;

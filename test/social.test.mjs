@@ -3,12 +3,16 @@
 // rebass, playing and keeping someone's song, deleting, a post deleted in Discord, markup in a post, no pings. Also the
 // knob lock on the Player.
 import { spawn } from "node:child_process";
-import { writeFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { botKeys, openSealed } from "../tools/bot/auth.mjs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browser } from "./cdp.mjs";
+// (every temp folder this test makes: deleted when it ends, however it ends)
+const tmps = [];
+const tmpDir = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); tmps.push(d); return d; };
+process.on("exit", () => { for (const d of tmps) { try { rmSync(d, { recursive: true, force: true }); } catch {} } });
 
 const port = 8400 + Math.floor(Math.random() * 400);
 const server = spawn(process.execPath, [new URL("./serve.mjs", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"), String(port)], { stdio: "ignore" });
@@ -66,7 +70,7 @@ const json = (o, status = 200) => ({ status, type: "application/json", body: Buf
 // another phone's write landing just after this phone checked its own: armed, the next feed write is undone right after it's read back
 // the stand-in for the sign-in service (Google's Firebase Authentication): accounts, the emailed links (a test "taps"
 // one with fb.tapLink), sign-in, a new password; and the FifTeam bot's key (for the sealed emails in the check-ins)
-const authKeys = await botKeys(mkdtempSync(join(tmpdir(), "ft-auth-")));
+const authKeys = await botKeys(tmpDir("ft-auth-"));
 const fb = { users: new Map(), links: [], tapLink(email) { const u = this.users.get(email); if (u) u.verified = true; } };
 function firebase(u, body) {
   const rnd = () => Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
@@ -129,7 +133,7 @@ function discord(method, url, headers, body) {
   return json({ message: "405" }, 405);
 }
 
-const b = await browser({ profile: mkdtempSync(join(tmpdir(), "ft-so-")) });
+const b = await browser({ profile: tmpDir("ft-so-") });
 const { send, sleep } = b;
 // (the photo/video menu, when something opens it: "Choose from your phone" tapped, as a person would, so the file
 // chooser opens and is answered here)
@@ -230,7 +234,7 @@ try {
   console.log("my page:", await ev(`document.querySelector('#sheet-panel .pf-head').textContent`));
   await ev(`[...document.querySelectorAll('#sheet-panel .pf-btns .btn')].find(b => b.textContent === 'Change picture').click(), 1`);
   const avFc = await avChooser;
-  const avPng = join(mkdtempSync(join(tmpdir(), "ft-av-")), "me.png");
+  const avPng = join(tmpDir("ft-av-"), "me.png");
   writeFileSync(avPng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
   await send("DOM.setFileInputFiles", { backendNodeId: avFc.backendNodeId, files: [avPng] });
   await send("Page.setInterceptFileChooserDialog", { enabled: false });
@@ -362,7 +366,7 @@ try {
     const pch = new Promise((res) => b.on((m) => { if (m.method === "Page.fileChooserOpened") res(m.params); }));
     await ev(`document.querySelector('#sheet-panel .cs-picbtn').click(), 1`);
     const pfc = await pch;
-    const ppng = join(mkdtempSync(join(tmpdir(), "ft-cimg-")), "c.png");
+    const ppng = join(tmpDir("ft-cimg-"), "c.png");
     writeFileSync(ppng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
     await send("DOM.setFileInputFiles", { backendNodeId: pfc.backendNodeId, files: [ppng] });
     await send("Page.setInterceptFileChooserDialog", { enabled: false });
@@ -398,7 +402,7 @@ try {
   const chooser = new Promise((res) => b.on((m) => { if (m.method === "Page.fileChooserOpened") res(m.params); }));
   await ev(`[...document.querySelectorAll('#sheet-panel .btn')].find(b => b.textContent.includes('Picture')).click(), 1`);
   const fc = await chooser;
-  const png = join(mkdtempSync(join(tmpdir(), "ft-img-")), "pic.png");
+  const png = join(tmpDir("ft-img-"), "pic.png");
   writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
   await send("DOM.setFileInputFiles", { backendNodeId: fc.backendNodeId, files: [png] });
   await send("Page.setInterceptFileChooserDialog", { enabled: false });
@@ -969,7 +973,7 @@ try {
     const t0 = performance.now(); await new Promise(res => { const f = () => { const t = (performance.now() - t0) / 1000; g.fillStyle = 'hsl(' + (t * 120) + ',80%,50%)'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fff'; g.fillRect(40 + t * 100, 100, 40, 40); if (t < 2) requestAnimationFrame(f); else res(); }; f(); });
     rec.stop(); await done;
     const b = new Blob(parts, { type: 'video/webm' }); const u8 = new Uint8Array(await b.arrayBuffer()); let s = ''; for (const x of u8) s += String.fromCharCode(x); return btoa(s); })()`);
-  const vidFile = join(mkdtempSync(join(tmpdir(), "ft-vid-")), "clip.webm");
+  const vidFile = join(tmpDir("ft-vid-"), "clip.webm");
   writeFileSync(vidFile, Buffer.from(vidB64, "base64"));
   console.log("a test video:", Buffer.from(vidB64, "base64").length, "bytes");
   await ev(`document.getElementById('view-social').scrollTop = 0, 1`); await sleep(200);
@@ -1074,7 +1078,7 @@ try {
     let fc = await ch;
     await send("DOM.setFileInputFiles", { backendNodeId: fc.backendNodeId, files: [avPng, avPng] });
     await until(`document.querySelectorAll('#sheet-panel .so-pthumb').length === 2`, 6000, "two pictures in the new post");
-    const vfile = join(mkdtempSync(join(tmpdir(), "ft-v3-")), "clip.webm");
+    const vfile = join(tmpDir("ft-v3-"), "clip.webm");
     writeFileSync(vfile, Buffer.from(await ev(`(async () => {
       const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d');
       const st = c.captureStream(20), rec = new MediaRecorder(st, { mimeType: 'video/webm' }), parts = []; rec.ondataavailable = (e) => parts.push(e.data);

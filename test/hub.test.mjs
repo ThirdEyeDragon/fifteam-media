@@ -11,6 +11,10 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateKeyPairSync, createSign, createECDH, createHmac, createDecipheriv, randomBytes, sign as edSign, createPublicKey, verify as cverify } from "node:crypto";
+// (every temp folder this test makes: deleted when it ends, however it ends)
+const tmps = [];
+const tmpDir = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); tmps.push(d); return d; };
+process.on("exit", () => { for (const d of tmps) { try { rmSync(d, { recursive: true, force: true }); } catch {} } });
 
 const HERE = dirname(fileURLToPath(import.meta.url)), BOT = join(HERE, "..", "tools", "bot");
 const P = 8795, W = 8796, ST = `http://127.0.0.1:${P}`, WK = `http://127.0.0.1:${W}`;
@@ -115,7 +119,7 @@ const srv = createServer((req, res) => {
 }).listen(P);
 
 // ---------------------------------------------------------------------------------------------------- the server
-const dir = mkdtempSync(join(tmpdir(), "ft-hub-"));
+const dir = tmpDir("ft-hub-");
 for (const f of ["core.mjs", "hub.mjs", "worker.mjs"]) copyFileSync(join(BOT, f), join(dir, f));
 writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "worker.mjs"\ncompatibility_date = "2025-06-01"\n[[durable_objects.bindings]]\nname = "HUB"\nclass_name = "Hub"\n[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Hub"]\n[[r2_buckets]]\nbinding = "SONGS"\nbucket_name = "fifteam-songs"\n`);
 // (the private song store, on this PC: one small song in it)
