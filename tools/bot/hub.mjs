@@ -53,6 +53,23 @@ export function cleanLibItem(x) {
     ...(q.codec ? { q: { lossless: !!q.lossless, codec: s(q.codec, 16), bits: +q.bits || 0, rate: +q.rate || 0, ch: +q.ch || 0, kbps: +q.kbps || 0 } } : {}),
   };
 }
+/** A rebass an admin posted for everyone: its details, and where its parts are (plain, not sealed: everyone plays it). */
+export function cleanShared(x) {
+  x = obj(x);
+  const id = String(x.id || ""), s = (v, n) => String(v == null ? "" : v).slice(0, n);
+  if (!/^[a-z0-9]{8,32}$/.test(id)) return null;
+  const parts = arr(x.parts).map(String).filter((m) => POST.test(m)).slice(0, 60);
+  if (!parts.length || !String(x.title || "").trim()) return null;
+  const q = obj(x.q);
+  return {
+    id, title: s(x.title, 200), artist: s(x.artist, 200), note: s(x.note, 120), duration: Math.max(0, +x.duration || 0),
+    size: Math.max(0, Math.min(5e8, +x.size || 0)), type: /^audio\/[a-z0-9.+-]{1,40}$/i.test(String(x.type || "")) ? String(x.type) : "audio/flac",
+    fileName: s(x.fileName, 200), parts, part: Math.max(1, +x.part || 0), ...(x.ch === "flood" ? { ch: "flood" } : {}),
+    ...(/^[A-Za-z0-9_-]{1,64}$/.test(String(x.orig || "")) ? { orig: String(x.orig) } : {}),
+    ...(x.art && POST.test(String(x.art.m || "")) ? { art: { m: String(x.art.m) } } : {}),
+    ...(q.codec ? { q: { lossless: !!q.lossless, codec: s(q.codec, 16), bits: +q.bits || 0, rate: +q.rate || 0, ch: +q.ch || 0, kbps: +q.kbps || 0 } } : {}),
+  };
+}
 /** A random id: n letters and digits. */
 const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
@@ -934,6 +951,28 @@ export class Hub extends DurableObject {
     await this.ctx.storage.delete(k);
     return { status: 200, parts: [...arr(it.parts), ...(it.art && it.art.m ? [it.art.m] : [])], ...(it.ch ? { ch: it.ch } : {}) };
   }
+
+  // ---------------------------------------------------------------- rebasses posted for everyone
+  // An admin's rebass, in every user's Rebassed (the web app and the Android app alike), newest first. Each phone hears
+  // at once on its live connection when one is posted or taken down.
+  async sharedList() { return arr(await this.ctx.storage.get("shared")); }
+  async sharedPut(item, by) {
+    const it = cleanShared(item);
+    if (!it) return { status: 400 };
+    const list = (await this.sharedList()).filter((x) => x.id !== it.id);
+    list.unshift({ ...it, by: String(by || ""), at: Date.now() });
+    await this.ctx.storage.put("shared", list.slice(0, 300));
+    this.sharedTell();
+    return { status: 200, item: it };
+  }
+  async sharedDel(id) {
+    const list = await this.sharedList(), it = list.find((x) => x.id === id);
+    if (!it) return { status: 404 };
+    await this.ctx.storage.put("shared", list.filter((x) => x.id !== id));
+    this.sharedTell();
+    return { status: 200, item: it };
+  }
+  sharedTell() { for (const ws of this.ctx.getWebSockets()) { try { ws.send('{"t":"shared"}'); } catch {} } }
 
   // ---------------------------------------------------------------- live streams
   // The person the owner lets (/allow streaming) can go live from Social. The phone records its camera as one continuous

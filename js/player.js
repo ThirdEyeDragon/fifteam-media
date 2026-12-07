@@ -91,6 +91,12 @@ async function load(id, autoplay) {
     catch (e) { toast(e.message || "Couldn't get that song. Are you online?", 3000); return; }
     if (late()) return;
   }
+  if (!blob && t.shared) {
+    // (a rebass the admins posted for everyone: fetched the first time, kept here after)
+    try { blob = await (await import("./shared.js")).fetchShared(t, (k, n) => toast(n > 1 ? `Getting the rebass… ${Math.round((k / n) * 100)}%` : "Getting the rebass…", 60000)); toast("Ready", 900); }
+    catch (e) { toast(e.message || "Couldn't get that rebass. Are you online?", 3000); return; }
+    if (late()) return;
+  }
   if (!blob) { toast("That song's audio is missing. Add it again from your files."); return; }
   start(t, URL.createObjectURL(blob), "phone", autoplay);
 }

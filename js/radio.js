@@ -430,19 +430,25 @@ function loop() {
     const g = cv.getContext("2d"); g.clearRect(0, 0, W, H);
     // (the song's levels: read from the song itself where the knobs already have it on their path; otherwise from the
     // song's file, at the play position, so the music itself is never moved (moving it is a gap in the music))
-    const an = player.playing ? eq.analyser(false) || fileLevels() : null;
+    const live = player.playing ? eq.analyser(false) : null, an = live || (player.playing ? fileLevels() : null);
+    let lv = null;
     if (an) {
       if (!data || data.length !== an.frequencyBinCount) data = new Uint8Array(an.frequencyBinCount);
       an.getByteFrequencyData(data);
       const nyq = an.context.sampleRate / 2;
+      lv = new Float32Array(N);
       for (let i = 0; i < N; i++) {
         const fa = F0 * Math.pow(F1 / F0, i / N), fb = F0 * Math.pow(F1 / F0, (i + 1) / N);
         const a = Math.floor((fa / nyq) * data.length), b = Math.max(a + 1, Math.ceil((fb / nyq) * data.length));
         let m = 0, n = 0; for (let k = a; k < b && k < data.length; k++) { m += data[k]; n++; }
-        const v = n ? m / n / 255 : 0, cur = R.bars[i];
-        R.bars[i] = cur + (v - cur) * (v > cur ? 0.45 : 0.12);   // (up quickly, down gently)
+        lv[i] = n ? m / n / 255 : 0;
       }
-    } else for (let i = 0; i < N; i++) R.bars[i] *= 0.9;
+      // (the analyser hears the song as the app sends it out; the speaker plays it a moment later (the phone's audio
+      // delay, longer inside the Android app): shown when it's heard, not before)
+      if (live) lv = heardLater(lv, heardDelay(live.context));
+    }
+    if (lv) for (let i = 0; i < N; i++) { const v = lv[i], cur = R.bars[i]; R.bars[i] = cur + (v - cur) * (v > cur ? 0.45 : 0.12); }   // (up quickly, down gently)
+    else for (let i = 0; i < N; i++) R.bars[i] *= 0.9;
     // a little smoothing across neighbours, then one curve through it all
     const sm = new Float32Array(N);
     for (let i = 0; i < N; i++) sm[i] = (R.bars[Math.max(0, i - 1)] + 2 * R.bars[i] + R.bars[Math.min(N - 1, i + 1)]) / 4;
@@ -462,6 +468,30 @@ function loop() {
     if (player.playing || R.bars.some((v) => v > 0.01)) R.raf = requestAnimationFrame(frame);
   };
   R.raf = requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------------------------------- in time with what's heard
+/** How long after the app has the sound the phone plays it (seconds): its audio delay, as the phone says. */
+function heardDelay(ctx) {
+  const d = (+(ctx && ctx.outputLatency) || 0) + (+(ctx && ctx.baseLatency) || 0);
+  return Math.min(0.6, Math.max(0, d));
+}
+/** The levels as they were `delay` seconds ago (kept a moment, so the graph moves with the sound, not ahead of it). */
+const HL = [];
+function heardLater(lv, delay) {
+  const now = performance.now();
+  HL.push({ t: now, lv });
+  while (HL.length > 2 && HL[1].t <= now - delay * 1000) HL.shift();
+  if (HL.length > 90) HL.splice(0, HL.length - 90);
+  return HL[0].t <= now - delay * 1000 || delay <= 0 ? HL[0].lv : null;
+}
+/** Where the song is, to the frame: the player says where it is only every so often on some phones (inside the Android
+ * app, a few times a second), so between those it's carried on from the last one at the speed it plays. */
+const PC = { ct: -1, at: 0 };
+function playPos() {
+  const a = player.audio, ct = a.currentTime || 0, now = performance.now();
+  if (ct !== PC.ct || a.paused) { PC.ct = ct; PC.at = now; return ct; }
+  return ct + (Math.min(500, now - PC.at) / 1000) * (a.playbackRate || 1);
 }
 
 // ---------------------------------------------------------------------------------------------------- levels from the file
@@ -490,7 +520,8 @@ function fileLevels() {
   return {
     frequencyBinCount: N / 2, context: { sampleRate: FL.sr },
     getByteFrequencyData(out) {
-      const end = Math.floor((player.audio.currentTime || 0) * FL.sr), pcm = FL.pcm, re = FL.re, im = FL.im;
+      // (the moment being heard in the middle of the window, as an analyser's would be)
+      const end = Math.floor(playPos() * FL.sr) + N / 2, pcm = FL.pcm, re = FL.re, im = FL.im;
       for (let i = 0; i < N; i++) { const k = end - N + i; re[i] = (k >= 0 && k < pcm.length ? pcm[k] : 0) * FL.win[i]; im[i] = 0; }
       for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x; } }
       for (let len = 2; len <= N; len <<= 1) {

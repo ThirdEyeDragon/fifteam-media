@@ -427,6 +427,7 @@ function onWorker(e) {
     $("rb-busy").hidden = true; $("rb-go").disabled = false;
     $("rb-go").innerHTML = '<svg><use href="#i-bass"/></svg>Rebass again';
     $("rb-result").hidden = false; $("rb-export").hidden = false;
+    import("./android.js").then((m) => { $("rb-everyone").hidden = !m.adminMode(); });
     $("rb-dur").textContent = fmtTime(ob.duration);
     S.pausedAt = Math.min(frac * ob.duration, ob.duration);
     buildSegments(); drawOverview(); paintStats(); paintSize();
@@ -905,8 +906,14 @@ async function keep() {
     note: noteOf(p),
     duration: S.outBuf.duration, size: file.size, type: file.type, fileName: file.name, added: Date.now(), hasArt: !!cover,
   };
-  try { await library.add(meta, file, cover); toast("Added to your library, under Rebassed"); }
-  catch { toast("Your phone is out of room for it."); }
+  try { await library.add(meta, file, cover); toast("Added to your library, under Rebassed"); S.kept = { v: S.version, meta }; return meta; }
+  catch { toast("Your phone is out of room for it."); return null; }
+}
+/** Admins: this rebass into everyone's Rebassed (added to the library first, if it isn't there yet). */
+async function toEveryone() {
+  if (!S.outBuf) return;
+  const meta = S.kept && S.kept.v === S.version ? S.kept.meta : await keep();
+  if (meta) (await import("./library.js")).postToEveryone(meta);
 }
 
 // ---------------------------------------------------------------------------------------------------- wiring
@@ -1003,7 +1010,7 @@ export function initRebass() {
     S.cover = b; if (S.coverUrl) URL.revokeObjectURL(S.coverUrl); S.coverUrl = URL.createObjectURL(b); paintCover();
   };
   $("rb-cover-reset").onclick = () => { S.cover = null; if (S.coverUrl) URL.revokeObjectURL(S.coverUrl); S.coverUrl = null; paintCover(); };
-  $("rb-save").onclick = save; $("rb-share").onclick = share; $("rb-keep").onclick = keep;
+  $("rb-save").onclick = save; $("rb-share").onclick = share; $("rb-keep").onclick = keep; $("rb-everyone").onclick = toEveryone;
   // (saving as a file, and sending the file to other apps: only for people given /download; everyone else keeps it in
   // the app, posts it, or sends it in a message)
   const files = () => { const on = filesAllowed(); for (const id of ["rb-save", "rb-share", "rb-format", "rb-size"]) { const e = $(id); if (e) e.hidden = !on; } $("rb-keep").classList.toggle("primary", !on); };

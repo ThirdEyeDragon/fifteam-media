@@ -524,6 +524,19 @@ try {
       check(bn.status === 200 && !!bans[cara], "an admin bans someone");
       check(self.status === 400 && noAcct.status === 401 && banAdmin.status === 403 && !bans[alice], "an admin can't ban themselves, another admin, or anything without their account");
       check(logs.some((l) => /\*\*Ben\*\* \(admin, `benphone001`\) banned \*\*Cara\*\*.*spam DMs/.test(l)) && logs.some((l) => /took down \*\*Alice\*\*'s post/.test(l)) && logs.some((l) => /took down \*\*Cara\*\*'s comment "dm me for free stuff"/.test(l)), "everything an admin does is logged for the owner");
+      // the Overview (every account, for admins only), and a rebass posted for everyone, then taken down
+      const ovR = await adm(ben, "overview", {}), ov = await ovR.json().catch(() => ({})), ovNo = await adm(cara, "overview", {});
+      check(ovR.status === 200 && Array.isArray(ov.accounts) && typeof ov.total === "number" && ovNo.status === 403, `admins see the Overview (${ov.total} accounts); nobody else does (${ovNo.status})`);
+      const item = { id: "sharedtest0001", orig: "myrebass1", title: "Test Rebass 25-40Hz", artist: "Ben", note: "25-40 Hz", duration: 180, size: 1234567, type: "audio/flac", parts: ["900000000000000777", "900000000000000778"], part: 9437184, art: { m: "900000000000000777" } };
+      reports.length = 0;
+      const pr = await adm(ben, "post-rebass", { item }), bad = await adm(ben, "post-rebass", { item: { id: "x" } }), notAdm = await adm(cara, "post-rebass", { item });
+      const sh1 = await (await api("/v1/shared")).json();
+      check(pr.status === 200 && bad.status === 400 && notAdm.status === 403, `an admin posts a rebass for everyone (${pr.status}); a broken one (${bad.status}) or someone else's try (${notAdm.status}): no`);
+      check(sh1.list.length === 1 && sh1.list[0].id === "sharedtest0001" && sh1.list[0].orig === "myrebass1" && sh1.list[0].parts.length === 2 && sh1.list[0].by === ben, "everyone's phone gets it from /v1/shared, with its parts and cover");
+      const un2 = await adm(ben, "unpost-rebass", { id: "sharedtest0001" }), unj = await un2.json().catch(() => ({})), sh2 = await (await api("/v1/shared")).json();
+      check(un2.status === 200 && sh2.list.length === 0 && Array.isArray(unj.parts) && unj.parts.length === 2, "taken down: gone from everyone's, its parts handed back to be deleted");
+      await until(() => reports.length >= 2, 6000);
+      check(reports.some((r) => /posted the rebass \*\*Test Rebass 25-40Hz\*\*/.test(r.content)) && reports.some((r) => /took the posted rebass/.test(r.content)), "posting and taking down are logged for the owner");
       await say("admin", [{ name: "user", value: ben }, { name: "remove", value: true }]); await say("admin", [{ name: "user", value: alice }, { name: "remove", value: true }]);
       const gone = await adm(ben, "unban", { who: cara });
       check(gone.status === 403, "/admin remove: the server stops taking anything from them at once");

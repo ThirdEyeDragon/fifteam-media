@@ -16,6 +16,8 @@ let cat = null;   // the category open in Rebassed (null: all of them)
 import * as cloud from "./cloud.js";
 import { ensureBuiltins, isBuiltin, preloadSongs, warmSongLinks, songLink } from "./builtins.js";
 import { qualityOf, qualityText } from "./quality.js";
+import { syncShared, isShared, postedAs, sharedIdOf, postRebass, unpostRebass, fetchShared } from "./shared.js";
+import { adminMode } from "./android.js";
 export const library = {
   all: () => tracks,
   songs: () => tracks.filter((t) => (t.kind || "song") === "song").sort(byTitle),
@@ -182,7 +184,7 @@ function render() {
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.80"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.81"; });
 }
 
 function menu(t) {
@@ -200,6 +202,12 @@ function menu(t) {
     // (saving the song as a file: only for people given /download)
     if (filesAllowed()) add("i-save", "Save to phone", () => saveToPhone(t));
     if (t.kind === "rebass") add("i-folder", categories.of(t.id).length ? `Categories: ${categories.of(t.id).map((c) => c.name).join(", ")}`.slice(0, 60) : "Add to a category", () => chooseCategories(t, render));
+    // (admins, in the Android app: a rebass of theirs into everyone's Rebassed, or a posted one out again)
+    if (adminMode() && t.kind === "rebass" && (isShared(t) || !isBuiltin(t))) {
+      const sid = isShared(t) ? sharedIdOf(t) : postedAs(t.id);
+      if (sid) add("i-trash", "Take out of everyone's Rebassed", () => unpostSheet(t, sid), "danger");
+      else add("i-send", "Post to everyone's Rebassed", () => postSheet(t));
+    }
     // (Woofer Lube and the app's other own tracks: kept as they are, for good)
     if (!isBuiltin(t)) add("i-image", t.hasArt ? "Change cover image" : "Add a cover image", async () => {
       const b = await pickImage(); if (!b) return;
@@ -216,6 +224,40 @@ function menu(t) {
   });
 }
 
+/** Posting a rebass to everyone's Rebassed (admins): asked first, then its parts go up with the progress shown. */
+export const postToEveryone = (t) => postSheet(t);
+function postSheet(t) {
+  openSheet((p) => {
+    const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    p.append(h("h3", "", "Post to everyone's Rebassed?"), h("p", "muted", `"${t.title}" goes into every FifTeam Media user's Rebassed, on the app and the web app. The owner sees it in the admin log.`));
+    const st = h("p", "status"), go = h("button", "btn primary block", "Post it"), no = h("button", "btn block adm-cancel", "Cancel");
+    no.onclick = () => closeSheet();
+    go.onclick = async () => {
+      go.disabled = true; no.disabled = true; st.textContent = "Uploading…";
+      try {
+        await postRebass(t, (k, n) => { st.textContent = n > 1 ? `Uploading… ${Math.round((k / n) * 100)}%` : "Uploading…"; });
+        closeSheet(); toast("Posted to everyone's Rebassed", 2400);
+        syncShared(() => library.refresh(), true);
+      } catch (e) { st.textContent = e.message || "Couldn't post it. Try again."; go.disabled = false; no.disabled = false; }
+    };
+    p.append(st, go, no);
+  });
+}
+function unpostSheet(t, sid) {
+  openSheet((p) => {
+    const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    p.append(h("h3", "", "Take it out of everyone's Rebassed?"), h("p", "muted", `"${t.title}" goes from every user's Rebassed.`));
+    const st = h("p", "set-err"), go = h("button", "btn danger block", "Take it out"), no = h("button", "btn block adm-cancel", "Cancel");
+    no.onclick = () => closeSheet();
+    go.onclick = async () => {
+      go.disabled = true; st.textContent = "";
+      try { await unpostRebass(sid); closeSheet(); toast("Taken out of everyone's Rebassed", 2400); syncShared(() => library.refresh(), true); }
+      catch (e) { st.textContent = e.message || "Couldn't do that. Try again."; go.disabled = false; }
+    };
+    p.append(st, go, no);
+  });
+}
+
 /** Saves a song from the library to the phone as a file, for people given /download. Its audio: on this phone, or
  * (a song that comes with the app, not down yet) fetched now. A phone allows a save only soon after a tap, so a song
  * that took a while to come down gets a button to tap. */
@@ -225,6 +267,7 @@ async function saveToPhone(t) {
   const t0 = Date.now();
   let b = null;
   try { b = await store.localBlob(t); } catch {}
+  if (!b && t.shared) { toast("Getting the rebass…", 3000); try { b = await fetchShared(t); } catch {} }
   if (!b && t.src) {
     toast("Getting the song…", 3000);
     try { const r = await fetch(await songLink(t)); if (r.ok) b = await r.blob(); } catch {}
@@ -310,7 +353,10 @@ export function initLibrary() {
   // the app's own tracks (Woofer Lube): put in if they're not here yet
   ensureBuiltins().then((n) => { if (n) library.refresh(); }, () => {}).then(() => { warmSongLinks(); setTimeout(() => preloadSongs().catch(() => {}), 1500); });
   // the library on every device: in step now, every quarter hour while open, and when the account's signed in
-  const again = () => cloud.sync(() => library.refresh());
+  const again = () => { cloud.sync(() => library.refresh()); syncShared(() => library.refresh()); };
+  // the rebasses the admins posted for everyone: now, and the moment one's posted or taken down
+  setTimeout(() => syncShared(() => library.refresh(), true), 1200);
+  addEventListener("hub:shared", () => syncShared(() => library.refresh(), true));
   setTimeout(again, 3500);
   setInterval(() => { if (document.visibilityState === "visible") again(); }, 15 * 60e3);
   addEventListener("fifteam-signed-in", () => setTimeout(again, 1500));

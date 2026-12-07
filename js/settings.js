@@ -11,6 +11,7 @@ import { actWanted, setActWanted, syncPush, canPush } from "./push.js";
 import { premiumNow, supporterNow, leftThisHour, downloadsLeft, openPremium, openSupporter, openRequests, openCoffee, LIMIT, LIMIT_HOURS, DL_LIMIT, PRICE, SUP_PRICE, SUP_UPGRADE, FEATURES } from "./premium.js";
 import { openTerms } from "./legal.js";
 import { radioEnabled, setRadio, askMotion } from "./radio.js";
+import { adminMode } from "./android.js";
 
 // (the app lock is gone: anything it left on a phone is cleared, so nobody stays locked out)
 for (const k of ["fifteam-lock", "fifteam-locked", "fifteam-autolock", "fifteam-lock-wait", "fifteam-lock-fails"]) { try { localStorage.removeItem(k); } catch {} }
@@ -31,6 +32,12 @@ export function openSettings() {
     </div>`);
     accSec.querySelector(".set-email").textContent = acc ? `Signed in as ${acc.email}` : "Not signed in";
     p.append(accSec);
+    // admins (the Android app): the Overview, every account as it comes in
+    if (adminMode()) {
+      const ov = el('<button class="set-sec set-link" id="set-overview"><span class="set-head"><svg><use href="#i-eye"/></svg>Overview<span class="set-go">›</span></span></button>');
+      ov.onclick = () => import("./admin.js").then((m) => m.openOverview());
+      p.append(ov);
+    }
     accSec.querySelector("#set-signout").onclick = () => { if (confirm("Sign out of FifTeam Media on this phone? You'll need your email and password to sign in again.")) signOut(); };
 
 

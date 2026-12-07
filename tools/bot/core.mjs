@@ -587,6 +587,30 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     if (obj(mod.bans)[phone]) return { status: 403, error: "You're banned." };
     const all = await people(), me = clean((all[phone] && all[phone].name) || admins[phone].name || phone);
     const team = (p) => !!admins[p] || (Array.isArray(obj(mod.badges)[p]) && mod.badges[p].some((b) => b === "founder" || b === "dev"));
+    if (act === "overview") {
+      // the Overview in an admin's app: the accounts, newest first, as /accounts shows them (nothing logged: only looking)
+      const list = (await allAccounts()).sort((x, y) => (y.created || 0) - (x.created || 0)), banned = obj(mod.emails), bans = obj(mod.bans), now = Date.now();
+      const rows = [];
+      for (const x of list.slice(0, 300)) {
+        const p = (x.uid && all[x.uid]) || {};
+        rows.push({ email: x.email, name: p.name || "", device: p.device || "", v: p.v || "", seen: p.at || x.last || 0, online: !!p.at && now - p.at < ONLINE_MS,
+          joined: x.created || 0, confirmed: !!x.verified, banned: !!banned[await fingerprint(x.email)] || !!(x.uid && bans[x.uid]), phone: x.uid || "" });
+      }
+      return { status: 200, text: "", data: { accounts: rows, total: list.length, online: rows.filter((r) => r.online).length } };
+    }
+    if (act === "post-rebass" || act === "unpost-rebass") {
+      if (!stores || !stores.sharedPut) return { status: 503, error: "Not available right now." };
+      if (act === "post-rebass") {
+        const r = await stores.sharedPut(a.item, phone);
+        if (r.status !== 200) return { status: 400, error: "That rebass couldn't be posted. Try again." };
+        await stores.tellAdmin(`**${me}** (admin, \`${phone}\`) posted the rebass **${clean(r.item.title, 120)}** to everyone's Rebassed.`).catch(() => {});
+        return { status: 200, text: "Posted", data: { id: r.item.id } };
+      }
+      const r = await stores.sharedDel(String(a.id || ""));
+      if (r.status !== 200) return { status: 404, error: "That rebass is already gone." };
+      await stores.tellAdmin(`**${me}** (admin, \`${phone}\`) took the posted rebass **${clean(r.item.title, 120)}** out of everyone's Rebassed.`).catch(() => {});
+      return { status: 200, text: "Removed", data: { parts: r.item.parts, art: r.item.art ? r.item.art.m : "", ch: r.item.ch || "" } };
+    }
     // (a name for them: their profile, or else what they go by on a post or comment of theirs)
     const fd = await feedNow(), seen = (p) => { for (const q of fd.posts) { if (q.by === p && q.user) return q.user; for (const c of q.comments || []) if (c.by === p && c.user) return c.user; } return ""; };
     // (or, for the log only, the name the admin saw on their screen)

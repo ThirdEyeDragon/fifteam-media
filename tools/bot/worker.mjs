@@ -13,6 +13,8 @@
 //                    down; checked against the admin list every time, logged in #admin-log
 //   /v1/apk          the Android app's own updates: its latest version (/v1/apk) and the file (/v1/apk/file), only for
 //                    the app itself (it sends its key, APK_KEY); anyone else gets nothing
+//   /v1/shared       the rebasses the admins posted for everyone (in every phone's Rebassed); posted and taken down
+//                    through /v1/admin (post-rebass, unpost-rebass), which also gives admins the Overview (new accounts)
 //   /v1/library      the account's library on every device: its list and key; /put a song, /del one
 //   /v1/dmkey        the account's message keys (the same on every device it signs in on)
 //   /v1/request      a Supporter's request (a sub, a feature, anything): to #requests
@@ -89,6 +91,7 @@ async function botFor(env) {
     premiumAsks: () => hub.premiumAsks(), premiumDone: (phones) => hub.premiumDone(phones), tellPayments: (text) => hub.tellPayments(text), tellAdmin: (text) => hub.tellAdmin(text),
     endStreamsOf: (phones) => hub.endStreamsOf(phones), streams: () => hub.streamList(),
     ipMatches: (phones) => hub.ipMatches(phones),
+    sharedPut: (item, by) => hub.sharedPut(item, by), sharedDel: (id) => hub.sharedDel(id),
   };
   const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a), ...(env.FIREBASE_AUTH ? { authApi: env.FIREBASE_AUTH } : {}) });
   made = { at: Date.now(), bot };
@@ -173,7 +176,7 @@ async function app(req, env, url) {
     const b = await req.json().catch(() => ({}));
     let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
     const r = await (await botFor(env)).adminAct(phone, String(b.act || ""), b);
-    return json(r.status === 200 ? { ok: true, text: r.text } : { error: r.error || r.status }, r.status, true);
+    return json(r.status === 200 ? { ok: true, text: r.text, ...(r.data ? r.data : {}) } : { error: r.error || r.status }, r.status, true);
   }
   if (path === "/v1/premium" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
@@ -245,6 +248,8 @@ async function app(req, env, url) {
   // how many people have seen these posts
   if (path === "/v1/views" && req.method === "GET") return json({ views: await hub.viewCounts(String(url.searchParams.get("ids") || "").split(",")) }, 200, true);
   // live streams
+  // the rebasses the admins posted for everyone (in every phone's Rebassed)
+  if (path === "/v1/shared" && req.method === "GET") return json({ list: await hub.sharedList() }, 200, true);
   if (path === "/v1/streams" && req.method === "GET") return json({ list: await hub.streamList() }, 200, true);
   if (path === "/v1/stream/start" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));

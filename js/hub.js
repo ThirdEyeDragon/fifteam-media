@@ -139,6 +139,7 @@ export async function startLive() {
     if (m.t === "v" && m.k) { if (hubVersion(m.k) !== m.v) dispatchEvent(new CustomEvent("hub:" + m.k, { detail: { v: m.v, to: m.to || null } })); }
     else if (m.t === "note") dispatchEvent(new CustomEvent("hub:note", { detail: m }));
     else if (m.t === "seen") dispatchEvent(new CustomEvent("hub:seen", { detail: m }));
+    else if (m.t === "shared") dispatchEvent(new Event("hub:shared"));   // (a rebass posted for everyone, or taken down)
     else if (["streams", "st", "chat", "like", "viewers", "end", "unsay", "upgone", "wait", "back"].includes(m.t)) dispatchEvent(new CustomEvent("hub:stream", { detail: m }));
   };
   ws.onclose = () => {
