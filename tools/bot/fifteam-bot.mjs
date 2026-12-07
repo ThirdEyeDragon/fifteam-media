@@ -149,6 +149,9 @@ async function online() {
   wrangler(["secret", "put", "BOT_KEY"], readFileSync(join(HOME, "auth-key.json"), "utf8"));
   // (the notifications' private key, if made: its public half is social/config.json "push")
   try { wrangler(["secret", "put", "VAPID_KEY"], readFileSync(join(HOME, "vapid-key.json"), "utf8")); } catch (e) { if (!/ENOENT/.test(e.message)) throw e; }
+  // the Android app (only for the people the owner gives it to): its update key, and its latest build, for it to update
+  // itself; both kept on this PC (%APPDATA%ifteam-botndroid), never in the project
+  await apkUp();
   // the ban reasons made on this PC so far go up too
   const n = await notes.get();
   if (Object.keys(n).length) wrangler(["kv", "key", "put", "--binding=NOTES", "--remote", "ban-notes", JSON.stringify(n)]);
@@ -157,6 +160,23 @@ async function online() {
   await bot("/applications/@me", tok, { method: "PATCH", body: JSON.stringify({ interactions_endpoint_url: url }) });
   await register(tok);
   console.log(`The bot is online at ${url}: Discord sends its commands there, and the file links refresh every half hour. Nothing needs to run on this PC.`);
+}
+async function apkUp() {
+  const dir = join(HOME, "android");
+  let props = "";
+  try { props = readFileSync(join(dir, "signing.properties"), "utf8"); } catch { return; }
+  const key = (/^appKey=([A-Za-z0-9]+)\s*$/m.exec(props) || [])[1];
+  if (!key) return;
+  wrangler(["secret", "put", "APK_KEY"], key);
+  let info; try { info = JSON.parse(readFileSync(join(dir, "out", "latest.json"), "utf8")); } catch { return; }
+  const sentF = join(dir, "out", "sent.json");
+  let sent = {}; try { sent = JSON.parse(readFileSync(sentF, "utf8")); } catch {}
+  if (sent.sha256 === info.sha256) return;
+  console.log(`Putting the Android app ${info.name} up for its update…`);
+  // (the file first, then the word that it's there: an app never hears of an update it can't get)
+  wrangler(["kv", "key", "put", "--binding=NOTES", "--remote", "apk-file", "--path", JSON.stringify(join(dir, "out", info.file))]);
+  wrangler(["kv", "key", "put", "--binding=NOTES", "--remote", "apk-info", JSON.stringify(JSON.stringify({ code: info.code, name: info.name, sha256: info.sha256, size: info.size }))]);
+  writeFileSync(sentF, JSON.stringify({ sha256: info.sha256, code: info.code }));
 }
 async function offline() {
   const tok = token();

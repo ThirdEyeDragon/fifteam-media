@@ -105,10 +105,12 @@ async function filesNow() {
 // (live.fast: a stream open on this phone, so a dropped connection comes back within seconds, not after a long wait)
 export const live = { on: false, ws: null, fast: false };
 let tries = 0, retry = 0, pinger = 0;
+// (on screen; or in the Android app, which keeps it on in the background too: it's how its notifications arrive)
+const keepOn = () => document.visibilityState === "visible" || !!window.FifTeamAndroid;
 export async function startLive() {
   // (the server's address even while it's marked down a moment: the connection coming back is what says it's up again)
   let b = ""; try { const c = await config(); b = c.api ? String(c.api).replace(/\/+$/, "") : ""; } catch {}
-  if (!b || live.ws || document.visibilityState !== "visible" || typeof WebSocket === "undefined") return;
+  if (!b || live.ws || !keepOn() || typeof WebSocket === "undefined") return;
   let ws;
   try { ws = new WebSocket(b.replace(/^http/, "ws") + "/v1/live"); } catch { return; }
   live.ws = ws;
@@ -117,7 +119,9 @@ export async function startLive() {
     live.on = true; tries = 0; downUntil = 0;
     dispatchEvent(new Event("hub:open"));
     let tk = ""; try { tk = await idToken(); } catch {}
-    try { ws.send(JSON.stringify({ t: "hi", tk, vis: document.visibilityState === "visible" })); } catch {}
+    // (nat: the Android app, which can't get web notifications: the server sends it its notes even when it's in the
+    // background, and it shows them as the phone's own)
+    try { ws.send(JSON.stringify({ t: "hi", tk, vis: document.visibilityState === "visible", ...(window.FifTeamAndroid ? { nat: true } : {}) })); } catch {}
     clearInterval(pinger); pinger = setInterval(() => { try { ws.send("ping"); } catch {} }, 25000);
   };
   ws.onmessage = (e) => {
@@ -142,7 +146,7 @@ export async function startLive() {
     const was = live.on; live.on = false; live.ws = null;
     if (was) dispatchEvent(new Event("hub:closed"));
     clearTimeout(retry);
-    if (document.visibilityState === "visible") retry = setTimeout(startLive, live.fast ? Math.min(3000, 400 * 2 ** tries++) : Math.min(30000, 1000 * 2 ** tries++));
+    if (keepOn()) retry = setTimeout(startLive, live.fast ? Math.min(3000, 400 * 2 ** tries++) : Math.min(30000, 1000 * 2 ** tries++));
   };
   ws.onerror = () => { try { ws.close(); } catch {} };
 }
@@ -164,6 +168,14 @@ export async function hubReport(r) {
   const res = await call("/v1/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tk: await idToken(), ...r }) });
   if (res.status === 429) throw new Error("You've sent a lot of reports this hour. Try again later.");
   if (!res.ok) throw new Error("Couldn't send the report. Try again.");
+}
+/** An admin's action in the Android app (act: "ban" { who, name, reason, purge }, "unban", "delete-post" { id },
+ * "delete-comment" { id: "post:comment" }): the server checks they're an admin, does it, and logs it for the owner. */
+export async function hubAdmin(act, args = {}) {
+  const r = await call("/v1/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tk: await idToken(), act, ...args }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.error === "string" ? d.error : "Couldn't do that. Try again.");
+  return d;
 }
 /** "Unlock unlimited rebassing" tapped: the owner hears about it. */
 export async function hubPremiumAsk(how = {}) { const r = await call("/v1/premium", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tk: await idToken(), method: how.method, pay: how.pay, plan: how.plan === "supporter" ? "supporter" : "premium" }) }); return r.ok; }

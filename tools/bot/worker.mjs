@@ -9,6 +9,10 @@
 //   /v1/push         a phone signing up for notifications (with proof of its account), /v1/push/off to stop
 //   /v1/premium      "Get Premium" tapped: the owner is told (in #payments)
 //   /v1/report       a report about a user (or a post or comment of theirs): to #reports
+//   /v1/admin        an admin in the Android app (one the owner made with /admin): ban someone, take a post or comment
+//                    down; checked against the admin list every time, logged in #admin-log
+//   /v1/apk          the Android app's own updates: its latest version (/v1/apk) and the file (/v1/apk/file), only for
+//                    the app itself (it sends its key, APK_KEY); anyone else gets nothing
 //   /v1/library      the account's library on every device: its list and key; /put a song, /del one
 //   /v1/dmkey        the account's message keys (the same on every device it signs in on)
 //   /v1/request      a Supporter's request (a sub, a feature, anything): to #requests
@@ -19,7 +23,7 @@
 // And on a timer (the crons in wrangler.toml): every minute, anything older apps wrote merged in; every half hour, the
 // file links refreshed.
 //   Secrets (wrangler secret put, never in the project): BOT_TOKEN, BOT_KEY (the bot's private key, for the sealed
-// emails), VAPID_KEY (the notifications' private key). Settings (wrangler.toml): PUBLIC_KEY (the application's public key,
+// emails), VAPID_KEY (the notifications' private key), APK_KEY (the Android app's update key). Settings (wrangler.toml): PUBLIC_KEY (the application's public key,
 // to check a request really comes from Discord), CONFIG_URL (the app's social/config.json), FIREBASE_JWKS.
 import { makeBot } from "./core.mjs";
 import { Hub, checkIdToken, STORES } from "./hub.mjs";
@@ -82,7 +86,7 @@ async function botFor(env) {
       throw new Error("couldn't save the change (busy); try again");
     },
     put: async (k, d) => { await hub.write(k, null, JSON.stringify(d), "bot"); },
-    premiumAsks: () => hub.premiumAsks(), premiumDone: (phones) => hub.premiumDone(phones), tellPayments: (text) => hub.tellPayments(text),
+    premiumAsks: () => hub.premiumAsks(), premiumDone: (phones) => hub.premiumDone(phones), tellPayments: (text) => hub.tellPayments(text), tellAdmin: (text) => hub.tellAdmin(text),
     endStreamsOf: (phones) => hub.endStreamsOf(phones), streams: () => hub.streamList(),
     ipMatches: (phones) => hub.ipMatches(phones),
   };
@@ -101,6 +105,13 @@ async function ipHash(env, ip) {
 }
 const clientIp = (req) => req.headers.get("CF-Connecting-IP") || (req.headers.get("X-Forwarded-For") || "").split(",")[0].trim() || "";
 async function noteIp(env, req, phone) { try { const ip = clientIp(req); if (phone && ip) await hubOf(env).noteIp(phone, await ipHash(env, ip)); } catch {} }
+/** Two keys the same (compared as their hashes, so how long it takes says nothing about the key). */
+async function sameKey(a, b) {
+  const h = async (x) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(x))));
+  const [x, y] = [await h(a), await h(b)];
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0 && !!a;
+}
 async function accountOf(env, tk) { const c = await config(env); return checkIdToken(tk, c.firebase.projectId, env.FIREBASE_JWKS); }
 
 async function app(req, env, url) {
@@ -149,6 +160,20 @@ async function app(req, env, url) {
     let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
     const r = await hub.report(phone, b);
     return json(r.status === 200 ? { ok: true } : { error: r.status }, r.status, true);
+  }
+  if ((path === "/v1/apk" || path === "/v1/apk/file") && req.method === "GET") {
+    // (the Android app asking for its own update: only with its key, and nobody else learns there's an app at all)
+    if (!env.APK_KEY || !env.NOTES || !(await sameKey(req.headers.get("X-FT-App") || "", env.APK_KEY))) return json({ error: 404 }, 404);
+    if (path === "/v1/apk") return json((await env.NOTES.get("apk-info")) || '{"code":0}');
+    const f = await env.NOTES.get("apk-file", "arrayBuffer");
+    if (!f) return json({ error: 404 }, 404);
+    return new Response(f, { headers: { "Content-Type": "application/vnd.android.package-archive", "Cache-Control": "no-store" } });
+  }
+  if (path === "/v1/admin" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    let phone; try { phone = await phoneOf(env, b.tk); } catch (e) { return json({ error: "account: " + e.message }, 401, true); }
+    const r = await (await botFor(env)).adminAct(phone, String(b.act || ""), b);
+    return json(r.status === 200 ? { ok: true, text: r.text } : { error: r.error || r.status }, r.status, true);
   }
   if (path === "/v1/premium" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));

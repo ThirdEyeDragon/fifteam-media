@@ -1999,3 +1999,8 @@ html.at-on, html.at-on body { overflow: hidden; }
 .pf-end { height: 1px; }
 .pf-seg { position: sticky; top: 0; z-index: 4; background-color: #14103a; box-shadow: 0 -16px 0 #14103a; }
 .pm-plain { align-self: center; color: var(--muted); font-size: 13px; text-decoration: underline; padding: 6px 10px; }
+
+/* the admin tools (the Android app, admins only) */
+.adm-purge { display: flex; align-items: center; gap: 10px; margin: 12px 2px; font-size: 14px; color: var(--text, #e8e8ff); }
+.adm-purge input { width: 20px; height: 20px; accent-color: #ff5d73; }
+.cs-act.adm-act { color: #ff8a9a; }

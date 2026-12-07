@@ -10,6 +10,7 @@ import { api } from "./social.js";
 import { openChat, talkedWith } from "./dms.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { openReport } from "./report.js";
+import { adminMode, adminBan } from "./admin.js";
 import { loadMeta, followersOf, followingOf, aboutOf, setupOf, setFollow, setAbout, votesOf, followState, setFollowRequest, canSee, prefsOf, dmState, requestDm, blocksOf, blocked, setBlock, postNotesOn, setPostNotes } from "./meta.js";
 
 const PHONE = /^[a-z0-9]{6,16}$/;
@@ -215,8 +216,11 @@ function paint() {
         paint();
       };
     }
-    if (iBlocked) { btns.append(bl, rp); head.append(h("p", "pf-about dim", `You've blocked ${name}. They can't see your posts or message you.`)); }
-    else btns.append(...[fo, bell, msg, bl, rp].filter(Boolean));
+    // (an admin, in the Android app: ban them)
+    let ab = null;
+    if (adminMode()) { ab = h("button", "btn small danger adm-act", "Ban"); ab.onclick = () => adminBan(P.phone, name); }
+    if (iBlocked) { btns.append(...[bl, rp, ab].filter(Boolean)); head.append(h("p", "pf-about dim", `You've blocked ${name}. They can't see your posts or message you.`)); }
+    else btns.append(...[fo, bell, msg, bl, rp, ab].filter(Boolean));
   }
   if (btns.childElementCount) head.append(btns);
   box.append(head);

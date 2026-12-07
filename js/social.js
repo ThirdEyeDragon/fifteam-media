@@ -22,6 +22,7 @@ import { offensive, OFFENSIVE } from "./filter.js";
 import { showMarket, marketOpen, loadMarket, renderMarket } from "./market.js";
 import { hubOn, hubRead, hubWrite, hubFiles, startLive, live, hubViewsAdd } from "./hub.js";
 import { openReport } from "./report.js";
+import { adminMode, adminBan, adminDeletePost, adminDeleteComment } from "./admin.js";
 
 const NAME_KEY = "fifteam-social-name", MINE_KEY = "fifteam-social-mine", ME_KEY = "fifteam-social-me", AV_KEY = "fifteam-social-avatar";
 const MAX_MSG = 9.5 * 1024 * 1024;   // what one post may carry (10 MB), with room to spare
@@ -1177,6 +1178,14 @@ function otherMenu(p) {
     const ru = h("button", "menu-item danger"); ru.append(icon("i-warn"), h("span", "", `Report ${name}`));
     ru.onclick = () => openReport({ who, name });
     panel.append(pg, rp, ru);
+    // (an admin, in the Android app: take it down, or ban them)
+    if (adminMode()) {
+      const td = h("button", "menu-item danger adm-act"); td.append(icon("i-trash"), h("span", "", "Admin: take this post down"));
+      td.onclick = async () => { if (await adminDeletePost(p.id, name)) { closeSheet(); gone(p.id); render(); } };
+      const bn = h("button", "menu-item danger adm-act"); bn.append(icon("i-warn"), h("span", "", `Admin: ban ${name}`));
+      bn.onclick = () => adminBan(who, name, () => render());
+      panel.append(td, bn);
+    }
   });
 }
 /** Your post, private (only you see it) or public again. */
@@ -1328,6 +1337,17 @@ function commentRow(p, c, reply) {
   lk.onclick = () => likeComment(p.id, c.id);
   acts.append(rp, lk);
   if (!c.sending && ((c.by && c.by === S.me) || mineAs(p))) { const x = h("button", "cs-act", "Delete"); x.onclick = () => { if (c.by !== S.me && !confirm(`Delete ${nameOf(c)}'s comment from your post?`)) return; uncomment(p.id, c.id); }; acts.append(x); }
+  // (an admin, in the Android app: anyone's comment, taken down)
+  else if (!c.sending && adminMode()) {
+    const x = h("button", "cs-act adm-act", "Remove");
+    x.onclick = async () => {
+      if (!(await adminDeleteComment(p.id, c.id, cname))) return;
+      const q = postNow(p.id); if (q) q.comments = q.comments.filter((y) => y.id !== c.id && y.re !== c.id);
+      paintSheet();
+      if (q) document.querySelectorAll(`.so-post[data-id="${p.id}"]`).forEach((card) => paintCount(card, q));
+    };
+    acts.append(x);
+  }
   const ctext = h("p", ""); ctext.append(richText(c.text, () => closeSheet()));
   body.append(top);
   if (!(c.img && c.text === PIC_ONLY)) body.append(ctext);

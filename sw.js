@@ -1,9 +1,9 @@
 // FifTeam Media's service worker: the app works offline, and audio files shared to it from other apps (Android) land in
 // its inbox. Bump VERSION whenever the app's files change.
-const VERSION = "fifteam-v98";
+const VERSION = "fifteam-v99";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/app.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
+  "js/app.js", "js/android.js", "js/admin.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
   "js/rebass.js", "js/rebass-worker.js", "js/tones.js", "js/export.js", "js/dsp.js", "js/mp3-worker.js",
   "js/knob.js", "js/eq.js", "js/image.js", "js/limiter-worklet.js", "js/settings.js", "js/demo.js", "js/bassline.js", "js/share.js",
   "js/demucs.js", "js/social.js", "js/dms.js", "js/activity.js", "js/meta.js", "js/device.js", "js/ban.js", "js/profile.js", "js/categories.js", "js/limiter.js", "js/market.js", "js/filter.js", "js/account.js", "js/hub.js", "js/push.js", "js/premium.js", "js/report.js", "js/notes.js", "js/legal.js", "js/box.js", "js/boxmath.js", "js/box3d.js", "js/mysubs.js", "js/subtest.js", "js/ampsim.js", "js/boxcam.js", "js/radio.js", "js/builtins.js", "icons/woofer-lube.jpg", "js/subs.js", "js/system.js", "js/gate.js", "js/flac.js", "js/myintro.js", "js/live.js", "js/cloud.js", "js/quality.js", "js/separator.js", "js/sep-worker.js", "js/stems.js", "vendor/ort/ort.webgpu.min.mjs", "vendor/ort/ort-wasm-simd-threaded.asyncify.mjs",
@@ -99,6 +99,8 @@ self.addEventListener("fetch", (e) => {
     if (/\/media\/.*\.(mp3|flac)$/.test(url.pathname)) return;
     // FifTeam Social's settings: always the latest
     if (/\/social\//.test(url.pathname)) return;
+    // (a song shared to the Android app from another one: the app itself answers this, never the site)
+    if (/\/__android\//.test(url.pathname)) return;
     // the app's own files: from the cache at once, refreshed in the background
     e.respondWith(caches.open(VERSION).then(async (c) => {
       const hit = await c.match(req, { ignoreSearch: true });

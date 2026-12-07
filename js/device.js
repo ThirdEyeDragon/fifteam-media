@@ -47,6 +47,6 @@ export async function deviceName() {
     out = `${os}${browserOf(ua) ? ` · ${browserOf(ua)}` : ""}`;
   }
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  cached = `${out}${standalone ? "" : " (in the browser)"}`.slice(0, 60);
+  cached = `${out}${window.FifTeamAndroid ? " (Android app)" : standalone ? "" : " (in the browser)"}`.slice(0, 60);
   return cached;
 }

@@ -8,6 +8,8 @@
 //   /delete-post, /delete-comment   take one down (a comment goes with its replies)
 //   /purge <user>      every post and comment of theirs, gone
 //   /clear-profile <user>   their picture, about me and setup removed, and no new picture shown until /allow-picture
+//   /admin <user>      an admin in the FifTeam Android app: bans people and takes down posts and comments from the app
+//                      itself (checked here every time; logged in #admin-log). remove: True takes it away. /admins lists them
 //   /lookup <user>     one person: username, phone id, account email, online or last seen, banned or not (and why),
 //                      Premium, Supporter, /download, streaming, tags, and any other account made from the same IP
 //                      (its likely alt). The real IP is never kept or shown, only whether two accounts share one.
@@ -83,6 +85,8 @@ export const COMMANDS = [
   { name: "streamers", description: "Who may go live, and who's live now", type: 1 },
   { name: "download", description: "Let someone save songs from the app as files (or take it away)", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take it away instead", required: false }] },
   { name: "downloaders", description: "Who may save songs from the app as files", type: 1 },
+  { name: "admin", description: "Make someone an admin in the FifTeam Android app (or take it away)", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take it away", required: false }] },
+  { name: "admins", description: "Who's an admin in the FifTeam Android app", type: 1 },
   { name: "allow-picture", description: "Let a user have a profile picture again", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }] },
 ].map((c) => ({ ...c, default_member_permissions: "4", dm_permission: false }));   // (4: Ban Members; admins only)
 
@@ -93,7 +97,8 @@ export const COMMANDS = [
  *   token     the bot's token (renews file links in bulk; optional)
  *   log       (...text)
  *   authApi   Firebase's accounts service (for the password reset emails)
- *   stores    (online) the server's stores: { read(k), change(k, fn), put(k, d), premiumAsks(), premiumDone(phones) };
+ *   stores    (online) the server's stores: { read(k), change(k, fn), put(k, d), premiumAsks(), premiumDone(phones),
+ *             tellAdmin(text) (the admins' log: #admin-log) };
  *             without it, the store messages are read and written directly */
 export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores = null, authApi = "https://identitytoolkit.googleapis.com/v1/accounts:" }) {
   const HOOK = `${API}/webhooks/${cfg.hook}/${atob(cfg.key).split("").reverse().join("")}`;
@@ -555,6 +560,65 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const list = Object.entries(obj(((await readStore("mod", "mod.json")) || {}).dl)).sort((a, b) => b[1].at - a[1].at);
     return list.length ? `**May save songs as files** (${list.length}):\n` + list.map(([k, x]) => `• **${clean((x && x.name) || k)}** · \`${k}\``).join("\n") : "Nobody may save songs as files. Give someone it with /download.";
   }
+  // ---------------------------------------------------------------------------------------------------- admins
+  // The people the owner trusts to keep Social clean from the FifTeam Android app: ban someone, take a post or a comment
+  // down. Who they are is kept in the mod store (so their app knows to show the tools), and checked here again for
+  // every single thing they do; each one goes to #admin-log.
+  async function cmdAdmin(user, remove, by) {
+    const w = await whoIs(user);
+    if (!w.phones.length) return `No phone goes by **${clean(user)}**.`;
+    const at = Date.now();
+    await changeMod((d) => { d.admin = obj(d.admin); for (const p of w.phones) { if (remove) delete d.admin[p]; else d.admin[p] = { at, name: (w.all[p] && w.all[p].name) || String(user).slice(0, 24), by: String(by || "") }; } }, () => true);
+    if (stores && stores.tellAdmin) await stores.tellAdmin(remove ? `**${clean(w.name)}** isn't an admin any more${by ? ` (by <@${by}>)` : ""}.` : `**${clean(w.name)}** is an admin now${by ? ` (by <@${by}>)` : ""}.`).catch(() => {});
+    return remove ? `**${clean(w.name)}** isn't an admin any more. The admin tools leave their FifTeam Android app the next time it checks, and the server stops taking anything from them at once.`
+      : `**${clean(w.name)}** is an admin now. In the FifTeam Android app, signed in to their account, they can ban people and take down posts and comments. Everything they do is logged in #admin-log. The tools show up the next time their app checks (straight away if it's open).`;
+  }
+  async function cmdAdmins() {
+    const list = Object.entries(obj(((await readStore("mod", "mod.json")) || {}).admin)).sort((a, b) => b[1].at - a[1].at);
+    return list.length ? `**Admins in the FifTeam Android app** (${list.length}):\n` + list.map(([k, x]) => `• **${clean((x && x.name) || k)}** · \`${k}\` · since ${ago(x.at)}`).join("\n") : "Nobody's an admin yet. Make someone one with /admin.";
+  }
+  /** Something an admin did in the app (their phone from their account, already proven): checked, done, logged.
+   * act: "ban" { who, name, reason, purge }, "unban" { who, name }, "delete-post" { id }, "delete-comment" { id: "post:comment" }.
+   * Nobody on the admin list or the team (Founder, Developer) can be banned this way, nor can an admin ban themselves. */
+  async function adminAct(phone, act, a) {
+    a = obj(a);
+    const mod = (await readStore("mod", "mod.json")) || {}, admins = obj(mod.admin);
+    if (!PHONE.test(String(phone || "")) || !admins[phone]) return { status: 403, error: "You're not an admin." };
+    if (obj(mod.bans)[phone]) return { status: 403, error: "You're banned." };
+    const all = await people(), me = clean((all[phone] && all[phone].name) || admins[phone].name || phone);
+    const team = (p) => !!admins[p] || (Array.isArray(obj(mod.badges)[p]) && mod.badges[p].some((b) => b === "founder" || b === "dev"));
+    // (a name for them: their profile, or else what they go by on a post or comment of theirs)
+    const fd = await feedNow(), seen = (p) => { for (const q of fd.posts) { if (q.by === p && q.user) return q.user; for (const c of q.comments || []) if (c.by === p && c.user) return c.user; } return ""; };
+    // (or, for the log only, the name the admin saw on their screen)
+    const nameOf = (p) => clean((all[p] && all[p].name) || seen(p) || (p === a.who && String(a.name || "").slice(0, 24)) || p);
+    let text = "", did = "";
+    if (act === "ban" || act === "unban") {
+      const who = String(a.who || "").trim();
+      if (!PHONE.test(who)) return { status: 400, error: "Who?" };
+      if (who === phone) return { status: 400, error: "You can't ban yourself." };
+      if (act === "ban") {
+        if (team(who)) return { status: 403, error: "Admins and the FifTeam team can't be banned from the app. Ask the owner." };
+        const reason = String(a.reason || "").trim().slice(0, 200);
+        text = await cmdBan(who, reason ? `${reason} (admin ${me})` : `By admin ${me}`, "");
+        if (a.purge) text += "\n" + (await cmdPurge(who));
+        did = `banned **${nameOf(who)}** (\`${who}\`)${reason ? `: ${clean(reason)}` : ""}${a.purge ? ", and removed all their posts and comments" : ""}`;
+      } else { text = await cmdUnban(who); did = `unbanned **${nameOf(who)}** (\`${who}\`)`; }
+    } else if (act === "delete-post") {
+      const id = String(a.id || "").trim(), f = await feedNow(), p = f.posts.find((x) => x.id === id);
+      if (!p) return { status: 404, error: "That post is already gone." };
+      if (p.by && p.by !== phone && team(p.by)) return { status: 403, error: "Posts by admins and the FifTeam team can only be taken down by the owner." };
+      did = `took down **${clean(nameIn(f, p))}**'s post (${clean(what(p), 80)})`;
+      text = await cmdDeletePost(id);
+    } else if (act === "delete-comment") {
+      const ref = String(a.id || "").trim(), [pid, cid] = ref.split(":"), f = await feedNow(), p = f.posts.find((x) => x.id === pid), c = p && (p.comments || []).find((x) => x.id === cid);
+      if (!c) return { status: 404, error: "That comment is already gone." };
+      if (c.by && c.by !== phone && team(c.by)) return { status: 403, error: "Comments by admins and the FifTeam team can only be taken down by the owner." };
+      did = `took down **${clean(nameIn(f, c))}**'s comment "${clean(short(c.text || "", 80), 90)}" on ${clean(nameIn(f, p))}'s post`;
+      text = await cmdDeleteComment(ref);
+    } else return { status: 400, error: "Unknown action." };
+    if (stores && stores.tellAdmin) await stores.tellAdmin(`**${me}** (admin, \`${phone}\`) ${did}.`).catch((e) => log("admin log:", e.message));
+    return { status: 200, text };
+  }
   async function cmdPremiums() {
     const d = (await readStore("mod", "mod.json")) || {}, paid = Object.entries(obj(d.premium)).sort((a, b) => b[1].at - a[1].at);
     // (an ask: when, and (newer apps) how they're paying, their name there, and their account's email)
@@ -691,6 +755,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         : name === "supporter" ? await cmdSupporter(v("user"), v("remove"), who.id)
         : name === "allow" && sub && sub.name === "streaming" ? await cmdAllowStreaming(v("user"), v("remove")) : name === "streamers" ? await cmdStreamers()
         : name === "download" ? await cmdDownload(v("user"), v("remove")) : name === "downloaders" ? await cmdDownloaders()
+        : name === "admin" ? await cmdAdmin(v("user"), v("remove"), who.id) : name === "admins" ? await cmdAdmins()
         : name === "purge" ? await cmdPurge(v("user")) : name === "clear-profile" ? await cmdClearProfile(v("user")) : name === "allow-picture" ? await cmdAllowPicture(v("user"))
         : "Unknown command";
     } catch (e) { log(`/${name} failed:`, e.message); return `Something went wrong: ${e.message}`; }
@@ -716,5 +781,5 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   /** Everything left running (the second looks after a removal), finished. */
   const settle = () => Promise.all([...pending]);
 
-  return { run, choices, reply, settle, refreshLinks, readStore, hook, allAccounts, cmdAccounts, cmdOnline };
+  return { run, choices, reply, settle, refreshLinks, readStore, hook, allAccounts, cmdAccounts, cmdOnline, adminAct };
 }

@@ -2,9 +2,10 @@
 import { $, bus, toast, openLayers } from "./ui.js";
 import { player } from "./player.js";
 
-export const APP_VERSION = "2.78";
+export const APP_VERSION = "2.79";
 import * as store from "./store.js";
 import { initPlayer } from "./player.js";
+import { initAndroid } from "./android.js";
 import { initLibrary, library, importFiles } from "./library.js";
 import { initRebass, rebass, checkLight } from "./rebass.js";
 import { initTones } from "./tones.js";
@@ -106,6 +107,7 @@ async function boot() {
   try { if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) localStorage.setItem("fifteam-installed", "1"); } catch {}
   addEventListener("appinstalled", () => { try { localStorage.setItem("fifteam-installed", "1"); } catch {} });
   initPlayer();
+  initAndroid();
   initLibrary();
   initRebass();
   checkLight(APP_VERSION);

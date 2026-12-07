@@ -121,12 +121,12 @@ const srv = createServer((req, res) => {
 // ---------------------------------------------------------------------------------------------------- the server
 const dir = tmpDir("ft-hub-");
 for (const f of ["core.mjs", "hub.mjs", "worker.mjs"]) copyFileSync(join(BOT, f), join(dir, f));
-writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "worker.mjs"\ncompatibility_date = "2025-06-01"\n[[durable_objects.bindings]]\nname = "HUB"\nclass_name = "Hub"\n[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Hub"]\n[[r2_buckets]]\nbinding = "SONGS"\nbucket_name = "fifteam-songs"\n`);
+writeFileSync(join(dir, "wrangler.toml"), `name = "fifteam-hub-test"\nmain = "worker.mjs"\ncompatibility_date = "2025-06-01"\n[[durable_objects.bindings]]\nname = "HUB"\nclass_name = "Hub"\n[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Hub"]\n[[r2_buckets]]\nbinding = "SONGS"\nbucket_name = "fifteam-songs"\n[[kv_namespaces]]\nbinding = "NOTES"\nid = "0123456789abcdef0123456789abcdef"\n`);
 // (the private song store, on this PC: one small song in it)
 const songBytes = Buffer.alloc(300000); songBytes.write("fLaC"); for (let i = 4; i < songBytes.length; i++) songBytes[i] = (i * 31) & 255;
 writeFileSync(join(dir, "test-song.flac"), songBytes);
 execSync(`npx -y wrangler@4 r2 object put fifteam-songs/test-song.flac --file test-song.flac --content-type audio/flac --local --persist-to "${join(dir, "state")}"`, { cwd: dir, stdio: "ignore" });
-writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `FIREBASE_AUTH=${ST}/auth/`, `REPLY_API=${ST}/api/v10`, `BOT_TOKEN=test`, `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`].join("\n") + "\n");
+writeFileSync(join(dir, ".dev.vars"), [`PUBLIC_KEY=${edPub}`, `CONFIG_URL=${ST}/config.json`, `DISCORD_API=${ST}/api/v10`, `CDN_BASE=${ST}/cdn`, `FIREBASE_JWKS=${ST}/jwks`, `FIREBASE_AUTH=${ST}/auth/`, `REPLY_API=${ST}/api/v10`, `BOT_TOKEN=test`, `VAPID_KEY='${JSON.stringify(vapidJwk)}'`, `BOT_KEY='${JSON.stringify(botKey)}'`, `APK_KEY=apktestkey0123456789abcdefABCDEF`].join("\n") + "\n");
 const dev = spawn("npx", ["-y", "wrangler@4", "dev", "--port", String(W), "--ip", "127.0.0.1", "--persist-to", join(dir, "state"), "--test-scheduled"], { cwd: dir, shell: true, stdio: ["ignore", "pipe", "pipe"] });
 let out = ""; dev.stdout.on("data", (d) => (out += d)); dev.stderr.on("data", (d) => (out += d));
 const api = (path, opt = {}) => fetch(WK + path, opt);
@@ -478,6 +478,53 @@ try {
     const after = o((await stores("mod")).mod.d.bans);
     console.log("/unban-free:", un.slice(0, 140));
     check(!after[alice] && /Lifted \*\*\d+\*\*/.test(un), "/unban-free lifts the /ban-free bans");
+    // the Android app's own updates: only with its key
+    {
+      const apkBytes = Buffer.alloc(5000); for (let i = 0; i < apkBytes.length; i++) apkBytes[i] = (i * 7) & 255;
+      writeFileSync(join(dir, "app.apk"), apkBytes);
+      execSync(`npx -y wrangler@4 kv key put apk-file --path app.apk --binding=NOTES --local --persist-to "${join(dir, "state")}"`, { cwd: dir, stdio: "ignore" });
+      writeFileSync(join(dir, "apk-info.json"), JSON.stringify({ code: 2, name: "1.1", sha256: "ab".repeat(32), size: 5000 }));
+      execSync(`npx -y wrangler@4 kv key put apk-info --path apk-info.json --binding=NOTES --local --persist-to "${join(dir, "state")}"`, { cwd: dir, stdio: "ignore" });
+      const K = { "X-FT-App": "apktestkey0123456789abcdefABCDEF" };
+      const info = await api("/v1/apk", { headers: K }), infoJ = await info.json().catch(() => ({}));
+      const file = await api("/v1/apk/file", { headers: K }), fileB = Buffer.from(await file.arrayBuffer());
+      const wrong = await api("/v1/apk", { headers: { "X-FT-App": "apktestkey0123456789abcdefABCDEX" } }), none = await api("/v1/apk/file");
+      check(info.status === 200 && infoJ.code === 2 && infoJ.name === "1.1", "the Android app hears of its update (with its key)");
+      check(file.status === 200 && fileB.equals(apkBytes) && /android\.package-archive/.test(file.headers.get("content-type")), "and gets the file, exactly");
+      check(wrong.status === 404 && none.status === 404, "a wrong key, or none: nothing (" + wrong.status + ", " + none.status + ")");
+    }
+    // admins (the Android app): made with /admin; only they can ban or take things down, every time checked, logged
+    {
+      const adm = (who, act, body) => api("/v1/admin", { method: "POST", body: JSON.stringify({ tk: who ? idToken(who) : "nope", act, ...body }) });
+      let ix = (await stores("index")).index;
+      const ap = "900000000000000555", ap2 = "900000000000000556", now = Date.now();
+      ix.d.posts = [{ id: ap, at: now, user: "Alice", by: alice, text: "buy followers here", likes: [], comments: [{ id: "spamc1", at: now, user: "Cara", by: cara, text: "dm me for free stuff", likes: [] }, { id: "okc1", at: now, user: "Ben", by: ben, text: "nice", likes: [] }] },
+        { id: ap2, at: now, user: "Alice", by: alice, text: "second spam post", likes: [], comments: [] }, ...ix.d.posts];
+      await put("index", ix.v, ix.d);
+      const before = await adm(cara, "delete-post", { id: ap2 });
+      const made = await say("admin", [{ name: "user", value: ben }]), list = await say("admins");
+      const isAdm = !!o(o((await stores("mod")).mod.d).admin)[ben];
+      reports.length = 0;
+      const dc = await adm(ben, "delete-comment", { id: `${ap}:spamc1` }), dp = await adm(ben, "delete-post", { id: ap2 });
+      const bn = await adm(ben, "ban", { who: cara, name: "Cara", reason: "spam DMs" });
+      const self = await adm(ben, "ban", { who: ben }), noAcct = await adm(null, "ban", { who: cara });
+      await say("admin", [{ name: "user", value: alice }]);
+      const banAdmin = await adm(ben, "ban", { who: alice });
+      await until(() => reports.length >= 3, 6000);
+      const feed = (await stores("index")).index.d.posts, p1 = feed.find((x) => x.id === ap), bans = o((await stores("mod")).mod.d.bans);
+      const logs = reports.map((r) => r.content);
+      console.log("admins:", made.slice(0, 120), "|", list.replace(/\n/g, " / ").slice(0, 160));
+      console.log("admin acts:", JSON.stringify({ before: before.status, dc: dc.status, dp: dp.status, bn: bn.status, self: self.status, noAcct: noAcct.status, banAdmin: banAdmin.status }), "| log:", logs.join(" / ").slice(0, 400));
+      check(before.status === 403 && isAdm && /Ben/.test(list), "/admin makes someone an admin (listed by /admins); before that, nothing they ask is done");
+      check(dc.status === 200 && dp.status === 200 && p1 && !p1.comments.some((c) => c.id === "spamc1") && p1.comments.some((c) => c.id === "okc1") && !feed.some((x) => x.id === ap2), "an admin takes down a comment (only that one) and a post");
+      check(bn.status === 200 && !!bans[cara], "an admin bans someone");
+      check(self.status === 400 && noAcct.status === 401 && banAdmin.status === 403 && !bans[alice], "an admin can't ban themselves, another admin, or anything without their account");
+      check(logs.some((l) => /\*\*Ben\*\* \(admin, `benphone001`\) banned \*\*Cara\*\*.*spam DMs/.test(l)) && logs.some((l) => /took down \*\*Alice\*\*'s post/.test(l)) && logs.some((l) => /took down \*\*Cara\*\*'s comment "dm me for free stuff"/.test(l)), "everything an admin does is logged for the owner");
+      await say("admin", [{ name: "user", value: ben }, { name: "remove", value: true }]); await say("admin", [{ name: "user", value: alice }, { name: "remove", value: true }]);
+      const gone = await adm(ben, "unban", { who: cara });
+      check(gone.status === 403, "/admin remove: the server stops taking anything from them at once");
+      await say("unban", [{ name: "user", value: cara }]);
+    }
   }
   // "Delete for you": kept per account, on the server; needs the account
   {

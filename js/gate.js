@@ -23,6 +23,8 @@ export function installed() {
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && ls.get("fifteam-test-gate") !== "1") return true;
     // (a computer: in the browser, signed in like anywhere else; a phone: installed)
     if (!ios && !android) return true;
+    // (the FifTeam Android app: the app itself, not a browser tab)
+    if (window.FifTeamAndroid) return true;
     return ["standalone", "fullscreen", "minimal-ui", "window-controls-overlay"].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true || document.referrer.startsWith("android-app://");
   } catch { return false; }
 }

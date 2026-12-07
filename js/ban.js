@@ -42,6 +42,11 @@ try { saveFiles = new Set(JSON.parse(ls.get(LIST + "-dl") || "[]")); } catch {}
 /** Whether this phone may save songs as files (or send them to other apps): only people given /download (and the
  * developers). Everyone else keeps songs in the app, and shares them on Social and in messages. */
 export const canSaveFiles = (phone) => !!phone && (saveFiles.has(phone) || isDev(phone));
+let admins = new Set();
+try { admins = new Set(JSON.parse(ls.get(LIST + "-admin") || "[]")); } catch {}
+/** Whether this phone is an admin (the owner made them one with /admin): their FifTeam Android app shows the admin
+ * tools. (The server checks again for everything they do.) */
+export const isAdmin = (phone) => !!phone && admins.has(phone);
 let streamers = new Set();
 try { streamers = new Set(JSON.parse(ls.get(LIST + "-stream") || "[]")); } catch {}
 /** Whether this phone may go live in Social (the owner lets them, with /allow streaming). */
@@ -123,6 +128,11 @@ export async function checkBans() {
     const dlChanged = dl.join() !== [...saveFiles].join();
     saveFiles = new Set(dl); ls.set(LIST + "-dl", JSON.stringify(dl));
     if (dlChanged) window.dispatchEvent(new Event("fifteam-files"));
+    // the admins (/admin): the Android app's admin tools
+    const ad = d && d.admin && typeof d.admin === "object" ? Object.keys(d.admin).filter((k) => /^[a-z0-9]{6,16}$/.test(k)) : [];
+    const adChanged = ad.join() !== [...admins].join();
+    admins = new Set(ad); ls.set(LIST + "-admin", JSON.stringify(ad));
+    if (adChanged) window.dispatchEvent(new Event("fifteam-admin"));
     // who may go live (/allow streaming)
     const sm = d && d.stream && typeof d.stream === "object" ? Object.keys(d.stream).filter((k) => /^[a-z0-9]{6,16}$/.test(k)) : [];
     const streamChanged = sm.join() !== [...streamers].join();

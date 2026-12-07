@@ -498,7 +498,7 @@ export class Hub extends DurableObject {
       try { const c = await this.config(); const who = await checkIdToken(m.tk, c.firebase.projectId, this.env.FIREBASE_JWKS); me = who.phone; } catch {}
       // (read again: something else (watching a stream) may have changed it while the account was checked)
       const now = ws.deserializeAttachment() || {};
-      now.me = me; now.vis = m.vis !== false;
+      now.me = me; now.vis = m.vis !== false; now.nat = !!m.nat;
       ws.serializeAttachment(now);
       at.me = now.me;
       ws.send(JSON.stringify({ t: "ok", me: at.me ? "yes" : "no" }));
@@ -525,6 +525,9 @@ export class Hub extends DurableObject {
     return this.ctx.getWebSockets().some((ws) => { const a = ws.deserializeAttachment(); return a && a.me === phone && a.vis && a.chat === want; });
   }
   onScreen(phone) { return this.ctx.getWebSockets().some((ws) => { const a = ws.deserializeAttachment(); return a && a.me === phone && a.vis; }); }
+  /** Whether a note for this phone can go straight to its app: the app on screen, or the Android app (open in the
+   * background too: it shows the note as a notification of the phone's own, as it can't get web ones). */
+  listening(phone) { return this.ctx.getWebSockets().some((ws) => { const a = ws.deserializeAttachment(); return a && a.me === phone && (a.vis || a.nat); }); }
   dmPeople(prev, next) {
     const had = new Set(arr(prev && prev.msgs).map((m) => m.id)), now = new Set(arr(next && next.msgs).map((m) => m.id)), out = new Set();
     // (a group's message, or a change to a group: everyone in it, before and after)
@@ -623,7 +626,7 @@ export class Hub extends DurableObject {
       for (const [who, list] of Object.entries(follows)) {
         if (!arr(list).includes(by) || !ok(by, who) || arr(pmute[who]).includes(by)) continue;
         if (priv && !arr(fok[by]).includes(who)) continue;                       // (a private account: only those let in)
-        if (this.onScreen(who)) this.toPhone(who, { t: "note", kind: "post", title: note.title, body: note.body, data: note.data });
+        if (this.listening(who)) this.toPhone(who, { t: "note", kind: "post", title: note.title, body: note.body, data: note.data });
         for (const sub of arr(await this.ctx.storage.get("sub:" + who))) if (sub.prefs && sub.prefs.act) items.push({ note, sub });
       }
     }
@@ -645,7 +648,7 @@ export class Hub extends DurableObject {
     await Promise.all(notes.slice(0, 40).map(async (n) => {
       // (the app open on screen: it shows it itself)
       // (the app open: the bell's told at once; the notification goes too, unless it's a message in the chat they have open)
-      if (this.onScreen(n.to)) {
+      if (this.listening(n.to)) {
         this.toPhone(n.to, { t: "note", kind: n.kind, title: n.title, body: n.body, data: n.data });
         if (this.reading(n.to, n.data)) return;
       }
@@ -818,6 +821,8 @@ export class Hub extends DurableObject {
   }
   /** Payment news: #payments. */
   tellPayments(content) { return this.tellChannel("payments", content); }
+  /** What the admins did in the Android app: #admin-log (until there is one, #reports). */
+  async tellAdmin(content) { if (await this.channelNamed("admin-log").catch(() => "")) return this.tellChannel("admin-log", content); return this.tellChannel("reports", content); }
 
   // ---------------------------------------------------------------- reports
   /** Someone reported a user (or one of their posts or comments): to #reports, with the reason and their own words.
