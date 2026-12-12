@@ -1866,9 +1866,9 @@ input[type="range"]::-moz-range-thumb { border-radius: 3px; box-shadow: var(--in
 .mb-size { margin-top: -4px; text-align: center; }
 
 /* ---------------------------------------------------------------------------------------------------- meter this box */
-.bx-amptest { margin-top: 8px; gap: 8px; }
-.bx-amptest svg { width: 18px; height: 18px; }
-.bx-amptest .pm-badge { margin-left: 4px; }
+.bx-amptest, .bx-custom { margin-top: 8px; gap: 8px; }
+.bx-amptest svg, .bx-custom svg { width: 18px; height: 18px; }
+.bx-amptest .pm-badge, .bx-custom .pm-badge { margin-left: 4px; }
 html.at-on, html.at-on body { overflow: hidden; }
 .at { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; color: var(--ink); overscroll-behavior: contain;
   background: radial-gradient(120% 60% at 50% 0%, var(--bg-2) 0%, var(--bg) 70%); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -2022,3 +2022,33 @@ html.at-on, html.at-on body { overflow: hidden; }
 .adm-card-info { margin-top: 4px; font-size: 12.5px; }
 .adm-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .adm-card-foot code { font-size: 11.5px; opacity: 0.7; }
+
+/* Custom box (Premium): panels put together in 3D */
+.cbx { position: fixed; inset: 0; z-index: 2000; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; color: #fff;
+  background: radial-gradient(120% 80% at 50% 30%, #1b1446 0%, #0a0820 70%); }
+.cbx-gl, .cbx-ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cbx-ov { pointer-events: none; }
+.cbx-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 16px;
+  background: linear-gradient(180deg, rgba(10, 8, 30, 0.8), rgba(10, 8, 30, 0)); }
+.cbx-ttl { flex: 1; font-size: 16px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbx-units { flex: none; padding: 3px; }
+.cbx-units button { height: 30px; font-size: 12px; padding: 0 10px; }
+.cbx-undo { width: 40px; padding: 0; justify-content: center; }
+.cbx-undo:disabled { opacity: 0.4; }
+.cbx-panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px;
+  background: linear-gradient(0deg, rgba(10, 8, 30, 0.92) 70%, rgba(10, 8, 30, 0)); }
+.cbx-edit { display: flex; flex-direction: column; gap: 8px; }
+.cbx-edit[hidden], .cbx-row[hidden], .cbx-f[hidden] { display: none; }
+.cbx-row { display: flex; gap: 8px; }
+.cbx-row > .btn { flex: 1; justify-content: center; padding: 0 8px; }
+.cbx-row > .cbx-del, .cbx-row > .cbx-hdel, .cbx-row > .cbx-fit { flex: 0 0 44px; padding: 0; }
+.cbx-row > .cbx-group.on { background: var(--grad); color: #fff; border-color: transparent; }
+.cbx-f { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 0 0 10px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(190, 196, 255, 0.16); }
+.cbx-f span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.cbx-f .input { height: 38px; border: 0; background: transparent; padding: 0 8px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.cbx-cl { display: flex; flex-direction: column; gap: 2px; }
+.cbx-cr { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; padding: 6px 2px; font-variant-numeric: tabular-nums; }
+.cbx-cr b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--grad); font-size: 13px; }
+.cbx-ch { padding-top: 0; color: var(--muted); font-size: 13px; }
+html.cbx-on .sheet { z-index: 2100; }
+html.cbx-on .toast { z-index: 2200; }

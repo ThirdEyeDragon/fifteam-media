@@ -585,7 +585,15 @@ try {
     await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
     await benOpensAlice();
     let seen = await benView();
-    console.log("messages off, Ben sees:", JSON.stringify(seen));
+    console.log("messages off (she wrote to him before), Ben sees:", JSON.stringify(seen));
+    check(prefsNow().dm === "off" && seen.msg === "Message" && !seen.off, "messages off, but she wrote to him first: he can still answer");
+    // (no conversation between them: Nobody means nobody)
+    setStore(DM, { v: 1, msgs: [] });
+    await other.ev(`import('./js/dms.js').then((m) => m.dms.state.check()).then(() => 1)`);
+    await ev(`import('./js/dms.js').then((m) => m.dms.state.check()).then(() => 1)`);
+    await benOpensAlice();
+    seen = await benView();
+    console.log("messages off (never talked), Ben sees:", JSON.stringify(seen));
     check(prefsNow().dm === "off" && seen.msg === "Not taking messages" && seen.off, "messages off: no Message button for others");
     // "Requests": with no conversation between them yet, Ben asks; Alice says yes in her inbox
     setStore(DM, { v: 1, msgs: [] });

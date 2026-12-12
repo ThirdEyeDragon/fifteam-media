@@ -818,7 +818,12 @@ function buildScreen(root) {
   const ab = h("span", "pm-badge"); ab.append(icon("i-spark"), "Premium");
   ampB.append(icon("i-bass"), h("span", "", "Meter this box"), ab);
   ampB.onclick = () => ampTest();
-  v3.append(vh, stage, camB, ampB);
+  // (Custom box: panels cut to size and put together by hand, in 3D)
+  const cbxB = h("button", "btn small block bx-custom"); cbxB.type = "button"; cbxB.id = "bx-custom";
+  const cb = h("span", "pm-badge"); cb.append(icon("i-spark"), "Premium");
+  cbxB.append(icon("i-box"), h("span", "", "Custom box"), cb);
+  cbxB.onclick = async () => { if (!requirePremium("custombox")) return; (await import("./custombox.js")).openCustomBox(); };
+  v3.append(vh, stage, camB, ampB, cbxB);
   root.append(v3);
 
   // the box type

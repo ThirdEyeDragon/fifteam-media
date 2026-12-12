@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import { readTags } from "./tags.js";
 import { $, toast, openSheet, closeSheet, fmtTime, artUrl, forgetArt, placeholderArt, bus, onSeg, segValue } from "./ui.js";
 import { player, losslessLocked } from "./player.js";
-import { premiumNow, filesAllowed } from "./premium.js";
+import { premiumNow, requireFiles } from "./premium.js";
 import { sizeText, isIOS, saveFile } from "./export.js";
 import { pickImage } from "./image.js";
 import { lockedPart } from "./share.js";
@@ -184,7 +184,7 @@ function render() {
     $("lib-add-2").hidden = $("lib-add-dir").hidden = kind !== "song" || !!q;
   }
   const n = tracks.filter((t) => (t.kind || "song") === "song").length;
-  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.81"; });
+  store.storageUse().then((u) => { $("lib-foot").textContent = (n || u ? `${n} song${n === 1 ? "" : "s"} · ${sizeText(u)} kept on this device · ` : "") + "FifTeam Media 2.82"; });
 }
 
 function menu(t) {
@@ -199,8 +199,8 @@ function menu(t) {
     add("i-queue", "Play next", () => { player.playNext(t.id); toast("Plays next"); });
     if ((t.kind || "song") !== "tone") add("i-bass", "Rebass this song", () => bus.emit("rebass", t));
     if (t.kind === "rebass") add("i-send", "Send in a message", () => bus.emit("dm-send-track", t));
-    // (saving the song as a file: only for people given /download)
-    if (filesAllowed()) add("i-save", "Save to phone", () => saveToPhone(t));
+    // (saving the song as a file: Premium)
+    add("i-save", "Save to phone", () => saveToPhone(t));
     if (t.kind === "rebass") add("i-folder", categories.of(t.id).length ? `Categories: ${categories.of(t.id).map((c) => c.name).join(", ")}`.slice(0, 60) : "Add to a category", () => chooseCategories(t, render));
     // (admins, in the Android app: a rebass of theirs into everyone's Rebassed, or a posted one out again)
     if (adminMode() && t.kind === "rebass" && (isShared(t) || !isBuiltin(t))) {
@@ -263,7 +263,7 @@ function unpostSheet(t, sid) {
  * that took a while to come down gets a button to tap. */
 const EXT = { "audio/flac": "flac", "audio/x-flac": "flac", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/opus": "opus", "audio/webm": "webm" };
 async function saveToPhone(t) {
-  if (!filesAllowed()) return;
+  if (!requireFiles()) return;
   const t0 = Date.now();
   let b = null;
   try { b = await store.localBlob(t); } catch {}

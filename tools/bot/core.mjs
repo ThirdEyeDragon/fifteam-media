@@ -652,7 +652,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     const waiting = ([k, x]) => (x && typeof x === "object" && x.plan === "supporter" ? !obj(d.supporter)[k] : !obj(d.premium)[k] && !obj(d.supporter)[k]);
     const asks = stores && stores.premiumAsks ? Object.entries(obj(await stores.premiumAsks().catch(() => ({})))).filter(waiting).sort((a, b) => when(b[1]) - when(a[1])) : [];
     const all = asks.length ? await people() : {};
-    const lines = [`**Premium** · ${paid.length} paid · **Supporter** · ${sup.length}${asks.length ? ` · ${asks.length} asked (check PayPal and Cash App for the amount from the name they gave)` : ""}`];
+    const lines = [`**Premium** · ${paid.length} paid · **Supporter** · ${sup.length}${asks.length ? ` · ${asks.length} asked (check Cash App for the amount from the name they gave)` : ""}`];
     for (const [k, v] of sup.slice(0, 25)) lines.push(`• **${clean(v.name)}** · Supporter since ${ago(v.at)} · \`${k}\``);
     for (const [k, v] of paid.filter(([k]) => !obj(d.supporter)[k]).slice(0, 25)) lines.push(`• **${clean(v.name)}** · since ${ago(v.at)} · \`${k}\``);
     for (const [k, x] of asks.slice(0, 15)) {

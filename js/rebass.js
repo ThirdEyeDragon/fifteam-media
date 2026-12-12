@@ -9,7 +9,7 @@ import { FORMATS, makeFile, saveFile, sizeText, isIOS, fitFormat } from "./expor
 import { openShareSheet, fingerprint } from "./share.js";
 import { noteName, linToDb } from "./dsp.js";
 import { pickImage } from "./image.js";
-import { rebassAllowed, noteRebass, openUnlock, downloadAllowed, noteDownload, premiumNow, requirePremium, filesAllowed } from "./premium.js";
+import { rebassAllowed, noteRebass, openUnlock, downloadAllowed, noteDownload, premiumNow, requirePremium, filesAllowed, requireFiles } from "./premium.js";
 import * as myIntro from "./myintro.js";
 import { noteEditor } from "./notes.js";
 
@@ -871,7 +871,7 @@ async function buildFile({ maxBytes } = {}) {
   return { file: S.file, fresh, swapped: fmt !== chosen };
 }
 async function save() {
-  if (!S.outBuf || !filesAllowed()) return;
+  if (!S.outBuf || !requireFiles()) return;
   try {
     const { file, fresh } = await buildFile();
     if (isIOS() && fresh) { toast("Ready. Tap Save again, then choose Save to Files."); return; }
@@ -886,7 +886,7 @@ async function save() {
 }
 const noteOf = (p) => `${p.speed < 1 ? Math.round(p.speed * 100) + "% · " : ""}${p.custom ? `Custom notes (${p.custom.length})` : `${hzText(p.lo, p.hi)} Hz`} · ${p.db === 0 ? "0" : "−" + Math.abs(p.db)} dB`;
 function share() {
-  if (!S.outBuf || !filesAllowed()) return;
+  if (!S.outBuf || !requireFiles()) return;
   const name = () => $("rb-name").value.trim() || defaultName();
   openShareSheet({
     what: "song", name, build: buildFile,
@@ -1011,10 +1011,19 @@ export function initRebass() {
   };
   $("rb-cover-reset").onclick = () => { S.cover = null; if (S.coverUrl) URL.revokeObjectURL(S.coverUrl); S.coverUrl = null; paintCover(); };
   $("rb-save").onclick = save; $("rb-share").onclick = share; $("rb-keep").onclick = keep; $("rb-everyone").onclick = toEveryone;
-  // (saving as a file, and sending the file to other apps: only for people given /download; everyone else keeps it in
-  // the app, posts it, or sends it in a message)
-  const files = () => { const on = filesAllowed(); for (const id of ["rb-save", "rb-share", "rb-format", "rb-size"]) { const e = $(id); if (e) e.hidden = !on; } $("rb-keep").classList.toggle("primary", !on); };
-  files(); addEventListener("fifteam-files", files);
+  // (saving as a file, and sending the file to other apps: Premium; shown to everyone, a lock on it until it's unlocked)
+  const files = () => {
+    const on = filesAllowed();
+    for (const id of ["rb-save", "rb-share", "rb-format", "rb-size"]) { const e = $(id); if (e) e.hidden = false; }
+    for (const id of ["rb-save", "rb-share"]) {
+      const b = $(id); if (!b) continue;
+      let l = b.querySelector(".pm-lock");
+      if (!on && !l) { l = document.createElement("span"); l.className = "pm-lock"; l.innerHTML = '<svg><use href="#i-lock"/></svg>'; b.append(l); }
+      if (on && l) l.remove();
+    }
+    $("rb-keep").classList.toggle("primary", !on);
+  };
+  files(); for (const ev of ["fifteam-files", "fifteam-premium", "fifteam-supporter", "fifteam-admin", "fifteam-signed-in"]) addEventListener(ev, files);
   // onto FifTeam Social: the rebass as it is now (with its intro, if on), as an MP3 with its cover
   const songNow = () => {
     const name = $("rb-name").value.trim() || defaultName(), buf = S.outBuf, cover = coverBlob(), artist = (S.src && S.src.artist) || "";

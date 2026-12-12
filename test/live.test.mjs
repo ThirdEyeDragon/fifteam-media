@@ -262,35 +262,20 @@ try {
   await A.ev(`import('./js/premium.js').then(m => { m.openUnlock(); return 1; })`); await sleep(500);
   const sj = JSON.parse(await A.ev(`(() => { const p = document.getElementById('sheet-panel'); const a = p.querySelector('.pm-pay'); return JSON.stringify({ text: p.textContent.replace(/ +/g, ' ').slice(0, 3000), href: a && a.href }); })()`));
   log("the unlock sheet:", JSON.stringify(sj));
-  check(/\$10/.test(sj.text) && /Alice/.test(sj.text) && sj.href === "https://www.paypal.com/paypalme/lnewman21s/10USD", "the unlock sheet: $10 once, PayPal, and her username for the note");
-  // (PayPal: one tap, no form first: the owner's told who; the name they paid with after)
+  check(/\$10/.test(sj.text) && /Alice/.test(sj.text) && sj.href === "https://cash.app/$ThirdEyeDragon999/10" && !/paypal/i.test(sj.text), "the unlock sheet: $10 once, Cash App only (no PayPal), and her username for the note");
+  // (Cash App: the $cashtag first; nothing sent without it; then the owner's told, once)
   await A.ev(`(() => { const a = document.querySelector('#sheet-panel .pm-pay'); a.addEventListener('click', (e) => e.preventDefault()); return 1; })()`);
-  const formFirst = await A.ev(`(() => { const i = document.querySelector('#sheet-panel .pm-payname'); return !!(i && i.offsetParent); })()`);
-  await A.ev(`document.querySelector('#sheet-panel .pm-pay').click(), 1`);
-  for (let i = 0; i < 40 && !posted.some((p) => /Alice.* wants Premium/.test(p.content || "")); i++) await sleep(150);
-  const tapTold = (posted.find((p) => /wants Premium/.test(p.content || "")) || {}).content || "";
-  await sleep(1000);
-  const afterShown = await A.ev(`(() => { const i = document.querySelector('#sheet-panel .pm-after .pm-payname'); return !!(i && i.offsetParent); })()`);
-  await A.ev(`(() => { const i = document.querySelector('#sheet-panel .pm-payname'); i.value = 'Alice Smith'; document.querySelector('#sheet-panel .pm-sent').click(); return 1; })()`);
-  for (let i = 0; i < 40 && !posted.some((p) => /Premium request/.test(p.content || "")); i++) await sleep(150);
-  const told = (posted.find((p) => /Premium request/.test(p.content || "")) || {}).content || "";
   const n0 = posted.length;
-  await A.ev(`(() => { document.querySelector('#sheet-panel .pm-payname').value = ''; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`); await sleep(1500);
-  const again = posted.slice(n0).filter((p) => /Premium/.test(p.content || "")).length;
-  log("PayPal tapped:", JSON.stringify({ formFirst, tapTold, afterShown, again }), "| then:", JSON.stringify(told));
-  check(!formFirst && /Alice/.test(tapTold) && afterShown && !again, "PayPal: one tap, nothing to fill in first; the owner's told at once (not twice)");
-  check(/Username:\*\* Alice/.test(told) && /alicephone\\?@example\.com/.test(told) && /PayPal as \*\*Alice Smith/.test(told), "the name they paid with, after: the owner gets it, their username and email");
-  const L = JSON.parse(await A.ev(`import('./js/premium.js').then((m) => { const u = 'https://www.paypal.com/paypalme/lnewman21s/10USD'; return JSON.stringify({ android: m.payHref(u, 'Mozilla/5.0 (Linux; Android 15; Pixel 9)', false), home: m.payHref(u, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)', true), old: m.payHref(u, 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_7 like Mac OS X)', true), safari: m.payHref(u, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)', false), pc: m.payHref(u, 'Mozilla/5.0 (Windows NT 10.0)', false), other: m.payHref('https://www.paypal.com/ncp/payment/ABC', 'Mozilla/5.0 (Linux; Android 15)', false) }); })`));
-  log("PayPal links:", JSON.stringify(L));
-  const U = "https://www.paypal.com/paypalme/lnewman21s/10USD";
-  check(L.android.startsWith("intent://www.paypal.com/paypalme/lnewman21s/10USD#Intent;scheme=https;package=com.paypal.android.p2pmobile;") && L.android.includes(encodeURIComponent(U)) && L.home === "x-safari-" + U && L.old === U && L.safari === U && L.pc === U && L.other === "https://www.paypal.com/ncp/payment/ABC", "PayPal opens in its own app on Android (the page if it isn't there), in Safari from an iPhone's home screen, and plainly anywhere else");
-  // (Cash App: the $cashtag)
-  await A.ev(`(() => { document.querySelector('#sheet-panel .pm-method button[data-k="cash"]').click(); const i = document.querySelector('#sheet-panel .pm-payname'); i.value = 'alicecash'; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`);
+  await A.ev(`(() => { document.querySelector('#sheet-panel .pm-payname').value = ''; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`); await sleep(1200);
+  const blank = posted.slice(n0).filter((p) => /Premium/.test(p.content || "")).length;
+  await A.ev(`(() => { const i = document.querySelector('#sheet-panel .pm-payname'); i.value = 'alicecash'; document.querySelector('#sheet-panel .pm-pay').click(); return 1; })()`);
   for (let i = 0; i < 40 && !posted.some((p) => /Cash App as \*\*\\?\$alicecash/.test(p.content || "")); i++) await sleep(150);
   const cashTold = (posted.filter((p) => /Premium request/.test(p.content || "")).pop() || {}).content || "";
   const cashHref = await A.ev(`document.querySelector('#sheet-panel .pm-pay').href`);
-  log("Cash App:", JSON.stringify(cashTold), cashHref);
-  check(/Cash App as \*\*\\?\$alicecash/.test(cashTold) && cashHref === "https://cash.app/$ThirdEyeDragon999/10", "Cash App: her $cashtag to the owner, and the Cash App link");
+  const methods = await A.ev(`document.querySelectorAll('#sheet-panel .pm-method').length`);
+  log("Cash App:", JSON.stringify({ blank, cashTold, cashHref, methods }));
+  check(blank === 0 && methods === 0, "no PayPal choice, and nothing sent before the $cashtag is in");
+  check(/Cash App as \*\*\\?\$alicecash/.test(cashTold) && /Username:\*\* Alice/.test(cashTold) && cashHref === "https://cash.app/$ThirdEyeDragon999/10", "Cash App: her $cashtag and username to the owner, and the Cash App link");
   await A.ev(`document.getElementById('sheet').classList.remove('open'), 1`);
   await signed(JSON.stringify({ type: 2, id: "2", token: "t2", application_id: "app1", data: { name: "premium", options: [{ name: "user", value: alice }] }, member: { user: { id: "1", username: "owner" } } }));
   t0 = Date.now();

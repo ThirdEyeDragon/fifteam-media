@@ -27,7 +27,7 @@ const SECTIONS = [
     "The FifTeam team can remove anything posted in the app, and ban accounts and phones, for breaking these rules or to keep other people safe, at any time and without warning.",
   ]],
   ["Unlimited rebassing", [
-    "Unlimited rebassing is a one-time $10 payment through PayPal. It unlocks unlimited rebassing for your account once the payment is confirmed.",
+    "Unlimited rebassing is a one-time $10 payment through Cash App. It unlocks unlimited rebassing for your account once the payment is confirmed.",
     "It's a digital unlock: once it's given, the payment is final, except where the law says otherwise. An account banned for breaking these rules loses the unlock.",
   ]],
   ["Your information", [

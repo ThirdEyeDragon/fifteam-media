@@ -154,8 +154,11 @@ export const dmRequests = (phone) => list("dmreq", phone).filter((x) => !list("d
  *  (talked: they've written to each other before, which always counts as let in unless messages are off) */
 export function dmState(from, to, talked) {
   const pr = prefsOf(to);
-  if (pr.dm === "off" || blocked(from, to)) return "off";
-  if (pr.dm === "all" || talked || list("dmok", to).includes(from) || list("follows", to).includes(from)) return "ok";
+  if (blocked(from, to)) return "off";
+  // (they wrote first: they can always be answered, even with messages set to Nobody)
+  if (talked) return "ok";
+  if (pr.dm === "off") return "off";
+  if (pr.dm === "all" || list("dmok", to).includes(from) || list("follows", to).includes(from)) return "ok";
   return list("dmreq", to).includes(from) ? "requested" : "request";
 }
 

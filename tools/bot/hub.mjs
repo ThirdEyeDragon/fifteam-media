@@ -773,7 +773,7 @@ export class Hub extends DurableObject {
     const method = how.method === "cash" ? "cash" : "paypal", email = String(how.email || "").slice(0, 120);
     const plan = how.plan === "supporter" ? "supporter" : "premium";
     let pay = String(how.pay || "").replace(/\s+/g, " ").trim().slice(0, 60);
-    // (PayPal again with no name given this time: the one they gave stands)
+    // (asked again with no name given this time: the one they gave stands)
     if (!pay && was && was.method === method && (was.plan || "premium") === plan) pay = was.pay || "";
     const named = pay || "(name not given yet)";
     const first = !asks[phone] || !was || was.pay !== pay || was.method !== method || (was.plan || "premium") !== plan;
@@ -804,7 +804,7 @@ export class Hub extends DurableObject {
         ].join("\n"));
         return first;
       }
-      await this.tellPayments(`**${clean}** wants Premium ($10: unlimited rebassing and downloads, 4th and 6th-order boxes). Check PayPal and Cash App for a $10 payment with "${clean}" in the note, then use /premium ${clean}.`).catch(() => {});
+      await this.tellPayments(`**${clean}** wants Premium ($10: unlimited rebassing and downloads, 4th and 6th-order boxes). Check Cash App for a $10 payment with "${clean}" in the note, then use /premium ${clean}.`).catch(() => {});
     }
     return first;
   }
