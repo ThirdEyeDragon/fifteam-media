@@ -41,7 +41,7 @@ export const FEATURES = [
   ["i-bass", "Unlimited rebassing", `Rebass as many songs as you want (free: ${LIMIT} every ${LIMIT_HOURS} hours)`],
   ["i-lib", "Unlimited downloads", `Add as many songs as you want (free: ${DL_LIMIT} an hour)`],
   ["i-save", "Save to phone", "Save songs and rebasses as files, and share them to other apps"],
-  ["i-box", "Custom box", "Cut panels and put your own box together in 3D"],
+  ["i-box", "Custom box", "Build your own box in 3D, save and post it, and try any sub in it"],
   ["i-note", "Custom notes", "Place the bass yourself, note by note, in Rebass"],
   ["i-disc", "Lossless playback", "Play FLAC, WAV, AIFF and Apple Lossless files at full quality"],
   ["i-bolt", "My system", "Your whole system worked out and wired: fuses, wire, the bank, the diagram"],

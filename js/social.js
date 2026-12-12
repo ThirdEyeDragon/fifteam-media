@@ -883,7 +883,8 @@ function postCard(p) {
     sc.append(lcd, det); card.append(sc);
   }
   if (p.box) {
-    const ob = h("button", "btn small so-boxopen"); ob.type = "button"; ob.append(icon("i-box"), "Open this build in the box creator");
+    const custom = p.box.startsWith("eyJjIjox");
+    const ob = h("button", "btn small so-boxopen" + (custom ? " so-cbxopen" : "")); ob.type = "button"; ob.append(icon("i-box"), custom ? "Open in Custom box" : "Open this build in the box creator");
     ob.onclick = () => import("./box.js").then((m) => m.box.openShared(p.box));
     card.append(ob);
   }

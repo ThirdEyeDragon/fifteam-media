@@ -7,7 +7,7 @@
 // when it bottoms, the car rattling. The gain gives the most right before the amp clips (past that it gives less, as
 // its protection pulls it back). The best score on each box is kept, and can be posted on Social with a picture of it.
 // The physics are in ampsim.js (from boxmath's model of this box and sub).
-import { toast, getCtx, pushLayer, dropLayer } from "./ui.js";
+import { toast, getCtx, soundOn, soundOff, pushLayer, dropLayer } from "./ui.js";
 import { boxView } from "./box3d.js";
 import { freqs } from "./boxmath.js";
 import * as A from "./ampsim.js";
@@ -246,6 +246,8 @@ export function openAmpTest(c) {
   }
   async function startSound() {
     if (player.playing) player.pause();
+    // (heard on an iPhone on silent too: set up before anything waits, while it's still the tap)
+    if (!T.on) { T.on = true; soundOn(); }
     graph();
     const ctx = T.ctx; try { await ctx.resume(); } catch {}
     const t = ctx.currentTime;
@@ -278,6 +280,7 @@ export function openAmpTest(c) {
     if (T.osc) { const t = ctx.currentTime; try { T.oscG.gain.setTargetAtTime(0, t, 0.015); T.osc.stop(t + 0.1); } catch {} T.osc = null; }
     if (T.song) { try { T.song.el.pause(); T.song.src.disconnect(); URL.revokeObjectURL(T.song.el.src); } catch {} T.song = null; }
     T.playing = false; T.burpUntil = 0; paintPlay();
+    if (T.on) { T.on = false; soundOff(); }
   }
   /** The loudest frequency for a burp: where the level peaks (as it's all set now). */
   function peakF() {

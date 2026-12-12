@@ -92,9 +92,37 @@ let ctx = null;
 /** One audio engine for the app, made on the first tap (phones only allow sound after one). */
 export function getCtx() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
-  if (ctx.state === "suspended") ctx.resume();
+  // (an iPhone's is "interrupted" after a call, Siri or another app's sound: it needs the same nudge)
+  if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume().catch(() => {});
   return ctx;
 }
+// An iPhone plays a page's own sound (the meter's, the tones') as a ringer sound: silent with the phone on silent,
+// which is most of the time. As media it plays: a playback session (iOS 16.4 on), or on older ones a silent track
+// playing alongside it (media is what an iPhone lets through). On at a tap, off when the sound stops.
+const iOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let keepEl = null, keepers = 0;
+function silence() {
+  const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+  b.fill(128, 44);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+/** Sound about to play (called straight from the tap): heard on an iPhone on silent too. The engine. */
+export function soundOn() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch {}
+  const c = getCtx();
+  if (!navigator.audioSession && iOS()) {
+    keepers++;
+    try {
+      if (!keepEl) { keepEl = new Audio(); keepEl.loop = true; keepEl.setAttribute("playsinline", ""); keepEl.src = silence(); }
+      if (keepEl.paused) { const p = keepEl.play(); if (p) p.catch(() => {}); }
+    } catch {}
+  }
+  return c;
+}
+/** That sound stopped. */
+export function soundOff() { if (keepers > 0 && --keepers === 0 && keepEl) try { keepEl.pause(); } catch {} }
 
 const artUrls = new Map();
 export function artUrl(id, blob) {

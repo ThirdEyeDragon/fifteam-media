@@ -2,8 +2,12 @@
 // (its faces and edges), and snapped panels still move. Sub cutouts, round ports and slot ports go anywhere on a panel.
 // The design is kept on this phone. Sizes are in inches inside (shown in inches or cm).
 import { meshDrawer, mul4, rotY, trans, persp } from "./box3d.js";
-import { toast, openSheet, pushLayer, dropLayer } from "./ui.js";
+import { tuneOf } from "./boxmath.js";
+import { toast, openSheet, closeSheet, pushLayer, dropLayer } from "./ui.js";
 
+// (lumber as it's sold: its real size, in inches, across and thick)
+export const LUMBER = { "2x4": [3.5, 1.5], "2x6": [5.5, 1.5] };
+const LIB = "fifteam-customboxes", BOARD = 96;
 const KEY = "fifteam-custombox", SNAP = 0.75, TOUCH = 0.02, SEG = 48, EDGE_M = 0.125, HOLE_GAP = 0.25, FOV = (40 * Math.PI) / 180;
 const WOOD = [0.74, 0.6, 0.43], WOOD_IN = [0.6, 0.47, 0.32], SEL = [0.82, 0.7, 1.0], SNAPPED = [0.56, 0.92, 0.62];
 const LINE = [0.28, 0.19, 0.11, 0.75], LINE_SEL = [0.55, 0.4, 1.0, 1.0], HOLE_SEL = [1.0, 0.85, 0.3, 1.0], GRID = [0.75, 0.72, 0.95, 0.1];
@@ -121,6 +125,150 @@ export function groupOf(id, pieces) {
   return seen;
 }
 
+// ---------------------------------------------------------------------------------------------------- what it holds
+const IN3 = 0.0254 ** 3, IN2 = 0.0254 ** 2;
+/** Where a point on a panel is (u, v on it, n through it). */
+const onPanel = (p, u, v, n) => { const [a, b] = axesOf(p), q = p.at.slice(); q[a] += u; q[b] += v; q[p.ax] += n; return q; };
+/** The box's air and openings, worked out from the panels (inches): the air inside is what the outside can't reach
+ * (the panels in a fine grid, filled in from all round; the sub cutouts and ports count as closed, the subs and ports
+ * fill them), less the ports' room. { closed, gross, net, chambers, subs: [{ d, clear }], ports: [{ S, len, k }] } */
+const memo = new Map();
+export function analyze(D) {
+  const key = JSON.stringify(D.pieces || []);
+  if (memo.has(key)) return memo.get(key);
+  const out = analyze0(D);
+  memo.set(key, out); if (memo.size > 60) memo.delete(memo.keys().next().value);
+  return out;
+}
+function analyze0(D) {
+  const P = D.pieces || [], out = { closed: false, gross: 0, net: 0, portRoom: 0, chambers: 0, subs: [], ports: [] };
+  for (const p of P) for (const o of cutHoles(p)) {
+    if (o.k === "sub") out.subs.push({ d: o.d, p, o, clear: 0 });
+    else out.ports.push({ k: o.k, S: o.k === "slot" ? o.w * o.h : Math.PI * (o.d / 2) ** 2, len: Math.max(p.t, o.L || p.t), p, o });
+  }
+  if (P.length < 4) return out;
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], thin = Infinity;
+  for (const p of P) { const c = boxOf(p); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c.lo[k]); hi[k] = Math.max(hi[k], c.hi[k]); } thin = Math.min(thin, ...dims(p)); }
+  // (the grid finer than the thinnest wood, so no wall has a gap in it; coarser only for a very big build)
+  let cell = Math.min(0.25, thin * 0.9), n;
+  const size = () => { n = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / cell) + 2); return n[0] * n[1] * n[2]; };
+  while (size() > 8e6) cell *= 1.1;
+  const [nx, ny, nz] = n, org = lo.map((v) => v - cell), G = new Uint8Array(nx * ny * nz), id = (i, j, k) => i + nx * (j + ny * k);
+  for (const p of P) {
+    const c = boxOf(p), r = [0, 1, 2].map((k) => [Math.max(0, Math.ceil((c.lo[k] - org[k]) / cell - 0.5)), Math.min(n[k] - 1, Math.floor((c.hi[k] - org[k]) / cell - 0.5))]);
+    for (let k = r[2][0]; k <= r[2][1]; k++) for (let j = r[1][0]; j <= r[1][1]; j++) for (let i = r[0][0]; i <= r[0][1]; i++) G[id(i, j, k)] = 1;
+  }
+  // the outside: everything reachable from the grid's edge (2)
+  const Q = new Int32Array(nx * ny * nz);
+  const fill = (start, mark) => {
+    let h0 = 0, t0 = 0; Q[t0++] = start; G[start] = mark; let count = 0;
+    while (h0 < t0) {
+      const c = Q[h0++]; count++;
+      const i = c % nx, j = ((c - i) / nx) % ny, k = Math.floor(c / (nx * ny));
+      if (i > 0 && !G[c - 1]) { G[c - 1] = mark; Q[t0++] = c - 1; } if (i < nx - 1 && !G[c + 1]) { G[c + 1] = mark; Q[t0++] = c + 1; }
+      if (j > 0 && !G[c - nx]) { G[c - nx] = mark; Q[t0++] = c - nx; } if (j < ny - 1 && !G[c + nx]) { G[c + nx] = mark; Q[t0++] = c + nx; }
+      const s = nx * ny; if (k > 0 && !G[c - s]) { G[c - s] = mark; Q[t0++] = c - s; } if (k < nz - 1 && !G[c + s]) { G[c + s] = mark; Q[t0++] = c + s; }
+    }
+    return count;
+  };
+  fill(0, 2);
+  // the air inside: each pocket the outside didn't reach (3), the chambers
+  let inside = 0;
+  for (let c = 0; c < G.length; c++) if (!G[c]) { inside += fill(c, 3); out.chambers++; }
+  if (!inside) return out;
+  out.closed = true;
+  out.gross = inside * cell ** 3;
+  // the ports' room inside (a tube's wall, ¼″ round it; a slot's air), and how far each sub has behind its cutout
+  for (const q of out.ports) {
+    const inLen = Math.max(0, q.len - q.p.t);
+    out.portRoom += (q.k === "slot" ? q.S : Math.PI * (q.o.d / 2 + 0.125) ** 2) * inLen;
+  }
+  const at = (x) => { const g = [0, 1, 2].map((k) => Math.floor((x[k] - org[k]) / cell)); return g.every((v, k) => v >= 0 && v < n[k]) ? G[id(g[0], g[1], g[2])] : 2; };
+  for (const s of out.subs) {
+    for (const side of [-1, 1]) {
+      const dir = [0, 0, 0]; dir[s.p.ax] = side;
+      const face = onPanel(s.p, s.o.u, s.o.v, (side * s.p.t) / 2);
+      if (at(face.map((v, k) => v + dir[k] * cell)) !== 3) continue;
+      let d = cell;
+      while (d < 200 && at(face.map((v, k) => v + dir[k] * (d + cell))) === 3) d += cell;
+      s.clear = d; break;
+    }
+  }
+  out.net = Math.max(0, out.gross - out.portRoom);
+  return out;
+}
+/** Its tuning (Hz) with this much air (in³, after the subs' room), or 0 with no ports. */
+export function tuning(A, net = A.net) {
+  if (!A.ports.length || !(net > 0)) return 0;
+  const S = A.ports.reduce((s, q) => s + q.S, 0), S1 = S / A.ports.length, len = A.ports.reduce((s, q) => s + q.S * q.len, 0) / S;
+  return tuneOf(net * IN3, S * IN2, S1 * IN2, len * 0.0254);
+}
+/** For the box simulation (SI): the net volume less the subs' room (m³ each), and the ports. */
+export function forSim(A, dispEach = 0) {
+  const subs = A.subs.length, V = Math.max(1e-4, A.net * IN3 - subs * (dispEach || 0));
+  if (!A.ports.length) return { type: "sealed", count: subs, V, ports: [] };
+  const S = A.ports.reduce((s, q) => s + q.S, 0), len = A.ports.reduce((s, q) => s + q.S * q.len, 0) / S;
+  return { type: "ported", count: subs, V, ports: [{ S: S * IN2, S1: (S / A.ports.length) * IN2, len: len * 0.0254 }] };
+}
+/** The lumber in a build: per kind, the cuts and how many 8-foot boards they come out of. */
+export function lumberOf(D) {
+  const out = {};
+  for (const p of D.pieces) if (p.lum) (out[p.lum] = out[p.lum] || { cuts: [] }).cuts.push(p.w);
+  for (const k of Object.keys(out)) {
+    const boards = [];
+    let extra = 0;
+    for (let c of out[k].cuts.slice().sort((a, b) => b - a)) {
+      while (c > BOARD + 1e-9) { extra++; c -= BOARD; }
+      const i = boards.findIndex((x) => x + c + 0.125 <= BOARD + 1e-9);
+      if (i >= 0) boards[i] += c + 0.125; else boards.push(c);
+    }
+    out[k].boards = boards.length + extra;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------- keeping, posting
+const KIND = { sub: "s", port: "p", slot: "t" }, KIND_OF = { s: "sub", p: "port", t: "slot" };
+const r3 = (v) => Math.round(v * 1000) / 1000;
+/** A design as a short code for a post (base64url JSON; starts "eyJjIjox", so it's told from a Box design). */
+export function encodeCustom(D) {
+  const o = { c: 1, n: String(D.name || "").slice(0, 60), u: D.units === "cm" ? "cm" : "in",
+    p: D.pieces.map((p) => [r3(p.w), r3(p.h), r3(p.t), p.ax, p.sw ? 1 : 0, ...p.at.map(r3), p.lum || "", p.holes.map((q) => [KIND[q.k], r3(q.u), r3(q.v), r3(q.d || 0), r3(q.w || 0), r3(q.h || 0), r3(q.L || 0)])]) };
+  const bytes = new TextEncoder().encode(JSON.stringify(o));
+  let s = ""; bytes.forEach((b) => (s += String.fromCharCode(b)));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+export const isCustomCode = (code) => typeof code === "string" && code.startsWith("eyJjIjox");
+export function decodeCustom(code) {
+  const b = atob(String(code).replace(/-/g, "+").replace(/_/g, "/")), o = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))));
+  if (!o || o.c !== 1 || !Array.isArray(o.p) || o.p.length > 80) throw new Error("bad");
+  const ok = (v, lo, hi) => typeof v === "number" && isFinite(v) && v >= lo && v <= hi;
+  const pieces = o.p.map((a, i) => {
+    const [w, h, t, ax, sw, x, y, z, lum, hs] = a;
+    if (![w, h, t].every((v) => ok(v, 0.1, 240)) || ![0, 1, 2].includes(ax) || ![x, y, z].every((v) => ok(v, -2000, 2000))) throw new Error("bad");
+    const id = "p" + (i + 1);
+    return { id, w, h, t, ax, sw: !!sw, at: [x, y, z], ...(LUMBER[lum] ? { lum } : {}), holes: (Array.isArray(hs) ? hs : []).slice(0, 16).filter((q) => Array.isArray(q) && KIND_OF[q[0]]).map((q, k) => {
+      const [kk, u, v, d, ww, hh, L] = q, kind = KIND_OF[kk];
+      if (![u, v].every((x2) => ok(x2, -240, 240))) throw new Error("bad");
+      return { id: `${id}h${k}`, k: kind, u, v, ...(kind === "slot" ? { w: ok(ww, 0.1, 240) ? ww : 3, h: ok(hh, 0.1, 240) ? hh : 12 } : { d: ok(d, 0.1, 240) ? d : 4 }), ...(kind !== "sub" && ok(L, 0, 240) && L ? { L } : {}) };
+    }) };
+  });
+  return { units: o.u === "cm" ? "cm" : "in", name: typeof o.n === "string" ? o.n.slice(0, 60) : "", pieces, next: pieces.length + 1 };
+}
+/** The custom boxes kept on this phone (newest first). */
+export function savedCustom() { try { const l = JSON.parse(localStorage.getItem(LIB) || "[]"); return Array.isArray(l) ? l.filter((x) => x && x.id && Array.isArray(x.pieces)) : []; } catch { return []; } }
+function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l.slice(0, 40))); } catch { toast("Couldn't save on this phone"); return false; } dispatchEvent(new Event("fifteam-customboxes")); return true; }
+/** A design kept (over the one of the same id, or as a new one). Its id. */
+export function saveCustom(D) {
+  const l = savedCustom(), id = D.id || "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const entry = { id, name: String(D.name || "Custom box").slice(0, 60), at: Date.now(), units: D.units, pieces: JSON.parse(JSON.stringify(D.pieces)), next: D.next };
+  const i = l.findIndex((x) => x.id === id);
+  if (i >= 0) l.splice(i, 1);
+  l.unshift(entry);
+  return writeLib(l) ? id : "";
+}
+export function deleteCustom(id) { writeLib(savedCustom().filter((x) => x.id !== id)); }
+
 // ---------------------------------------------------------------------------------------------------- sizes, shown
 const parseLen = (s, cm) => {
   s = String(s || "").trim().replace(/["″]|in$/i, "").trim();
@@ -140,7 +288,7 @@ export function inches(v) {
 const q16 = (v) => Math.round(v * 16) / 16;
 
 // ---------------------------------------------------------------------------------------------------- the design
-const fresh = () => ({ units: "in", pieces: [], next: 1 });
+const fresh = () => ({ units: "in", pieces: [], next: 1, id: "", name: "" });
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -196,8 +344,9 @@ const icon = (id) => { const s = document.createElementNS("http://www.w3.org/200
 function rotX(a) { const m = new Float32Array(16), c = Math.cos(a), s = Math.sin(a); m[0] = m[15] = 1; m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
 
 /** The custom box screen (full screen, over the app). */
-export function openCustomBox() {
-  if (document.getElementById("cbx")) return;
+export function openCustomBox(opts = {}) {
+  const was = document.getElementById("cbx");
+  if (was) { if (opts.design && was.cbx) was.cbx.open(opts.design); return was.cbx; }
   const D = load();
   const V = { yaw: -0.65, pitch: 0.55, dist: 110, T: [0, 6, 0], raf: 0 };
   const S = { sel: null, hole: null, undo: [], drag: null, lit: new Set(), litT: 0, group: false, closed: false };
@@ -209,12 +358,15 @@ export function openCustomBox() {
   const units = h("div", "seg cbx-units"); for (const [k, t] of [["in", "in"], ["cm", "cm"]]) { const b = h("button", "", t); b.type = "button"; b.dataset.k = k; units.append(b); }
   const undoB = h("button", "btn small cbx-undo"); undoB.type = "button"; undoB.setAttribute("aria-label", "Undo"); undoB.append(icon("i-prev"));
   const cutsB = h("button", "btn small cbx-cuts"); cutsB.type = "button"; cutsB.append(icon("i-list"), "Cuts");
-  top.append(x, h("span", "cbx-ttl"), units, undoB, cutsB);
+  const menuB = h("button", "btn small cbx-menu"); menuB.type = "button"; menuB.setAttribute("aria-label", "Boxes"); menuB.append(icon("i-more"));
+  const ttl = h("span", "cbx-ttl");
+  top.append(x, ttl, units, undoB, cutsB, menuB);
   const panel = h("div", "cbx-panel");
   const btn = (ic, text, cls = "") => { const b = h("button", "btn small " + cls); b.type = "button"; if (ic) b.append(icon(ic)); if (text) b.append(text); return b; };
   const addB = btn("i-plus", "Panel", "primary cbx-add"), groupB = btn("i-box", "Group", "cbx-group"), fitB = btn("i-eye", "", "cbx-fit");
   fitB.setAttribute("aria-label", "Fit");
-  const row0 = h("div", "cbx-row"); row0.append(addB, groupB, fitB);
+  const lum4 = btn("", "2x4", "cbx-2x4"), lum6 = btn("", "2x6", "cbx-2x6");
+  const row0 = h("div", "cbx-row"); row0.append(addB, lum4, lum6, groupB, fitB);
   const field = (label, cls) => { const w = h("label", "cbx-f " + cls), i = h("input", "input"); i.inputMode = "decimal"; i.autocomplete = "off"; i.spellcheck = false; w.append(h("span", "", label), i); return { w, i }; };
   const fW = field("W", "cbx-w"), fH = field("H", "cbx-h"), fT = field("T", "cbx-t");
   const rowP = h("div", "cbx-row cbx-sizes"); rowP.append(fW.w, fH.w, fT.w);
@@ -223,9 +375,9 @@ export function openCustomBox() {
   const rowA = h("div", "cbx-row"); rowA.append(rotB, turnB, dupB, delB);
   const subB = btn("i-bass", "Sub", "cbx-addsub"), portB = btn("i-port", "Port", "cbx-addport"), slotB = btn("i-port", "Slot", "cbx-addslot");
   const rowH = h("div", "cbx-row"); rowH.append(subB, portB, slotB);
-  const fD = field("D", "cbx-d"), fHW = field("W", "cbx-hw"), fHH = field("H", "cbx-hh"), fX = field("X", "cbx-hx"), fY = field("Y", "cbx-hy");
+  const fD = field("D", "cbx-d"), fHW = field("W", "cbx-hw"), fHH = field("H", "cbx-hh"), fL = field("L", "cbx-hl"), fX = field("X", "cbx-hx"), fY = field("Y", "cbx-hy");
   const holeDel = btn("i-trash", "", "cbx-hdel"); holeDel.setAttribute("aria-label", "Delete hole");
-  const rowO = h("div", "cbx-row cbx-sizes cbx-hole"); rowO.append(fD.w, fHW.w, fHH.w, fX.w, fY.w, holeDel);
+  const rowO = h("div", "cbx-row cbx-sizes cbx-hole"); rowO.append(fD.w, fHW.w, fHH.w, fL.w, fX.w, fY.w, holeDel);
   const edit = h("div", "cbx-edit"); edit.append(rowP, rowA, rowH, rowO);
   panel.append(edit, row0);
   root.append(cv, ov, top, panel);
@@ -239,7 +391,16 @@ export function openCustomBox() {
 
   // ------------------------------------------------------------------ keeping it
   let saveT = 0;
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {} }, 250); };
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {} readout(); }, 250); };
+  /** The numbers at the top: the air inside (after the ports), and the tuning. */
+  let A = null;
+  function readout() {
+    if (S.closed) return;
+    A = analyze(D);
+    if (!A.closed) { ttl.textContent = ""; return; }
+    const vol = cm() ? `${(A.net * IN3 * 1000).toFixed(1)} L` : `${(A.net / 1728).toFixed(2)} ft³`, fb = tuning(A);
+    ttl.textContent = vol + (fb ? ` · ${fb.toFixed(0)} Hz` : "");
+  }
   const snapshot = () => JSON.stringify(D.pieces);
   const remember = () => { S.undo.push(snapshot()); if (S.undo.length > 60) S.undo.shift(); paintUndo(); };
   const piece = () => D.pieces.find((p) => p.id === S.sel) || null;
@@ -269,13 +430,13 @@ export function openCustomBox() {
     return { o: [0, 1, 2].map((i) => V.T[i] + at(2, i) * V.dist), d: d.map((v) => v / l) };
   };
   const viewDir = () => { const R = mul4(rotX(V.pitch), rotY(V.yaw)); return [0, 1, 2].map((i) => -R[i * 4 + 2]); };
-  const fit = () => {
+  const fit = (aspect) => {
     if (!D.pieces.length) { V.T = [0, 6, 0]; V.dist = 110; return; }
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of D.pieces) { const c = boxOf(p); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c.lo[k]); hi[k] = Math.max(hi[k], c.hi[k]); } }
     V.T = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
     // (all of it on screen, a tall phone's narrow width too)
-    const r = cv.getBoundingClientRect(), asp = r.width > 0 && r.height > 0 ? r.width / r.height : 1;
+    const r = cv.getBoundingClientRect(), asp = aspect || (r.width > 0 && r.height > 0 ? r.width / r.height : 1);
     const half = Math.min(FOV / 2, Math.atan(Math.tan(FOV / 2) * asp));
     V.dist = Math.max(30, ((0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])) / Math.sin(half)) * 1.08);
   };
@@ -311,16 +472,17 @@ export function openCustomBox() {
   function paint() {
     units.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === D.units));
     // (inches take fractions, "11 3/4": a keyboard with a space and a slash; cm, just numbers)
-    for (const f of [fW, fH, fT, fD, fHW, fHH, fX, fY]) f.i.inputMode = cm() ? "decimal" : "text";
+    for (const f of [fW, fH, fT, fD, fHW, fHH, fL, fX, fY]) f.i.inputMode = cm() ? "decimal" : "text";
     groupB.classList.toggle("on", S.group);
     const p = piece(), o = holeOf(p);
     edit.hidden = !p;
-    if (p) { setVal(fW, p.w); setVal(fH, p.h); setVal(fT, p.t); }
+    if (p) { setVal(fW, p.w); setVal(fH, p.h); setVal(fT, p.t); fH.i.disabled = fT.i.disabled = !!p.lum; fH.w.classList.toggle("off", !!p.lum); fT.w.classList.toggle("off", !!p.lum); }
     rowO.hidden = !o;
     if (o) {
       const slot = o.k === "slot";
       fD.w.hidden = slot; fHW.w.hidden = fHH.w.hidden = !slot;
       if (slot) { setVal(fHW, o.w); setVal(fHH, o.h); } else setVal(fD, o.d);
+      fL.w.hidden = o.k === "sub"; if (o.k !== "sub") setVal(fL, Math.max(p.t, o.L || p.t));
       setVal(fX, o.u + p.w / 2); setVal(fY, o.v + p.h / 2);
     }
     paintUndo();
@@ -343,6 +505,16 @@ export function openCustomBox() {
     if (D.pieces.length === 1) fit();
     changed();
   };
+  const addLumber = (k) => {
+    remember();
+    const [face, thick] = LUMBER[k];
+    const p = { id: "p" + D.next++, lum: k, w: 48, h: face, t: thick, ax: 1, sw: false, at: [0, 0, 0], holes: [] };
+    p.at = freeSpot(p);
+    D.pieces.push(p); S.sel = p.id; S.hole = null;
+    if (D.pieces.length === 1) fit();
+    changed();
+  };
+  lum4.onclick = () => addLumber("2x4"); lum6.onclick = () => addLumber("2x6");
   dupB.onclick = () => {
     const p = piece(); if (!p) return;
     remember();
@@ -368,7 +540,7 @@ export function openCustomBox() {
   turnB.onclick = () => { const p = piece(); if (!p) return; remember(); p.sw = !p.sw; settle(p); changed(); };
   groupB.onclick = () => { S.group = !S.group; paint(); };
   fitB.onclick = () => { fit(); draw(); };
-  units.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; D.units = b.dataset.k; save(); for (const f of [fW, fH, fT, fD, fHW, fHH, fX, fY]) f.i.value = ""; paint(); };
+  units.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; D.units = b.dataset.k; save(); for (const f of [fW, fH, fT, fD, fHW, fHH, fL, fX, fY]) f.i.value = ""; paint(); readout(); };
   undoB.onclick = () => {
     const prev = S.undo.pop(); if (!prev) return;
     D.pieces = JSON.parse(prev);
@@ -388,19 +560,20 @@ export function openCustomBox() {
   // (the panel's size: its holes kept inside it where they can be)
   const keepHoles = (p) => { for (const o of p.holes) { const [ex, ey] = half(o), mx = p.w / 2 - EDGE_M - ex, my = p.h / 2 - EDGE_M - ey; if (mx >= 0) o.u = Math.max(-mx, Math.min(mx, o.u)); if (my >= 0) o.v = Math.max(-my, Math.min(my, o.v)); } };
   sizeField(fW, (p, v) => { p.w = Math.max(1, v); keepHoles(p); settle(p); });
-  sizeField(fH, (p, v) => { p.h = Math.max(1, v); keepHoles(p); settle(p); });
-  sizeField(fT, (p, v) => { p.t = Math.max(0.125, Math.min(6, v)); settle(p); });
+  sizeField(fH, (p, v) => { if (p.lum) return; p.h = Math.max(1, v); keepHoles(p); settle(p); });
+  sizeField(fT, (p, v) => { if (p.lum) return; p.t = Math.max(0.125, Math.min(6, v)); settle(p); });
   const holeField = (f, apply) => sizeField(f, (p, v) => { const o = holeOf(p); if (!o) return; const was = { ...o }; apply(p, o, v); if (!holeFits(p, o)) { Object.assign(o, was); toast("It doesn't fit there"); } });
   holeField(fD, (p, o, v) => (o.d = v));
   holeField(fHW, (p, o, v) => (o.w = v));
   holeField(fHH, (p, o, v) => (o.h = v));
+  holeField(fL, (p, o, v) => (o.L = Math.max(p.t, v)));
   holeField(fX, (p, o, v) => (o.u = v - p.w / 2));
   holeField(fY, (p, o, v) => (o.v = v - p.h / 2));
   holeDel.onclick = () => { const p = piece(), o = holeOf(p); if (!o) return; remember(); p.holes = p.holes.filter((q) => q !== o); S.hole = null; changed(); };
   /** A new hole: in the middle if there's room, or the nearest free place; smaller only if it has to be. */
   const addHole = (k) => {
     const p = piece(); if (!p) return;
-    const o = { id: p.id + "h" + Date.now().toString(36), k, u: 0, v: 0, ...(k === "sub" ? { d: 11.125 } : k === "port" ? { d: 4 } : { w: 3, h: 12 }) };
+    const o = { id: p.id + "h" + Date.now().toString(36), k, u: 0, v: 0, ...(k === "sub" ? { d: 11.125 } : k === "port" ? { d: 4, L: 12 } : { w: 3, h: 12, L: 12 }) };
     const tryAt = () => {
       if (holeFits(p, o)) return true;
       for (let r = 0.5; r < Math.max(p.w, p.h); r += 0.5) for (let a = 0; a < 16; a++) {
@@ -590,16 +763,98 @@ export function openCustomBox() {
     const ul = h("div", "cbx-cl");
     D.pieces.forEach((p, i) => {
       const row = h("div", "cbx-cr");
-      row.append(h("b", "", letter(i)), h("span", "", `${show(p.w)} × ${show(p.h)} × ${show(p.t)}${cm() ? " cm" : ""}`));
+      row.append(h("b", "", letter(i)), h("span", "", p.lum ? `${p.lum} · ${show(p.w)}${cm() ? " cm" : ""}` : `${show(p.w)} × ${show(p.h)} × ${show(p.t)}${cm() ? " cm" : ""}`));
       ul.append(row);
       for (const o of p.holes) {
         const hr = h("div", "cbx-cr cbx-ch");
-        const what = o.k === "slot" ? `Slot ${show(o.w)} × ${show(o.h)}` : `${o.k === "sub" ? "Sub" : "Port"} ⌀${show(o.d)}`;
+        const len = o.k === "sub" ? "" : ` · L ${show(Math.max(p.t, o.L || p.t))}`;
+        const what = (o.k === "slot" ? `Slot ${show(o.w)} × ${show(o.h)}` : `${o.k === "sub" ? "Sub" : "Port"} ⌀${show(o.d)}`) + len;
         hr.append(h("span", "", ""), h("span", "", `${what} @ ${show(o.u + p.w / 2)}, ${show(o.v + p.h / 2)}`));
         ul.append(hr);
       }
     });
+    const lum = lumberOf(D);
+    for (const k of Object.keys(lum)) { const r = h("div", "cbx-cr cbx-boards"); r.append(h("span", "", ""), h("span", "", `${k} · ${lum[k].boards} × 8 ft`)); ul.append(r); }
     sp.append(ul);
+  });
+
+  // ------------------------------------------------------------------ saved, posted
+  const savedOf = (id) => savedCustom().find((x) => x.id === id) || null;
+  const dirty = () => { if (!D.pieces.length) return false; const s0 = D.id && savedOf(D.id); return !s0 || JSON.stringify(s0.pieces) !== snapshot(); };
+  /** Another design on screen (from the saved ones, a post or the Box page); asks first if this one isn't saved. */
+  function open(des, ask = true) {
+    if (!des || !Array.isArray(des.pieces)) return false;
+    if (ask && dirty() && des.id !== D.id && !confirm("Replace the box on screen?")) return false;
+    D.pieces = JSON.parse(JSON.stringify(des.pieces)); D.units = des.units === "cm" ? "cm" : "in";
+    D.id = des.id || ""; D.name = des.name || "";
+    D.next = Math.max(des.next || 0, ...D.pieces.map((p) => +String(p.id).slice(1) || 0)) + 1;
+    S.sel = S.hole = null; S.undo = [];
+    for (const f of [fW, fH, fT, fD, fHW, fHH, fL, fX, fY]) f.i.value = "";
+    fit(); changed(); readout();
+    return true;
+  }
+  /** A square picture of the build, for a post. */
+  const picture = () => new Promise((done2) => {
+    if (!drawer || !D.pieces.length) { done2(null); return; }
+    const keep = { yaw: V.yaw, pitch: V.pitch, dist: V.dist, T: V.T.slice() }, sel = S.sel, hole = S.hole, W = 1080;
+    S.lit = new Set();
+    cv.width = cv.height = W;
+    fit(1);
+    drawer.upload(meshFor(D, null, null, S.lit)); meshKey = "";
+    const { mv, mvp } = camera(W, W);
+    gl.viewport(0, 0, W, W); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); drawer.draw(mv, mvp);
+    const c = document.createElement("canvas"); c.width = c.height = W;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(W / 2, W * 0.3, 0, W / 2, W * 0.3, W * 0.9);
+    gr.addColorStop(0, "#1b1446"); gr.addColorStop(0.75, "#0a0820"); gr.addColorStop(1, "#0a0820");
+    g.fillStyle = gr; g.fillRect(0, 0, W, W);
+    g.drawImage(cv, 0, 0, W, W);
+    Object.assign(V, keep); S.sel = sel; S.hole = hole; draw();
+    c.toBlob((b) => done2(b), "image/jpeg", 0.9);
+  });
+  async function post() {
+    if (!D.pieces.length) return;
+    const code = encodeCustom(D);
+    if (code.length > 8000) { toast("Too big to post"); return; }
+    readout();
+    const img = await picture();
+    if (!img) { toast("Couldn't take a picture of the box"); return; }
+    const text = [D.name || "Custom box", ttl.textContent].filter(Boolean).join(" · ");
+    const { shareBoxPost } = await import("./social.js");
+    closeSheet(); done(false);
+    location.hash = "#social";
+    setTimeout(() => shareBoxPost({ img, box: code, text }), 250);
+  }
+  menuB.onclick = () => openSheet((sp) => {
+    sp.classList.add("cbx-lib");
+    const name = h("input", "input cbx-name"); name.value = D.name || ""; name.maxLength = 60; name.placeholder = "Name"; name.autocomplete = "off";
+    const saveB = btn("i-save", "Save", "primary cbx-save"), postB = btn("i-send", "Post", "cbx-post"), newB = btn("i-plus", "New", "cbx-new");
+    const r1 = h("div", "cbx-row"); r1.append(name);
+    const r2 = h("div", "cbx-row"); r2.append(saveB, postB, newB);
+    saveB.disabled = postB.disabled = !D.pieces.length;
+    saveB.onclick = () => {
+      D.name = name.value.trim() || "Custom box";
+      const id = saveCustom(D); if (!id) return;
+      D.id = id; save(); toast("Saved"); closeSheet();
+    };
+    postB.onclick = () => { if (name.value.trim()) D.name = name.value.trim(); post(); };
+    newB.onclick = () => { if (open({ pieces: [], units: D.units }, true)) closeSheet(); };
+    sp.append(r1, r2);
+    const list = savedCustom();
+    if (list.length) {
+      const ul = h("div", "cbx-saved");
+      for (const it of list) {
+        const row = h("div", "cbx-sv" + (it.id === D.id ? " on" : ""));
+        const A2 = analyze(it), vol = A2.closed ? (D.units === "cm" ? `${(A2.net * IN3 * 1000).toFixed(1)} L` : `${(A2.net / 1728).toFixed(2)} ft³`) : "";
+        const fb = A2.closed ? tuning(A2) : 0;
+        const ob = h("button", "cbx-sv-open"); ob.type = "button";
+        ob.append(h("b", "", it.name), h("span", "", [vol, fb ? fb.toFixed(0) + " Hz" : ""].filter(Boolean).join(" · ")));
+        ob.onclick = () => { if (open(it, true)) closeSheet(); };
+        const del = btn("i-trash", "", "cbx-sv-del"); del.setAttribute("aria-label", "Delete");
+        del.onclick = () => { if (!confirm(`Delete "${it.name}"?`)) return; deleteCustom(it.id); if (D.id === it.id) D.id = ""; row.remove(); };
+        row.append(ob, del); ul.append(row);
+      }
+      sp.append(ul);
+    }
   });
 
   // ------------------------------------------------------------------ closing
@@ -622,8 +877,9 @@ export function openCustomBox() {
   x.onclick = () => done(false);
   pushLayer("custombox", () => done(true));
 
-  fit(); paint(); draw();
-  const api = { D, V, S, done };
+  fit(); paint(); draw(); readout();
+  if (opts.design) open(opts.design, true);
+  const api = { D, V, S, done, open, picture, post, readout: () => (readout(), A) };
   root.cbx = api;
   return api;
 }

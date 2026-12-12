@@ -1,6 +1,6 @@
 // The tone generator: a test tone at any frequency from 1 Hz to 20 kHz, square/triangle/saw, white and pink noise,
 // level in dBFS, left/right/both and a polarity flip, log or linear sweeps, a live scope, and saving the tone as a file.
-import { $, toast, fill, getCtx, bus, onSeg, segValue, setSeg } from "./ui.js";
+import { $, toast, fill, getCtx, soundOn, soundOff, bus, onSeg, segValue, setSeg } from "./ui.js";
 import { noteName, dbToLin, pinkNoise } from "./dsp.js";
 import { makeFile, saveFile, isIOS, fitFormat } from "./export.js";
 import { library } from "./library.js";
@@ -62,7 +62,7 @@ let an = null;
 function start(sweep) {
   stop();
   player.pause();
-  const ctx = getCtx();
+  const ctx = soundOn();
   if (!an || an.context !== ctx) { an = ctx.createAnalyser(); an.fftSize = 32768; an.connect(ctx.destination); }
   const g = build(ctx, an);
   const t = ctx.currentTime + 0.02;
@@ -81,6 +81,7 @@ function stop() {
   for (const p of [g.gl.gain, g.gr.gain]) { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(0, t + 0.015); }
   try { g.src.stop(t + 0.03); } catch {}
   T.node = null; T.sweep = null;
+  soundOff();
   setIcon(false);
 }
 function scheduleSweep(osc, t, sw) {

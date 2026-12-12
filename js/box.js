@@ -12,6 +12,8 @@ import { premiumNow, requirePremium, openPremium } from "./premium.js";
 import { mySubs, mySub, openBuilder, rowOf, lookFor, loadCap } from "./mysubs.js";
 
 const KEY = "fifteam-box", SAVED = "fifteam-boxes";
+// (lumber as it's sold: its real size, in inches, across and thick; as in Custom box)
+const LUMBER = { "2x4": [3.5, 1.5], "2x6": [5.5, 1.5] };
 const { IN, FT3, L: LTR, CM } = M;
 const FR = M.freqs(10, 300, 240);
 
@@ -26,7 +28,7 @@ function defaults() {
     vbP: 1.75 * FT3, fbP: 32,                       // ported
     s4: 0.7, g4: 0, c4: 50, vr4: 1.3 * FT3, vf4: 0.7 * FT3, fb4: 45,
     vr6: 2.1 * FT3, fr6: 27, vf6: 0.6 * FT3, ff6: 59, lo6: 30, hi6: 80,
-    shape: "rect", w: 24 * IN, h: 15 * IN, d: 16 * IN, dt: 11 * IN, t: 0.75 * IN, layers: 1, brace: 0,           // layers: the baffle (where the subs mount)
+    shape: "rect", w: 24 * IN, h: 15 * IN, d: 16 * IN, dt: 11 * IN, t: 0.75 * IN, lumber: "", layers: 1, brace: 0,           // layers: the baffle (where the subs mount)
     fixed: false, solve: "w", split: 0.55,
     port: { kind: "slot", w: 1.6 * IN, dia: 4 * IN, n: 1, auto: true, len: 0, at: "front", pos: "left" },
     port2: { kind: "slot", w: 1.5 * IN, dia: 3 * IN, n: 1, auto: true, len: 0 },
@@ -374,7 +376,7 @@ const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; 
 function run() {
   const R = compute();
   persist();
-  paintFields(); paintDesign(); paintCheck(); paint3D(); paintResults(); paintCut(); paintWiring(); paintPorts(); paintBracing();
+  paintFields(); paintDesign(); paintCheck(); paint3D(); paintResults(); paintCut(); paintWiring(); paintPorts(); paintBracing(); paintCustom();
   return R;
 }
 
@@ -570,7 +572,18 @@ function paintCut() {
   }
   box.append(tb);
   const sheets = Math.ceil((L.area * 1.2) / (2.4384 * 1.2192));
-  const t = st.units === "in" ? `${cutLen(st.t)} wood` : `${(st.t / CM * 10).toFixed(0)} mm wood`;
+  const lum = LUMBER[st.lumber];
+  if (lum) {
+    // (each panel boards glued edge to edge: strips the panel's length, as many as its width takes; out of 8-foot boards)
+    const cuts = [];
+    for (const c of L.cut) { const a = Math.max(c.a, c.b) / IN, b = Math.min(c.a, c.b) / IN, n = Math.ceil(b / lum[0] - 0.02); for (let i = 0; i < n * c.n; i++) cuts.push(a); }
+    const boards = [];
+    let extra = 0;
+    for (let c of cuts.sort((x, y) => y - x)) { while (c > 96) { extra++; c -= 96; } const i = boards.findIndex((x) => x + c + 0.125 <= 96); if (i >= 0) boards[i] += c + 0.125; else boards.push(c); }
+    const nb = boards.length + extra;
+    box.append(h("p", "status bx-lumber", `${st.lumber} · ${cuts.length} strips, ${nb} board${nb > 1 ? "s" : ""} of 8 ft. Each panel is ${st.lumber}s glued edge to edge.`));
+  }
+  const t = lum ? `${st.lumber} (${cutLen(st.t)})` : st.units === "in" ? `${cutLen(st.t)} wood` : `${(st.t / CM * 10).toFixed(0)} mm wood`;
   box.append(h("p", "status", `${t} · about ${(L.area / (0.3048 * 0.3048)).toFixed(1)} sq ft of it: ${sheets} sheet${sheets > 1 ? "s" : ""} of 4×8 with room for the saw. Sub cutout: ${cutLen(st.drv.cutout)}${st.drv.shape === "sq" ? " square" : " round"}${L.ports.some((p) => p.kind === "round") ? ` · port holes: ${L.ports.filter((p) => p.kind === "round").map((p) => cutLen(p.dia + 0.006)).join(", ")}` : ""}.`));
 }
 function paintWiring() {
@@ -772,7 +785,7 @@ function paintAll() {
   $("bx-cabf").hidden = !st.cab; $("bx-cab").checked = st.cab; $("bx-fixed").checked = st.fixed; paintLayers(); paintLocks(); if ($("bx-square")) $("bx-square").checked = st.drv.shape === "sq";
   if (document.activeElement !== $("bx-count")) $("bx-count").value = st.count;
   $("bx-3dcard").classList.toggle("pinned", st.pin); $("bx-pin").classList.toggle("on", st.pin);
-  document.querySelectorAll("#bx-thick .chip").forEach((c) => c.classList.toggle("on", Math.abs(+c.dataset.k * IN - st.t) < 1e-4));
+  document.querySelectorAll("#bx-thick .chip").forEach((c) => c.classList.toggle("on", st.lumber ? c.dataset.k === st.lumber : Math.abs(+c.dataset.k * IN - st.t) < 1e-4));
   paintPresets();
   if (view) { view.setMode(st.view); view.setFinish(st.finish, st.paint); }
   $("bx-paint-row").hidden = st.finish !== "paint"; $("bx-paint").value = st.paint;
@@ -894,6 +907,21 @@ function buildScreen(root) {
   sD.querySelector(".bx-drvnote").id = "bx-drv-note";
   root.append(sD);
 
+  // custom boxes (built in Custom box), tried with the sub above
+  const sX = section("bx-sec-custom", "i-box", "Custom boxes"); sX.hidden = true;
+  const cxl = h("div", "chips bx-cx-list"); cxl.id = "bx-cx-list";
+  const cxt = h("div", "bx-tiles bx-cx-tiles"); cxt.id = "bx-cx-tiles";
+  const cxc = h("canvas", "bx-chart bx-cx-chart"); cxc.id = "bx-cx-chart";
+  const cxr = h("div", "row bx-cx-acts");
+  const cxBtn = (ic, text, cls) => { const b = h("button", "btn small " + cls); b.type = "button"; b.append(icon(ic)); if (text) b.append(text); return b; };
+  const cxEdit = cxBtn("i-box", "Edit", "bx-cx-edit"), cxPost = cxBtn("i-send", "Post", "bx-cx-post"), cxDel = cxBtn("i-trash", "", "bx-cx-del");
+  cxDel.setAttribute("aria-label", "Delete");
+  cxEdit.onclick = () => cxOpen(false); cxPost.onclick = () => cxOpen(true);
+  cxDel.onclick = () => { const it = cxItem(); if (!it || !confirm(`Delete "${it.name}"?`)) return; CX.deleteCustom(it.id); };
+  cxr.append(cxEdit, cxPost, cxDel);
+  sX.append(cxl, cxt, cxc, cxr);
+  root.append(sX);
+
   // the design
   const sG = section("bx-sec-design", "i-spark", "Design", "Build it for me, or set the volume and tuning yourself");
   const quick = chips("bx-quick", QUICK.map((q) => [q[0], q[1]]), (k) => { const t = QUICK.find((q) => q[0] === k)[3].type; if ((t === "bp4" || t === "bp6") && !requirePremium(t)) return; quickBuild(k); });
@@ -950,7 +978,10 @@ function buildScreen(root) {
   const ro = (k) => () => !st.fixed && st.solve === k;
   const dims = grid(3, field("w", "Width", "len", { ro: ro("w") }), field("h", "Height", "len", { ro: ro("h") }), field("d", "Depth", "len", { ro: ro("d") }),
     field("dt", "Depth at top", "len", { hide: () => st.shape !== "wedge" }));
-  const thick = chips("bx-thick", [["0.5", "½″"], ["0.625", "⅝″"], ["0.75", "¾″ (18 mm)"], ["1", "1″"]], (k) => { st.t = +k * IN; paintAll(); });
+  const thick = chips("bx-thick", [["0.5", "½″"], ["0.625", "⅝″"], ["0.75", "¾″ (18 mm)"], ["1", "1″"], ["2x4", "2x4"], ["2x6", "2x6"]], (k) => {
+    if (LUMBER[k]) { st.lumber = k; st.t = LUMBER[k][1] * IN; } else { st.lumber = ""; st.t = +k * IN; }
+    paintAll();
+  });
   // the baffle: the panel the subs sit on (the front; a bandpass box's divider), in layers of wood, 1 to 12
   const setLayers = (n) => { n = Math.max(1, Math.min(12, Math.round(n))); if (n === st.layers) return; st.layers = n; if (!st.fixed) reshape(); paintAll(); };
   const layersRow = h("div", "stack-sm bx-layers");
@@ -1194,8 +1225,71 @@ function openSubList() {
   });
 }
 
+// ---------------------------------------------------------------------------------------------------- custom boxes
+// The boxes built by hand in Custom box, kept on this phone: each tried with the sub above, at the amp's power.
+let CX = null, cxSel = "";
+const cxLoad = () => (CX ? Promise.resolve(CX) : import("./custombox.js").then((m) => (CX = m)));
+const cxItem = () => (CX ? CX.savedCustom().find((x) => x.id === cxSel) || null : null);
+async function cxOpen(post) {
+  const it = cxItem(); if (!it || !requirePremium("custombox")) return;
+  const api = CX.openCustomBox({ design: it });
+  if (post && api && api.D.id === it.id) api.post();
+}
+function paintCustom() {
+  const sec = $("bx-sec-custom"); if (!sec) return;
+  if (!CX) { cxLoad().then(() => { if (CX) paintCustom(); }, () => {}); return; }
+  const list = CX.savedCustom();
+  sec.hidden = !list.length;
+  if (!list.length || !res) return;
+  if (!list.some((x) => x.id === cxSel)) cxSel = list[0].id;
+  const cl = $("bx-cx-list"); cl.replaceChildren();
+  for (const it of list) { const c = h("button", "chip" + (it.id === cxSel ? " on" : ""), it.name); c.type = "button"; c.dataset.id = it.id; c.onclick = () => { cxSel = it.id; paintCustom(); }; cl.append(c); }
+  const it = cxItem(), A = CX.analyze(it), tiles = $("bx-cx-tiles"), cvs = $("bx-cx-chart");
+  tiles.replaceChildren();
+  if (!A.closed) { tiles.append(tile("Net volume", "Not closed", "", "bad")); cvs.hidden = true; return; }
+  cvs.hidden = false;
+  const drv = res.drv, n = Math.max(1, A.subs.length), sys = CX.forSim(A, st.drv.disp || 0);
+  const sim = M.simulate({ drv, count: n, power: st.power, type: sys.type, V: [sys.V], ports: sys.ports, ql: st.ql }, FR);
+  const fb = sys.type === "ported" ? CX.tuning(A, sys.V / (IN * IN * IN)) : 0, fmin = fb ? Math.max(12, 0.8 * fb) : 20;
+  const gain = (i) => sim.spl[i] + cabin(sim.f[i]);
+  tiles.append(tile("Net volume", fmt("vol", sys.V), `${n}× ${subLabel()}`));
+  if (fb) tiles.append(tile("Tuning", `${fb.toFixed(1)} Hz`, `${A.ports.length} ${A.ports.length > 1 ? "ports" : "port"}`));
+  else { const q = M.sealedQ(drv, n, sys.V); tiles.append(tile("Qtc", q.qtc.toFixed(2), `Fc ${q.fc.toFixed(0)} Hz`)); }
+  let loud = 0, lf = 0;
+  for (let i = 0; i < sim.f.length; i++) if (sim.f[i] >= 25 && sim.f[i] <= 80) { const v = gain(i) + Math.min(0, 20 * Math.log10(drv.xmax / sim.x[i])); if (v > loud) { loud = v; lf = sim.f[i]; } }
+  tiles.append(tile("Loudest (1 m)", `${loud.toFixed(1)} dB`, `at ${lf.toFixed(0)} Hz, ${st.power} W${st.cab ? ", in the car" : ""}`));
+  const xs = sim.f.map((f, i) => (f >= fmin && f <= 200 ? sim.x[i] : 0)), xi = xs.indexOf(Math.max(...xs)), xpk = xs[xi];
+  tiles.append(tile("Cone travel", `${(xpk * 1000).toFixed(1)} mm`, `Xmax ${(drv.xmax * 1000).toFixed(1)} mm`, xpk > drv.xmax ? "bad" : xpk > drv.xmax * 0.85 ? "mid" : "good"));
+  if (fb) { let v = 0; for (let k = 0; k < sim.f.length; k++) if (sim.f[k] >= fmin) v = Math.max(v, sim.vel[0][k]); tiles.append(tile("Port air speed", `${v.toFixed(1)} m/s`, "", v > 30 ? "bad" : v > 17 ? "mid" : "good")); }
+  if (A.subs.length) {
+    const d = Math.min(...A.subs.map((x) => x.d)) * IN, need = st.drv.cutout, off = d - need;
+    tiles.append(tile("Cutout", cutLen(d), `needs ${cutLen(need)}`, off < -0.04 * IN ? "bad" : off > 0.3 * IN ? "mid" : "good"));
+    const room = Math.min(...A.subs.map((x) => x.clear + x.p.t)) * IN;
+    tiles.append(tile("Depth", cutLen(room), `needs ${cutLen(st.drv.depth)}`, room + 1e-4 < st.drv.depth ? "bad" : "good"));
+  }
+  cxChart(cvs, sim, gain);
+}
+/** The custom box's response, small: 10 to 200 Hz. */
+function cxChart(cvs, sim, gain) {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(1, cvs.clientWidth), H = Math.max(1, cvs.clientHeight);
+  cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr);
+  const g = cvs.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const pts = sim.f.map((f, i) => [f, gain(i)]).filter(([f]) => f >= 10 && f <= 200);
+  const top = Math.ceil(Math.max(...pts.map((p) => p[1])) / 5) * 5, bot = top - 40;
+  const L = 32, R = 8, T = 10, B = 22, X = (f) => L + ((Math.log(f) - Math.log(10)) / (Math.log(200) - Math.log(10))) * (W - L - R), Y = (v) => T + ((top - v) / (top - bot)) * (H - T - B);
+  g.font = "11px Inter, system-ui, sans-serif"; g.fillStyle = "rgba(200,204,255,0.55)"; g.strokeStyle = "rgba(190,196,255,0.12)"; g.lineWidth = 1;
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (const f of [10, 20, 30, 50, 80, 100, 200]) { g.beginPath(); g.moveTo(X(f), T); g.lineTo(X(f), H - B); g.stroke(); g.fillText(String(f), X(f), H - B + 5); }
+  g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = bot; v <= top; v += 10) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(String(v), L - 5, Y(v)); }
+  g.save(); g.beginPath(); g.rect(L, T, W - L - R, H - T - B); g.clip();
+  g.strokeStyle = "#a98bff"; g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath();
+  pts.forEach(([f, v], i) => (i ? g.lineTo(X(f), Y(v)) : g.moveTo(X(f), Y(v))));
+  g.stroke(); g.restore();
+}
+
 // ---------------------------------------------------------------------------------------------------- sharing
-const SHARE_KEYS = ["fit", "invert", "subAt", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu", "look"];
+const SHARE_KEYS = ["fit", "invert", "subAt", "braceKind", "portBrace", "gap", "braceMode", "round", "units", "type", "style4", "style6", "count", "power", "qtc", "vbS", "vbP", "fbP", "s4", "g4", "c4", "vr4", "vf4", "fb4", "vr6", "fr6", "vf6", "ff6", "lo6", "hi6", "shape", "w", "h", "d", "dt", "t", "lumber", "layers", "brace", "split", "solve", "finish", "paint", "preset", "sub", "est", "drv", "port", "port2", "wire", "fu", "look"];
 /** The design as a short code (base64url JSON), for a post. */
 function encodeBox() {
   const o = { v: 1, fixed: true }; for (const k of SHARE_KEYS) o[k] = st[k];
@@ -1217,6 +1311,11 @@ function decodeBox(code) {
 let pendingShare = null;
 /** Someone's shared box, opened in the designer (their exact measurements). */
 function openShared(code) {
+  if (typeof code === "string" && code.startsWith("eyJjIjox")) {
+    if (!requirePremium("custombox")) return;
+    cxLoad().then((m) => { let d; try { d = m.decodeCustom(code); } catch { toast("Couldn't open that box"); return; } m.openCustomBox({ design: d }); }, () => toast("Couldn't open that box"));
+    return;
+  }
   if (!built) { pendingShare = code; location.hash = "#box"; return; }
   let s; try { s = merge(defaults(), decodeBox(code)); } catch { toast("Couldn't open that box"); return; }
   if ((s.type === "bp4" || s.type === "bp6") && !requirePremium(s.type)) return;
@@ -1403,5 +1502,6 @@ function open() {
 export function initBox() {
   bus.on("view", (v) => { if (v === "box") { requestAnimationFrame(open); try { if (st && st.mysub && st.look && st.look.capImg) loadCap(st.mysub); } catch {} } });
   addEventListener("fifteam-premium", () => { if (built) paintAll(); });
+  addEventListener("fifteam-customboxes", () => { if (built) paintCustom(); });
   addEventListener("resize", () => { if (built && location.hash === "#box") paintChart(); });
 }
