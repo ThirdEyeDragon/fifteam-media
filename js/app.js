@@ -2,7 +2,7 @@
 import { $, bus, toast, openLayers } from "./ui.js";
 import { player } from "./player.js";
 
-export const APP_VERSION = "2.89";
+export const APP_VERSION = "2.90";
 import * as store from "./store.js";
 import { initPlayer } from "./player.js";
 import { initAndroid } from "./android.js";

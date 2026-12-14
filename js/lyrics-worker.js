@@ -1,0 +1,103 @@
+// FifTeam Media - the live lyrics' listener, off the main thread. Whisper (whisper.js) and its speed-finding (hearing.js)
+// on the song playing, from where it's playing on; its files (about 51 MB, models/README.txt) downloaded the first time
+// and kept on the phone. Messages:
+//   in:  { type: "song", key, pcm (16 kHz mono), gaps: [[a, b]...] still to hear, k (its speed, if known) }
+//        { type: "from", key, t }  (moved to t: hear from there next)      { type: "stop" }
+//   out: { type: "getting", got, total }  { type: "heard", key, from, to, segs, k }  { type: "done", key, k }
+//        { type: "fail", key, why }
+import { Whisper, highPass } from "./whisper.js";
+import { Hearing } from "./hearing.js";
+
+const ROOT = new URL("../", import.meta.url).href, CACHE = "fifteam-hear-1";
+const FILES = [
+  { key: "wasm", path: "vendor/ort/ort-wasm-simd-threaded.asyncify.wasm.gz", size: 7103195, also: "fifteam-sep-1" },
+  { key: "enc", path: "models/whisper-enc.onnx.gz", size: 15129892 },
+  { key: "dec", path: "models/whisper-dec.onnx.gz", size: 35924904 },
+  { key: "meta", path: "models/whisper-base.json.gz", size: 214047 },
+];
+const post = (m) => self.postMessage(m);
+const gunzip = async (u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+
+async function getAll() {
+  const total = FILES.reduce((a, f) => a + f.size, 0), got = new Map();
+  const tell = () => post({ type: "getting", got: [...got.values()].reduce((a, b) => a + b, 0), total });
+  let cache = null; try { cache = await caches.open(CACHE); } catch {}
+  const out = {};
+  for (const f of FILES) {
+    const url = new URL(f.path, ROOT).href;
+    let hit = cache ? await cache.match(url) : null;
+    if (!hit && f.also) try { hit = await (await caches.open(f.also)).match(url); } catch {}
+    let u8;
+    if (hit) u8 = new Uint8Array(await hit.arrayBuffer());
+    else {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("download");
+      const rd = res.body.getReader(), parts = []; let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; got.set(f.key, Math.min(n, f.size)); tell(); }
+      u8 = new Uint8Array(n); let o = 0; for (const p of parts) { u8.set(p, o); o += p.length; }
+      if (n !== f.size) throw new Error("download");
+    }
+    const raw = await gunzip(u8);   // (a cut-off download fails here, and is never kept)
+    if (!hit && cache) try { await cache.put(url, new Response(u8)); } catch {}
+    got.set(f.key, f.size); tell();
+    out[f.key] = raw;
+  }
+  return out;
+}
+
+let W = null, loading = null;
+async function model() {
+  if (W) return W;
+  loading ||= (async () => {
+    const ort = await import(new URL("vendor/ort/ort.webgpu.min.mjs", ROOT).href);
+    ort.env.wasm.wasmPaths = new URL("vendor/ort/", ROOT).href;
+    const cores = navigator.hardwareConcurrency || 2;
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, cores - 2)) : 1;
+    ort.env.logLevel = "error";
+    const f = await getAll();
+    ort.env.wasm.wasmBinary = f.wasm;
+    W = await Whisper.load(ort, { enc: f.enc, dec: f.dec, meta: JSON.parse(new TextDecoder().decode(f.meta)) });
+    return W;
+  })();
+  try { return await loading; } catch (e) { loading = null; throw e; }
+}
+
+// what's still to hear, from t on first, then the rest from the start
+function from(gaps, t) {
+  const after = [], before = [];
+  for (const [a, b] of gaps) {
+    if (b <= t) before.push([a, b]);
+    else if (a >= t) after.push([a, b]);
+    else { after.unshift([t, b]); before.push([a, t]); }
+  }
+  after.sort((x, y) => x[0] - y[0]);
+  return [...after, ...before];
+}
+let job = null;
+async function run(j) {
+  let w;
+  try { w = await model(); } catch { if (job === j) post({ type: "fail", key: j.key, why: "download" }); return; }
+  if (job !== j) return;
+  const h = new Hearing(w, j.pcm);
+  if (j.k) h.k = j.k;
+  let q = j.gaps.filter(([a, b]) => b - a > 0.5);
+  while (q.length && job === j) {
+    if (j.jump != null) { q = from(q, j.jump); j.jump = null; }
+    const g = q[0];
+    let r;
+    try { r = await h.at(g[0]); } catch { if (job === j) post({ type: "fail", key: j.key, why: "hear" }); return; }
+    if (job !== j) return;
+    post({ type: "heard", key: j.key, from: g[0], to: Math.min(r.next, h.dur), segs: r.segs, k: h.speed });
+    g[0] = r.next;
+    if (g[0] >= g[1] - 0.5) q.shift();
+  }
+  if (job === j) post({ type: "done", key: j.key, k: h.speed });
+}
+self.onmessage = ({ data: m }) => {
+  if (m.type === "song") {
+    job = { key: m.key, pcm: highPass(m.pcm), gaps: from(m.gaps, m.t || 0), k: m.k || 0, jump: null };
+    run(job);
+  } else if (m.type === "from") { if (job && job.key === m.key) job.jump = m.t; }
+  else if (m.type === "stop") job = null;
+  else if (m.type === "warm") model().catch(() => post({ type: "fail", key: "", why: "download" }));
+};
