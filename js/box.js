@@ -1441,17 +1441,19 @@ function paintAssembly() {
   box.append(card, h("p", "label", "Pick the step you're on"), list);
 }
 
-// ---------------------------------------------------------------------------------------------------- the two categories
-// Box designer (all of the above) and My system (what you're running, wired: system.js, loaded the first time it's opened)
+// ---------------------------------------------------------------------------------------------------- the categories
+// Box designer (all of the above), My system (what you're running, wired: system.js) and Doors & walls (door panels,
+// stunt walls and the distance test: doors.js), each loaded the first time it's opened
 const CAT = "fifteam-box-cat";
 function categories(root) {
   // (the designer's parts stay where they are, straight in the screen, for its layout; the class hides them)
   const [head, ...rest] = [...root.children];
   rest.forEach((n) => n.classList.add("bx-dpart"));
   const sys = h("div", "bx-cat sy-root"); sys.id = "bx-system";
+  const dw = h("div", "bx-cat dw-root"); dw.id = "bx-doors";
   const seg = h("div", "seg bx-cats"); seg.id = "bx-cats";
-  for (const [k, t] of [["design", "Box designer"], ["system", "My system"]]) { const b = h("button", "", t); b.type = "button"; b.dataset.k = k; seg.append(b); }
-  let cat = "design"; try { cat = localStorage.getItem(CAT) === "system" && premiumNow() ? "system" : "design"; } catch {}
+  for (const [k, t] of [["design", "Box"], ["system", "My system"], ["doors", "Doors & walls"]]) { const b = h("button", "", t); b.type = "button"; b.dataset.k = k; seg.append(b); }
+  let cat = "design"; try { const c = localStorage.getItem(CAT); cat = c === "system" && premiumNow() ? "system" : c === "doors" ? "doors" : "design"; } catch {}
   // (My system is Premium: a lock on it for a free account)
   const lockSys = () => { const b = seg.querySelector('[data-k="system"]'); const has = !!b.querySelector(".pm-lock"); if (premiumNow() && has) b.querySelector(".pm-lock").remove(); else if (!premiumNow() && !has) b.insertAdjacentHTML("beforeend", '<span class="pm-lock" aria-label="Premium"><svg><use href="#i-lock"/></svg></span>'); };
   lockSys(); addEventListener("fifteam-premium", lockSys); addEventListener("fifteam-supporter", lockSys);
@@ -1460,6 +1462,13 @@ function categories(root) {
     cat = k; try { localStorage.setItem(CAT, k); } catch {}
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
     root.classList.toggle("sys-on", k === "system");
+    root.classList.toggle("dw-on", k === "doors");
+    if (k !== "doors" && dw.dataset.on) import("./doors.js").then((m) => m.leaveDoors());
+    if (k === "doors" && !dw.dataset.on) {
+      dw.dataset.on = "1";
+      const { mountDoors } = await import("./doors.js");
+      mountDoors(dw);
+    } else if (k === "doors") (await import("./doors.js")).doors.paint();
     if (k === "system" && !sys.dataset.on) {
       sys.dataset.on = "1";
       const { mountSystem } = await import("./system.js");
@@ -1468,7 +1477,9 @@ function categories(root) {
     if (k === "design") { view && view.redraw(); paintChart(); }
   };
   seg.onclick = (e) => { const b = e.target.closest("button"); if (b && b.dataset.k !== cat) show(b.dataset.k); };
-  root.insertBefore(seg, rest[0] || null); root.append(sys);
+  root.insertBefore(seg, rest[0] || null); root.append(sys, dw);
+  // (leaving the Box screen: the distance test's sound and walk stop)
+  bus.on("view", (v) => { if (v !== "box" && dw.dataset.on) import("./doors.js").then((m) => m.leaveDoors()); });
   show(cat);
 }
 
