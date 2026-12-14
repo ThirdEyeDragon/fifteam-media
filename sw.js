@@ -1,12 +1,12 @@
 // FifTeam Media's service worker: the app works offline, and audio files shared to it from other apps (Android) land in
 // its inbox. Bump VERSION whenever the app's files change.
-const VERSION = "fifteam-v112";
+const VERSION = "fifteam-v113";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/android.js", "js/admin.js", "js/shared.js", "js/custombox.js", "js/ui.js", "js/store.js", "js/tags.js", "js/tilt.js", "js/player.js", "js/library.js",
   "js/rebass.js", "js/rebass-worker.js", "js/tones.js", "js/export.js", "js/dsp.js", "js/mp3-worker.js",
   "js/knob.js", "js/eq.js", "js/image.js", "js/limiter-worklet.js", "js/settings.js", "js/demo.js", "js/bassline.js", "js/share.js",
-  "js/demucs.js", "js/social.js", "js/dms.js", "js/activity.js", "js/meta.js", "js/device.js", "js/ban.js", "js/profile.js", "js/categories.js", "js/limiter.js", "js/market.js", "js/events.js", "js/filter.js", "js/account.js", "js/hub.js", "js/push.js", "js/premium.js", "js/report.js", "js/notes.js", "js/legal.js", "js/box.js", "js/boxmath.js", "js/box3d.js", "js/mysubs.js", "js/subtest.js", "js/ampsim.js", "js/boxcam.js", "js/radio.js", "js/builtins.js", "icons/woofer-lube.jpg", "js/subs.js", "js/system.js", "js/speakers.js", "js/doormath.js", "js/doors.js", "js/doorart.js", "js/stories.js", "js/storyedit.js", "js/lyrics.js", "js/lyrics-worker.js", "js/whisper.js", "js/hearing.js", "js/gate.js", "js/flac.js", "js/myintro.js", "js/live.js", "js/cloud.js", "js/quality.js", "js/separator.js", "js/sep-worker.js", "js/stems.js", "vendor/ort/ort.webgpu.min.mjs", "vendor/ort/ort-wasm-simd-threaded.asyncify.mjs",
+  "js/demucs.js", "js/social.js", "js/dms.js", "js/activity.js", "js/meta.js", "js/device.js", "js/ban.js", "js/profile.js", "js/categories.js", "js/limiter.js", "js/market.js", "js/events.js", "js/filter.js", "js/account.js", "js/hub.js", "js/push.js", "js/premium.js", "js/report.js", "js/notes.js", "js/legal.js", "js/box.js", "js/boxmath.js", "js/box3d.js", "js/mysubs.js", "js/subtest.js", "js/ampsim.js", "js/boxcam.js", "js/radio.js", "js/builtins.js", "icons/woofer-lube.jpg", "js/subs.js", "js/system.js", "js/speakers.js", "js/doormath.js", "js/doors.js", "js/doorart.js", "js/stories.js", "js/storyedit.js", "js/lyrics.js", "js/gate.js", "js/flac.js", "js/myintro.js", "js/live.js", "js/cloud.js", "js/quality.js", "js/separator.js", "js/sep-worker.js", "js/stems.js", "vendor/ort/ort.webgpu.min.mjs", "vendor/ort/ort-wasm-simd-threaded.asyncify.mjs",
   "icons/fm-192.png", "icons/logo-96.png", "icons/fm-badge-96.png", "icons/fm-512.png", "icons/fm-maskable-512.png", "icons/fm-apple-180.png",
 ];
 
@@ -17,7 +17,7 @@ self.addEventListener("install", (e) => {
 // (the rebassed songs that come with the app: the app's own store of them, kept by every update)
 const SONG_CACHE = "fifteam-songs";
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== "fifteam-runtime" && k !== MEDIA && k !== "fifteam-flags" && k !== SONG_CACHE && !k.startsWith("fifteam-sep") && !k.startsWith("fifteam-hear")).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== "fifteam-runtime" && k !== MEDIA && k !== "fifteam-flags" && k !== SONG_CACHE && !k.startsWith("fifteam-sep")).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 // the same database the app uses (keep in step with js/store.js)
@@ -92,8 +92,7 @@ self.addEventListener("fetch", (e) => {
   }
   if (req.method !== "GET") return;
   if (url.origin === location.origin) {
-    // the bass separator's and the live lyrics' big files (about 51 MB each): their workers download them once and keep
-    // them themselves (fifteam-sep-*, fifteam-hear-*; what the lyrics heard, fifteam-heard-*: never cleared here)
+    // the bass separator's big files (about 51 MB): its worker downloads them once and keeps them itself (fifteam-sep-*)
     if (/\/models\/|\.wasm(\.gz)?$/.test(url.pathname)) return;
     // the songs that come with the app: the app keeps them itself (js/builtins.js), and one not on the phone yet plays
     // straight from the site, in pieces, which this worker would only get in the way of

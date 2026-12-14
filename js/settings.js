@@ -12,7 +12,7 @@ import { actWanted, setActWanted, syncPush, canPush } from "./push.js";
 import { premiumNow, supporterNow, leftThisHour, downloadsLeft, openPremium, openSupporter, openRequests, openCoffee, LIMIT, LIMIT_HOURS, DL_LIMIT, PRICE, SUP_PRICE, SUP_UPGRADE, FEATURES } from "./premium.js";
 import { openTerms } from "./legal.js";
 import { radioEnabled, setRadio, askMotion } from "./radio.js";
-import { lyricsOn, setLyrics, lyricsReady, lyricsStatus, DOWNLOAD_MB } from "./lyrics.js";
+import { lyricsOn, setLyrics } from "./lyrics.js";
 import { adminMode } from "./android.js";
 
 // (the app lock is gone: anything it left on a phone is cleared, so nobody stays locked out)
@@ -55,7 +55,7 @@ export function openSettings() {
     const g1 = el(`<div class="set-group"><span class="set-gt">Your account</span>${row("i-key", "Account", { go: "account", value: acc ? "Signed in" : "Not signed in" })}${row("i-lock", "Privacy", { go: "privacy", value: '<span id="set-pv-val"></span>' })}${row("i-bell", "Notifications", { go: "notes", value: '<span class="pill" id="set-nt-pill"></span>' })}</div>`);
     mb.append(g1);
     // the app
-    const g2 = el(`<div class="set-group"><span class="set-gt">The app</span>${row("i-disc", "Radio mode", { sw: "set-radio", sub: "Turns on when you flip the phone sideways" })}${row("i-lyrics", "Live lyrics", { sw: "set-lyrics", sub: '<span id="set-lyrics-why"></span>' })}${row("i-lib", "Songs on all my devices", { sw: "set-cloud", sub: '<span id="set-cloud-why"></span>' })}</div>`);
+    const g2 = el(`<div class="set-group"><span class="set-gt">The app</span>${row("i-disc", "Radio mode", { sw: "set-radio", sub: "Turns on when you flip the phone sideways" })}${row("i-lyrics", "Live lyrics", { sw: "set-lyrics", sub: "The words in time, on the Player" })}${row("i-lib", "Songs on all my devices", { sw: "set-cloud", sub: '<span id="set-cloud-why"></span>' })}</div>`);
     mb.append(g2);
     // Premium
     const g3 = el(`<div class="set-group"><span class="set-gt">Premium</span>${row("i-spark", "Premium", { go: "premium", value: `<span class="pill ${premiumNow() ? "on" : ""}">${supporterNow() ? "Supporter" : premiumNow() ? "Unlocked" : `$${PRICE} once`}</span>` })}${row("i-heart", "Supporter", { go: "supporter", value: `<span class="pill ${supporterNow() ? "on" : ""}">${supporterNow() ? "Yours" : premiumNow() ? `$${SUP_UPGRADE} upgrade` : `$${SUP_PRICE} once`}</span>` })}${row("i-cup", "Donate", { id: "set-coffee" })}</div>`);
@@ -180,13 +180,7 @@ export function openSettings() {
     const rdBox = $("set-radio"); rdBox.checked = radioEnabled();
     rdBox.onchange = () => { if (rdBox.checked) askMotion(); setRadio(rdBox.checked); toast(rdBox.checked ? "Radio mode on: turn your phone sideways" : "Radio mode off", 1800); };
     const lyBox = $("set-lyrics"); lyBox.checked = lyricsOn();
-    const lyWhy = () => { const w = $("set-lyrics-why"); if (w) w.textContent = lyricsStatus() || "Heard from the song as it plays"; };
-    lyWhy();
-    lyBox.onchange = async () => {
-      const on = lyBox.checked, ready = on && (await lyricsReady());
-      setLyrics(on); lyWhy();
-      toast(!on ? "Live lyrics off" : ready ? "Live lyrics on" : `Live lyrics on. Getting it ready (${DOWNLOAD_MB} MB, once)`, ready || !on ? 1500 : 3500);
-    };
+    lyBox.onchange = () => { setLyrics(lyBox.checked); toast(lyBox.checked ? "Live lyrics on" : "Live lyrics off", 1500); };
     import("./cloud.js").then((cl) => {
       const why = () => { const w = $("set-cloud-why"); if (w) w.textContent = cl.cloudOn() ? cl.cloudStatus() || "On" : "Off"; };
       $("set-cloud").checked = cl.cloudOn();

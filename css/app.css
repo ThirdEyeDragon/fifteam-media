@@ -2584,8 +2584,8 @@ h2 { font: 700 26px/1.1 var(--font-head); letter-spacing: -0.03em; }
 .stc-font.on { background: #fff; color: #111; }
 .stc-col { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); transition: transform 0.12s; }
 .stc-col.on { transform: scale(1.18); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35); }
-/* ---- live lyrics, over the cover: the line being sung, each word filling in as it's sung (by its own timing, heard
-   from the song); the next line waiting below. Nobody singing for a while: the words step aside, the cover sharpens. */
+/* ---- live lyrics, over the cover: the line being sung, each word filling in as it's sung (timed from LRCLIB's lines);
+   the next line waiting below. Nobody singing for a while: the words step aside, the cover sharpens. */
 #view-player .art { transition: filter 0.9s cubic-bezier(0.3, 0.7, 0.2, 1); }
 #view-player.lyr-on .art { filter: blur(18px) brightness(0.4) saturate(1.25); }
 #view-player.lyr-on .art-sheen { opacity: 0; }
@@ -2608,9 +2608,6 @@ h2 { font: 700 26px/1.1 var(--font-head); letter-spacing: -0.03em; }
   transition: transform 0.42s cubic-bezier(0.34, 1.5, 0.64, 1), filter 0.5s ease-out; }
 .lyr-w.sing { transform: translateY(-0.05em) scale(1.07); filter: drop-shadow(0 0 0.32em rgba(255, 255, 255, 0.38)); }
 .lyr-w.sung { transform: none; filter: none; transition-duration: 0.6s, 0.7s; transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1), ease-out; }
-.lyr-w.unsure { background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.86) calc(var(--p) * 116% - 16%), rgba(255, 255, 255, 0.3) calc(var(--p) * 116%));
-  border-bottom: 1px dotted rgba(255, 255, 255, 0.32); }
-.lyr-w.unsure.sing { filter: none; }
 .lyr-ln.next .lyr-w, .lyr-ln.past .lyr-w { transform: none; filter: none; }
 /* a line arriving: its words rise into place one after another, out of a slight blur */
 .lyr-ln.now .lyr-w { animation: lyr-in 0.62s cubic-bezier(0.22, 1.2, 0.36, 1) both; animation-delay: calc(var(--k) * 42ms); }

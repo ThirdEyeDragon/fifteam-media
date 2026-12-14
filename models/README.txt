@@ -14,12 +14,3 @@ Converted for the app:
                     as fp16 (exactly the published fp16 values). The app expands it to the fp32 external data.
 Checked on the 50 MUSDB18 test clips (7 s preview set): bass SDR median 9.12 dB with these weights through the app's own
 pipeline, the same as the original PyTorch model (9.12 dB); every clip within -0.04/+0.11 dB.
-
-Live lyrics: Whisper (base, multilingual) by OpenAI (https://github.com/openai/whisper), MIT License
-(LICENSE-whisper.txt), as exported to ONNX by onnx-community (whisper-base_timestamped: its decoder also gives the
-cross-attention the word timing reads), 8-bit weights.
-  whisper-enc.onnx.gz   the encoder (encoder_model_quantized.onnx). Gzipped.
-  whisper-dec.onnx.gz   the decoder, with and without its cache in one (decoder_model_merged_quantized.onnx). Gzipped.
-  whisper-base.json.gz  what the app needs besides: the 50,257 text pieces (GPT-2 byte-level, for turning tokens back
-                        into words), the 99 languages in token order, the eight attention heads that follow the voice
-                        (word timing), the tokens never written. Gzipped JSON.
