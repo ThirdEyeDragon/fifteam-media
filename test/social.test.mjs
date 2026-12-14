@@ -37,9 +37,13 @@ const bobPic = "900000000000000201";
 msgs.set(bobPic, { id: bobPic, content: "", attachments: [attach(bobPic, "avatar.jpg", tinyJpeg, "image/jpeg")] });
 const seedProfiles = { bobphone001: { name: seedFeed[0].user, av: bobPic, at: Date.now() - 86400e3 } };
 const DM = "900000000000000002";
-const META = "900000000000000003", PRES = "900000000000000004", MOD = "900000000000000005", MARKET = "900000000000000007";
+const META = "900000000000000003", PRES = "900000000000000004", MOD = "900000000000000005", MARKET = "900000000000000007", EVENTS = "900000000000000009";
 const ACCTS = "900000000000000008";
 msgs.set(ACCTS, { id: ACCTS, content: "accounts", attachments: [attach(ACCTS, "accounts.json", Buffer.from(JSON.stringify({ v: 1, a: {} })), "application/json")] });
+// (Events: one meet that's over, which isn't listed)
+const oldEvPic = "900000000000000210";
+msgs.set(oldEvPic, { id: oldEvPic, content: "", attachments: [attach(oldEvPic, "photo0.jpg", tinyJpeg, "image/jpeg")] });
+msgs.set(EVENTS, { id: EVENTS, content: "events", attachments: [attach(EVENTS, "events.json", Buffer.from(JSON.stringify({ v: 1, items: [{ id: oldEvPic, by: "bobphone001", user: "Bob", title: "Old Meet", desc: "", place: "Lot", town: "Toledo, OH", lat: 41.65, lon: -83.54, date: "2026-01-10", time: "18:00", end: "", ts: Date.parse("2026-01-10T18:00"), te: 0, at: Date.parse("2026-01-01"), comments: [] }] })), "application/json")] });
 msgs.set(MARKET, { id: MARKET, content: "market", attachments: [attach(MARKET, "market.json", Buffer.from(JSON.stringify({ v: 1, items: [] })), "application/json")] });
 for (const [id, file, d] of [[META, "meta.json", { v: 1, votes: {}, follows: {}, about: {} }], [PRES, "presence.json", { v: 1, on: {} }], [MOD, "mod.json", { v: 1, bans: {} }]])
   msgs.set(id, { id, content: file, attachments: [attach(id, file, Buffer.from(JSON.stringify(d)), "application/json")] });
@@ -107,9 +111,18 @@ const gets = new Map();
 function discord(method, url, headers, body) {
   const u = new URL(url);
   if (u.host === "identitytoolkit.googleapis.com" || u.host === "securetoken.googleapis.com") return firebase(u, body);
+  if (u.host === "unpkg.com" || u.host === "tiles.openfreemap.org") return { status: 404, type: "text/plain", body: Buffer.from("offline") };
+  if (u.host === "nominatim.openstreetmap.org") {
+    const q = (u.searchParams.get("q") || "").toLowerCase(), us = (st, iso, more) => ({ state: st, "ISO3166-2-lvl4": iso, country: "United States", country_code: "us", ...more });
+    const P = (name, lat, lon, type, address, bb) => ({ lat: String(lat), lon: String(lon), name, display_name: [name, address.town || address.city, address.state, "United States"].filter(Boolean).join(", "), addresstype: type, address, boundingbox: bb.map(String) });
+    if (q.includes("maumee bay")) return json([P("Maumee Bay State Park", 41.6825, -83.3713, "park", us("Ohio", "US-OH", { town: "Oregon" }), [41.67, 41.69, -83.39, -83.35]), P("Maumee Bay", 41.7, -83.4, "bay", us("Michigan", "US-MI", { county: "Monroe County" }), [41.6, 41.8, -83.5, -83.3])]);
+    if (q.includes("toledo")) return json([P("Toledo", 41.6528, -83.5379, "city", us("Ohio", "US-OH", { city: "Toledo" }), [41.58, 41.73, -83.69, -83.45])]);
+    if (q.includes("texas")) return json([P("Texas", 31.26, -98.54, "state", us("Texas", "US-TX"), [25.84, 36.5, -106.65, -93.51])]);
+    return json([]);
+  }
   if (u.host === "api.bigdatacloud.net") { const lat = +u.searchParams.get("latitude"); return json(lat > 40.5 ? { city: "City of Toledo", principalSubdivisionCode: "US-OH", countryCode: "US" } : { city: "Columbus", principalSubdivisionCode: "US-OH", countryCode: "US" }); }
   if (u.host === "cdn.discordapp.com") { const f = cdn.get(url.split("?")[0]); return f ? { status: 200, type: f.type, body: f.bytes } : { status: 404, type: "text/plain", body: Buffer.from("no") }; }
-  if (u.pathname.endsWith("/social/config.json")) return json({ hook: HOOK, key: Buffer.from(TOKEN.split("").reverse().join("")).toString("base64"), index: INDEX, dm: DM, meta: META, presence: PRES, mod: MOD, links: LINKS, market: MARKET, accounts: ACCTS, auth: authKeys.pub, firebase: { apiKey: "test-key" } });
+  if (u.pathname.endsWith("/social/config.json")) return json({ hook: HOOK, key: Buffer.from(TOKEN.split("").reverse().join("")).toString("base64"), index: INDEX, dm: DM, meta: META, presence: PRES, mod: MOD, links: LINKS, market: MARKET, events: EVENTS, accounts: ACCTS, auth: authKeys.pub, firebase: { apiKey: "test-key" } });
   const base = `/api/v10/webhooks/${HOOK}/${TOKEN}`;
   if (!u.pathname.startsWith(base)) return json({ message: "Unknown Webhook", code: 10015 }, 404);
   const rest = u.pathname.slice(base.length), m = /^\/messages\/(\d+)$/.exec(rest);
@@ -149,7 +162,7 @@ b.on(async (m) => {
   const r = discord(request.method, request.url, request.headers, body);
   await send("Fetch.fulfillRequest", { requestId, responseCode: r.status, responseHeaders: [...CORS, { name: "Content-Type", value: r.type }], body: r.body.toString("base64") }, m.sessionId);
 });
-await send("Fetch.enable", { patterns: [{ urlPattern: "https://discord.com/*" }, { urlPattern: "https://cdn.discordapp.com/*" }, { urlPattern: "*social/config.json*" }, { urlPattern: "https://api.bigdatacloud.net/*" }, { urlPattern: "https://identitytoolkit.googleapis.com/*" }, { urlPattern: "https://securetoken.googleapis.com/*" }] });
+await send("Fetch.enable", { patterns: [{ urlPattern: "https://discord.com/*" }, { urlPattern: "https://cdn.discordapp.com/*" }, { urlPattern: "*social/config.json*" }, { urlPattern: "https://api.bigdatacloud.net/*" }, { urlPattern: "https://nominatim.openstreetmap.org/*" }, { urlPattern: "https://unpkg.com/*" }, { urlPattern: "https://tiles.openfreemap.org/*" }, { urlPattern: "https://identitytoolkit.googleapis.com/*" }, { urlPattern: "https://securetoken.googleapis.com/*" }] });
 // (the app's service worker fetches pictures itself: its requests go to the stand-in too)
 b.on((m) => { if (m.method === "Target.attachedToTarget" && m.params.targetInfo.type === "service_worker") send("Fetch.enable", { patterns: [{ urlPattern: "https://cdn.discordapp.com/*" }, { urlPattern: "https://discord.com/*" }] }, m.params.sessionId); });
 const until = async (expr, ms, what) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(200); } check(false, "timed out waiting for " + what); return false; };
@@ -432,7 +445,7 @@ try {
   // another phone sees Alice's picture on her post, from her profile
   {
     const other = await browser();
-    await other.send("Fetch.enable", { patterns: [{ urlPattern: "https://discord.com/*" }, { urlPattern: "https://cdn.discordapp.com/*" }, { urlPattern: "*social/config.json*" }, { urlPattern: "https://api.bigdatacloud.net/*" }, { urlPattern: "https://identitytoolkit.googleapis.com/*" }, { urlPattern: "https://securetoken.googleapis.com/*" }] });
+    await other.send("Fetch.enable", { patterns: [{ urlPattern: "https://discord.com/*" }, { urlPattern: "https://cdn.discordapp.com/*" }, { urlPattern: "*social/config.json*" }, { urlPattern: "https://api.bigdatacloud.net/*" }, { urlPattern: "https://nominatim.openstreetmap.org/*" }, { urlPattern: "https://unpkg.com/*" }, { urlPattern: "https://tiles.openfreemap.org/*" }, { urlPattern: "https://identitytoolkit.googleapis.com/*" }, { urlPattern: "https://securetoken.googleapis.com/*" }] });
     other.on(async (m) => {
       if (m.method !== "Fetch.requestPaused") return;
       const { requestId, request } = m.params;
@@ -887,6 +900,97 @@ try {
     check((marketNow()[0] || {}).sold === 1 && benSold === 0, "sold: off the grid");
     await ev(`document.querySelector('#so-tabs [data-k="feed"]').click(), 1`); await sleep(300);
     await other.ev(`import('./js/market.js').then((m) => { m.showMarket(false); return 1; })`);
+
+    // Events: Alice (in Toledo) posts a meet; it stays off the main feed. Ben (in Columbus) sees how far it is, comments,
+    // searches a town (it's there), a state with none (the closest ones instead); the map; directions; deleting
+    const eventsNow = () => storeNow(EVENTS).items || [];
+    const feedIdsBefore = (storeNow(INDEX).posts || []).map((p) => p.id).join(",");
+    await ev(`document.querySelector('#so-tabs [data-k="events"]').click(), 1`); await sleep(600);
+    console.log("Events, Alice:", await ev(`document.querySelector('#ev-body .ev-list').textContent`), "| the past one hidden:", !(await ev(`document.querySelector('#ev-body').textContent.includes('Old Meet')`)), "| chips:", await ev(`[...document.querySelectorAll('#ev-body .ev-chips .chip')].map(c => c.textContent).join(' | ')`));
+    check(await ev(`!document.querySelector('#ev-body').hidden && document.querySelector('#so-body').hidden && document.querySelector('#mk-body').hidden`), "Events open: the feed and Audio Market hidden");
+    check(!(await ev(`document.querySelector('#ev-body').textContent.includes('Old Meet')`)), "a meet that's over isn't listed");
+    await ev(`document.querySelector('#ev-body .ev-post').click(), 1`); await sleep(400);
+    {
+      await send("Page.setInterceptFileChooserDialog", { enabled: true });
+      const ch = new Promise((res) => b.on((m) => { if (m.method === "Page.fileChooserOpened") res(m.params); }));
+      await ev(`document.querySelector('#sheet-panel .ev-pick').click(), 1`);
+      const fc = await ch;
+      await send("DOM.setFileInputFiles", { backendNodeId: fc.backendNodeId, files: [avPng] });
+      await send("Page.setInterceptFileChooserDialog", { enabled: false });
+    }
+    await until(`!!document.querySelector('#sheet-panel .ev-pick img')`, 6000, "the event's picture");
+    await ev(`(() => { const P = document.getElementById('sheet-panel'); P.querySelector('.ev-in-title').value = 'Bass Wars at the Bay'; P.querySelector('.ev-in-desc').value = 'Bring your loudest build.\\nSPL lanes open at 6.'; P.querySelector('.ev-in-place').value = 'Maumee Bay'; P.querySelector('.ev-wrow').requestSubmit(); return 1; })()`);
+    await until(`document.querySelectorAll('#sheet-panel .ev-pickone').length === 2`, 6000, "two places to pick from");
+    console.log("places found:", await ev(`[...document.querySelectorAll('#sheet-panel .ev-pickone')].map(x => x.textContent).join(' | ')`));
+    await ev(`document.querySelector('#sheet-panel .ev-pickone').click(), 1`); await sleep(150);
+    console.log("picked:", await ev(`document.querySelector('#sheet-panel .ev-spot').textContent`));
+    await ev(`(() => { const P = document.getElementById('sheet-panel'); const d = new Date(Date.now() + 864e5), p = (n) => String(n).padStart(2, '0'); P.querySelector('.ev-in-date').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); P.querySelector('.ev-in-time').value = '18:00'; P.querySelector('.ev-in-end').value = '22:00'; return 1; })()`);
+    await shot("d23_event_post");
+    const nEv = posted.length;
+    await ev(`document.querySelector('#sheet-panel .ev-go').click(), 1`);
+    for (let i = 0; i < 60 && !eventsNow().some((x) => x.title === "Bass Wars at the Bay"); i++) await sleep(250);
+    await sleep(400);
+    const evt = eventsNow().find((x) => x.title === "Bass Wars at the Bay") || {};
+    const ep = posted.slice(nEv).find((x) => x.id === evt.id);
+    console.log("posted:", JSON.stringify({ title: evt.title, place: evt.place, town: evt.town, lat: evt.lat, lon: evt.lon, date: evt.date, time: evt.time, end: evt.end, hours: (evt.te - evt.ts) / 3600e3, by: evt.by === meNow }), "| its picture:", ep ? ep.files.map(([n]) => n).join(",") : "none");
+    check(evt.title === "Bass Wars at the Bay" && evt.town === "Oregon, OH" && evt.lat === 41.6825 && evt.lon === -83.3713 && evt.time === "18:00" && evt.end === "22:00" && evt.te - evt.ts === 4 * 3600e3 && evt.by === meNow && ep && ep.files.length === 1 && ep.files[0][0] === "photo0.jpg", "an event posted: picture, place (found on the map), date and times");
+    check((storeNow(INDEX).posts || []).map((p) => p.id).join(",") === feedIdsBefore && !(storeNow(INDEX).posts || []).some((p) => p.id === evt.id), "it isn't on the main feed");
+    await until(`!!document.querySelector('#ev-body .ev-card .ev-img[src]')`, 6000, "the event's card, with its picture");
+    const aCard = await ev(`document.querySelector('#ev-body .ev-card').innerText.replace(/\\s+/g, ' ')`);
+    console.log("Alice's card:", aCard);
+    check(/Tomorrow/.test(aCard) && /Bass Wars at the Bay/.test(aCard) && /Bring your loudest build/.test(aCard) && /6:00 PM – 10:00 PM/.test(aCard) && /Hosted by/.test(aCard), "the card: picture, name, description, when, host");
+    check(await ev(`(() => { const c = document.querySelector('#ev-body .ev-card'); const k = [...c.children].map(x => x.className); return k[0] === 'ev-cover' && k[1] === 'ev-body' && c.querySelector('.ev-body').firstElementChild.className === 'ev-title' && !!c.querySelector('.ev-body .ev-desc + .ev-facts'); })()`), "the card's layout: the picture, the words joined under it, then where and when");
+    const dir = await ev(`document.querySelector('#ev-body .ev-dir').href`);
+    const dirApple = await ev(`import('./js/events.js').then((m) => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', configurable: true }); const a = m.mapsLink(m.events.state.items.find(x => x.title === 'Bass Wars at the Bay')); delete navigator.userAgent; return a; })`);
+    console.log("directions:", dir, "| on an iPhone:", dirApple);
+    check(dir.startsWith("https://www.google.com/maps/dir/?api=1&destination=41.6825,-83.3713") && dirApple.startsWith("https://maps.apple.com/?daddr=41.6825,-83.3713"), "directions: Google Maps, or Apple Maps on an iPhone");
+    await sleep(500); await shot("d24_events");
+    // Ben
+    await other.ev(`document.querySelector('#so-tabs [data-k="events"]').click(), 1`); await sleep(1500);
+    await other.ev(`import('./js/events.js').then((m) => m.loadEvents(0)).then(() => import('./js/events.js')).then((m) => { m.renderEvents(); return 1; })`); await sleep(500);
+    const bCard = await other.ev(`(document.querySelector('#ev-body .ev-card') || {}).innerText || ''`);
+    console.log("Ben's card:", bCard.replace(/\s+/g, " "));
+    check(/Oregon, OH · 1[0-9]{2} mi away/.test(bCard.replace(/\s+/g, " ")), "Ben sees how far away it is (about 120 miles)");
+    await other.ev(`document.querySelector('#ev-body .ev-cm').click(), 1`); await sleep(700);
+    await other.ev(`(() => { const f = document.querySelector('#sheet-panel .ev-cform'); f.querySelector('input').value = 'Pulling up with the 15s'; f.requestSubmit(); return 1; })()`);
+    for (let i = 0; i < 40 && !(eventsNow()[0] || {}).comments?.length; i++) await sleep(250);
+    await sleep(300);
+    const cm = ((eventsNow().find((x) => x.id === evt.id) || {}).comments || [])[0] || {};
+    console.log("Ben's comment:", JSON.stringify({ text: cm.text, by: cm.by === benPhone }), "| on his sheet:", await other.ev(`document.querySelector('#sheet-panel .ev-clist').textContent`));
+    check(cm.text === "Pulling up with the 15s" && cm.by === benPhone && await other.ev(`document.querySelector('#sheet-panel .ev-clist').textContent.includes('Pulling up with the 15s')`), "a comment on the event");
+    check(!(storeNow(INDEX).posts || []).some((p) => (p.comments || []).some((c) => c.text === "Pulling up with the 15s")), "the comment isn't on the main feed");
+    await other.ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
+    await other.ev(`document.querySelector('#ev-body .ev-cm').textContent`).then((t) => { console.log("comments button:", t); check(t === "Comments · 1", "the card counts the comments"); });
+    // search: a town with the meet in it; a state with none (the closest instead)
+    const benSearch = async (q) => { await other.ev(`(() => { const f = document.querySelector('#ev-body .ev-search'); f.querySelector('input').value = ${JSON.stringify(q)}; f.requestSubmit(); return 1; })()`); await sleep(900); return (await other.ev(`document.querySelector('#ev-body .ev-list').innerText`)).replace(/\s+/g, " "); };
+    const sToledo = await benSearch("Toledo"), sTexas = await benSearch("Texas"), sNothing = await benSearch("zzqx");
+    console.log("search Toledo:", sToledo.slice(0, 120), "|| Texas:", sTexas.slice(0, 160), "|| nonsense:", sNothing.slice(0, 80));
+    check(/^1 meet in Toledo, OH/.test(sToledo) && /Bass Wars/.test(sToledo), "search a town: the meets there");
+    check(/^No meets in Texas yet The closest ones to Texas/.test(sTexas) && /Bass Wars/.test(sTexas) && /[0-9,]+ mi from Texas/.test(sTexas), "search a state with none: the closest ones, and how far from there");
+    await other.ev(`(() => { const f = document.querySelector('#ev-body .ev-search'); f.querySelector('input').value = 'Texas'; f.requestSubmit(); return 1; })()`); await sleep(900);
+    await other.shot?.("d25_events_search");
+    // the map (its library can't be reached here: it says so, instead of a blank)
+    await other.ev(`document.querySelector('#ev-body .ev-views [data-k="map"]').click(), 1`); await sleep(1500);
+    const mapMsg = await other.ev(`(document.querySelector('#ev-body .ev-map') || {}).textContent || ''`);
+    console.log("the map, offline:", mapMsg, "| list under it:", (await other.ev(`document.querySelector('#ev-body .ev-maplist').innerText`)).replace(/\s+/g, " ").slice(0, 80));
+    check(/couldn't load/.test(mapMsg) && await other.ev(`!!document.querySelector('#ev-body .ev-maplist .ev-card')`), "the map: a message when it can't load, the meets still listed under it");
+    await other.ev(`document.querySelector('#ev-body .ev-views [data-k="list"]').click(), 1`); await sleep(300);
+    await other.ev(`document.querySelector('#ev-body .ev-focus-x').click(), 1`); await sleep(300);
+    await other.ev(`import('./js/events.js').then((m) => { m.showEvents(false); return 1; })`);
+    // Alice: Ben's comment, taken off (her event); then the event
+    await ev(`import('./js/events.js').then((m) => m.loadEvents(0)).then(() => import('./js/events.js')).then((m) => { m.renderEvents(); return 1; })`); await sleep(300);
+    await ev(`(window.confirm = () => true, document.querySelector('#ev-body .ev-cover').click(), 1)`); await sleep(700);
+    await shot("d25_event_open");
+    await ev(`document.querySelector('#sheet-panel .ev-cdel').click(), 1`);
+    for (let i = 0; i < 40 && ((eventsNow().find((x) => x.id === evt.id) || {}).comments || []).length; i++) await sleep(250);
+    check(((eventsNow().find((x) => x.id === evt.id) || {}).comments || []).length === 0, "the host takes a comment off her event");
+    await ev(`document.querySelector('#sheet-panel .ev-del').click(), 1`);
+    for (let i = 0; i < 40 && eventsNow().some((x) => x.id === evt.id); i++) await sleep(250);
+    await sleep(300);
+    console.log("deleted: in the store:", eventsNow().some((x) => x.id === evt.id), "| its picture's message:", msgs.has(evt.id) ? "still there" : "deleted", "| the list:", await ev(`document.querySelector('#ev-body .ev-list').innerText.replace(/\\s+/g, ' ')`));
+    check(!eventsNow().some((x) => x.id === evt.id) && !msgs.has(evt.id), "the event deleted, its picture too");
+    await ev(`document.querySelector('#so-tabs [data-k="feed"]').click(), 1`); await sleep(300);
+    check(await ev(`document.querySelector('#ev-body').hidden && !document.querySelector('#so-body').hidden`), "back to the feed");
 
     // a ban (the bot's /ban): Ben's phone shut, even after reopening; his comments out of Alice's sight; lifted: open again
     setStore(MOD, { v: 1, bans: { [benPhone]: { at: Date.now(), name: "Ben" } } });

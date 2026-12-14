@@ -340,4 +340,4 @@ export function showMarket(on) {
   }
 }
 export const marketOpen = () => { const m = $("mk-body"); return !!m && !m.hidden; };
-export const market = { state: M, locate, miles };
+export const market = { state: M, locate, miles, get here() { return here; } };

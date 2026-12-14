@@ -9,7 +9,7 @@ import { FORMATS, makeFile, saveFile, sizeText, isIOS, fitFormat } from "./expor
 import { openShareSheet, fingerprint } from "./share.js";
 import { noteName, linToDb } from "./dsp.js";
 import { pickImage } from "./image.js";
-import { rebassAllowed, noteRebass, openUnlock, downloadAllowed, noteDownload, premiumNow, requirePremium, filesAllowed, requireFiles } from "./premium.js";
+import { rebassAllowed, noteRebass, openUnlock, downloadAllowed, noteDownload, premiumNow, requirePremium, supporterNow, requireSupporter, filesAllowed, requireFiles } from "./premium.js";
 import * as myIntro from "./myintro.js";
 import { noteEditor } from "./notes.js";
 
@@ -26,13 +26,13 @@ const S = {
 try { if (localStorage.getItem("fifteam-rebass-how") === "custom" && premiumNow()) S.how = "custom"; } catch {}
 
 // ---------------------------------------------------------------------------------------------------- the intro
-// The FifTeam Production tag (media/intro.wav), or (Premium) the user's own recorded intro, slowed and pitched as they
+// The FifTeam Production tag (media/intro.wav), or (Supporter) the user's own recorded intro, slowed and pitched as they
 // like (myintro.js), put before the song when the Intro switch is on. Brought up to the song's level (its loudest
 // moment at −1 dBFS), so it doesn't sound small next to a mastered rebass.
 const INTRO_KEY = "fifteam-intro";
 let introBuf = null, introLoading = null, myBuf = null;
-/** Whether the user's own intro is the one (chosen, and Premium). */
-const useMine = () => myIntro.settings().src === "mine" && premiumNow();
+/** Whether the user's own intro is the one (chosen, and Supporter). */
+const useMine = () => myIntro.settings().src === "mine" && supporterNow();
 /** The intro going before the song now (null if it isn't ready). */
 const activeIntro = () => (useMine() ? myBuf : introBuf);
 const myKey = () => { const t = myIntro.settings(); return `${t.speed}|${t.pitch}`; };
@@ -147,13 +147,13 @@ function buildIntroBox() {
   // which intro
   seg.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.k === "mine" && !requirePremium("intro")) return;
+    if (b.dataset.k === "mine" && !requireSupporter("intro")) return;
     myIntro.saveSettings({ src: b.dataset.k }); introChanged(true);
   };
   // recording
   let r = null;
   rec.onclick = async () => {
-    if (!requirePremium("intro")) return;
+    if (!requireSupporter("intro")) return;
     if (r && r.on) { rec.disabled = true; await r.stop(); rec.disabled = false; rec.classList.remove("rec-on"); r = null; myBuf = null; paintIntroBox(); st.textContent = "Recorded. Slow it or pitch it, then Hear it."; if (introWanted() && useMine()) introChanged(true); return; }
     try {
       r = myIntro.recorder((s) => { st.textContent = `Recording… ${s.toFixed(1)} s (up to 15)`; });
@@ -174,16 +174,17 @@ function buildIntroBox() {
   };
   del.onclick = async () => { if (!confirm("Delete your intro recording?")) return; await myIntro.forget(); myBuf = null; st.textContent = ""; paintIntroBox(); if (introWanted() && useMine()) introChanged(true); };
   addEventListener("fifteam-premium", () => paintIntroBox());
+  addEventListener("fifteam-supporter", () => { paintIntroBox(); if (introWanted() && useMine()) introChanged(true); });
   paintIntroBox();
 }
 async function paintIntroBox() {
   const box = $("rb-intro-box"); if (!box) return;
   box.hidden = !introWanted();
-  const src = myIntro.settings().src === "mine" && premiumNow() ? "mine" : "tag";
+  const src = myIntro.settings().src === "mine" && supporterNow() ? "mine" : "tag";
   box.querySelectorAll("#rb-intro-src button").forEach((b) => {
     b.classList.toggle("on", b.dataset.k === src);
-    if (b.dataset.k === "mine" && !premiumNow() && !b.querySelector(".pm-lock")) { const l = document.createElement("span"); l.className = "pm-lock"; l.innerHTML = '<svg><use href="#i-lock"/></svg>'; b.append(l); }
-    if (b.dataset.k === "mine" && premiumNow()) b.querySelector(".pm-lock")?.remove();
+    if (b.dataset.k === "mine" && !supporterNow() && !b.querySelector(".pm-lock")) { const l = document.createElement("span"); l.className = "pm-lock"; l.innerHTML = '<svg><use href="#i-lock"/></svg>'; b.append(l); }
+    if (b.dataset.k === "mine" && supporterNow()) b.querySelector(".pm-lock")?.remove();
   });
   $("rb-myintro").hidden = src !== "mine";
   const has = !!(await myIntro.recording()), rec = $("rb-rec");

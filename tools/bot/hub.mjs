@@ -21,14 +21,14 @@ const API = "https://discord.com/api/v10";
 const PHONE = /^[a-z0-9]{6,16}$/, POST = /^\d{5,25}$/;
 // (the files a message can carry, sealed: a song and its cover, a picture or a video and its still)
 const SEALED = /^(song|cover|m|p)(\.bin|-x\.mp4)$/;
-export const STORES = { index: "feed.json", dm: "dm.json", meta: "meta.json", presence: "presence.json", mod: "mod.json", links: "links.json", market: "market.json", accounts: "accounts.json" };
+export const STORES = { index: "feed.json", dm: "dm.json", meta: "meta.json", presence: "presence.json", mod: "mod.json", links: "links.json", market: "market.json", events: "events.json", accounts: "accounts.json" };
 const LABELS = {
   index: "FifTeam Social feed", dm: "FifTeam messages", meta: "FifTeam votes, follows and about", presence: "FifTeam who's online",
-  market: "FifTeam Audio Market", accounts: "FifTeam accounts", mod: "FifTeam bans", links: "FifTeam file links",
+  market: "FifTeam Audio Market", events: "FifTeam Events", accounts: "FifTeam accounts", mod: "FifTeam bans", links: "FifTeam file links",
 };
 const label = (k) => `${LABELS[k]} (${k === "mod" || k === "links" ? "kept by the FifTeam bot" : "the app keeps this message up to date"}; please don't delete it)`;
 /** What phones may write (bans, tags, premium and file links only come from the bot). */
-export const PHONE_WRITES = new Set(["index", "dm", "meta", "presence", "market", "accounts"]);
+export const PHONE_WRITES = new Set(["index", "dm", "meta", "presence", "market", "events", "accounts"]);
 const MAX_BYTES = 1900 * 1024;
 export const REASONS = { spam: "Spam", harass: "Harassment or bullying", hate: "Hate speech or slurs", sexual: "Nudity or sexual content", violence: "Violence or threats", scam: "Scam or fraud", fake: "Pretending to be someone else", underage: "May be under 13", other: "Something else" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,6 +101,7 @@ const MERGE = {
   },
   presence(m, t) { m = obj(m); t = obj(t); const on = obj(m.on); for (const [k, v] of Object.entries(obj(t.on))) if (!on[k] || (+v.at || 0) > (+on[k].at || 0)) on[k] = v; m.on = on; return m; },
   market(m, t) { m = obj(m); t = obj(t); m.items = byId(arr(m.items), arr(t.items)); return m; },
+  events(m, t) { m = obj(m); t = obj(t); m.items = byId(arr(m.items), arr(t.items), (x, y) => { x.comments = byId(arr(x.comments), arr(y.comments)); }); return m; },
   accounts(m, t) { m = obj(m); t = obj(t); const a = obj(m.a); for (const [k, v] of Object.entries(obj(t.a))) if (!a[k] || (+v.at || 0) > (+a[k].at || 0)) a[k] = v; m.a = a; return m; },
 };
 

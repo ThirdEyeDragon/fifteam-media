@@ -5,11 +5,11 @@
 //   - saving songs and rebasses to the phone as files (and sending the files to other apps)
 //   - Custom box: panels cut to size and put together in 3D (custombox.js)
 //   - 4th and 6th-order bandpass boxes in Box (standard, series and hallway)
-//   - a custom intro: the user's own voice before their rebassed songs, slowed and pitched (myintro.js)
 //   - custom notes (the bass placed by hand, in Rebass), lossless playback (FLAC, WAV, AIFF, ALAC files added from the
 //     phone), and My system (in Box)
-// FifTeam Supporter: $20 once ($10 for someone who has Premium already): everything in Premium, the request page (ask
-// for subs, features and anything else, sent straight to the team), and the Supporter tag (in place of Premium's).
+// FifTeam Supporter: $20 once ($10 for someone who has Premium already): everything in Premium, a custom intro (the
+// user's own voice before their rebassed songs, slowed and pitched: myintro.js), the request page (ask for subs, features
+// and anything else, sent straight to the team), and the Supporter tag (in place of Premium's).
 // And "Buy me a coffee": a tip, any amount, through Cash App.
 // Paying is through Cash App; the FifTeam team unlocks the account (/premium, /supporter) once the payment's in.
 import { toast, openSheet } from "./ui.js";
@@ -47,13 +47,13 @@ export const FEATURES = [
   ["i-bolt", "My system", "Your whole system worked out and wired: fuses, wire, the bank, the diagram"],
   ["i-box", "4th-order boxes", "Bandpass boxes: standard and hallway, designed for your sub"],
   ["i-port", "6th-order boxes", "Standard, series and hallway 6th orders, the loudest builds"],
-  ["i-vol", "Custom intro", "Your own voice before your songs: record it, slow it, pitch it"],
   ["i-tilt", "Build a sub", "Your own sub: its numbers, magnets, spiders, surround, cone, basket, a picture on the dust cap"],
   ["i-vol", "Meter this box", "Your box on an amp: the dials, the bass knob, the meter, your score on Social"],
 ];
 /** What Supporter adds. */
 export const SUP_FEATURES = [
   ["i-spark", "Everything in Premium", "Every Premium feature, on every device you sign in to"],
+  ["i-vol", "Custom intro", "Your own voice before your songs: record it, slow it, pitch it"],
   ["i-send", "The request page", "Ask for subs, features and anything else: it goes straight to the developer"],
   ["i-heart", "The Supporter tag", "On your profile and posts (in place of the Premium tag)"],
 ];
@@ -113,7 +113,7 @@ const WHY = {
   bp4: () => "4th-order boxes are a Premium feature.",
   bp6: () => "6th-order boxes are a Premium feature.",
   bandpass: () => "Bandpass builds are a Premium feature.",
-  intro: () => "A custom intro (your own voice before your songs) is a Premium feature.",
+  intro: () => "A custom intro (your own voice before your songs) is a Supporter feature.",
   notes: () => "Custom notes (placing the bass yourself, note by note) are a Premium feature.",
   lossless: () => "Lossless playback (FLAC, WAV, AIFF, Apple Lossless) is a Premium feature.",
   system: () => "My system (your whole system worked out and wired) is a Premium feature.",
@@ -293,6 +293,8 @@ export function openCoffee() {
 export const openUnlock = (full = true) => openPremium(full ? "rebass" : "");
 /** A Premium feature: true if it's unlocked, otherwise the sheet opens (saying why) and false. */
 export function requirePremium(why) { if (premiumNow()) return true; openPremium(why); return false; }
+/** A Supporter feature: true if it's unlocked, otherwise the Supporter sheet opens (saying why). */
+export function requireSupporter(why) { if (supporterNow()) return true; openSupporter(why); return false; }
 
 export function initPremium() {
   addEventListener("fifteam-premium", () => toast("Premium unlocked. Thank you for supporting FifTeam Media!", 5000));

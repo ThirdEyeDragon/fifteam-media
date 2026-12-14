@@ -20,6 +20,7 @@ import { activityChanged, initActivity, openActivity } from "./activity.js";
 import { hookFetch, holdFor } from "./limiter.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { showMarket, marketOpen, loadMarket, renderMarket } from "./market.js";
+import { showEvents, eventsOpen, loadEvents, renderEvents } from "./events.js";
 import { hubOn, hubRead, hubWrite, hubFiles, startLive, live, hubViewsAdd } from "./hub.js";
 import { openReport } from "./report.js";
 import { adminMode, adminBan, adminDeletePost, adminDeleteComment } from "./admin.js";
@@ -49,7 +50,7 @@ async function config() {
   const c = await r.json();
   if (!c.hook || !c.key || !c.index) throw new Error("setup");
   // (the key is kept reversed in the file, so robots that search code for links don't pick it up)
-  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", accounts: c.accounts || "",
+  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", events: c.events || "", accounts: c.accounts || "",
     // (#flood: the songs people load into their libraries, kept out of the main channel)
     flood: c.flood && c.flood.hook && c.flood.key ? `https://discord.com/api/v10/webhooks/${c.flood.hook}/${atob(c.flood.key).split("").reverse().join("")}` : "" };
   return S.cfg;
@@ -712,13 +713,14 @@ function playNextRebass(id) {
   card.scrollIntoView({ behavior: "smooth", block: "center" });
   playSong(p, block);
 }
-/** Feed, Rebasses or Audio Market. */
+/** Feed, Rebasses, Events or Audio Market. */
 function showTab(k) {
   S.tab = k === "rebass" ? "rebass" : "feed";
   showMarket(k === "market");
+  showEvents(k === "events");
   document.querySelectorAll("#so-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
   try { localStorage.setItem("fifteam-social-tab", k); } catch {}
-  if (k !== "market") { S.shown = 30; render(); $("view-social").scrollTop = 0; }
+  if (k !== "market" && k !== "events") { S.shown = 30; render(); $("view-social").scrollTop = 0; }
 }
 /** A choice of profile picture: cropped square, small, kept on the phone and put on the feed, where it shows on every
  * post this phone has made or will make, for everyone. */
@@ -2172,7 +2174,7 @@ function pullToRefresh() {
     active = false;
     if (d >= GO) {
       busy = true; set(58, true); ind.classList.add("spin");
-      try { if (marketOpen()) { await loadMarket(0).catch(() => {}); renderMarket(); } else await refresh({ manual: true }); } finally {
+      try { if (marketOpen()) { await loadMarket(0).catch(() => {}); renderMarket(); } else if (eventsOpen()) { await loadEvents(0).catch(() => {}); renderEvents(); } else await refresh({ manual: true }); } finally {
         ind.classList.remove("spin"); busy = false; set(0, true);
         setTimeout(() => { inner.style.willChange = ""; }, 450);
       }
@@ -2204,7 +2206,7 @@ export function initSocial() {
   if (tabs) {
     tabs.onclick = (e) => { const b = e.target.closest("button"); if (b) { stopClip(); showTab(b.dataset.k); } };
     let last = "feed"; try { last = localStorage.getItem("fifteam-social-tab") || "feed"; } catch {}
-    if (last === "market" || last === "rebass") showTab(last);
+    if (last === "market" || last === "rebass" || last === "events") showTab(last);
   }
   paintMe();
   const me = $("btn-me"); if (me) me.onclick = openMe;
@@ -2229,12 +2231,13 @@ export function initSocial() {
   // new posts and likes come in on their own while the feed is open: at once with the server's live connection (and
   // every 45 seconds without it, or every 5 minutes with it, in case one was missed)
   let lastLook = 0;
-  const look = () => { lastLook = Date.now(); if (location.hash === "#social" && document.visibilityState === "visible" && !marketOpen()) refresh(); else ensureProfiles(true).catch(() => {}); };
+  const look = () => { lastLook = Date.now(); if (location.hash === "#social" && document.visibilityState === "visible" && !marketOpen() && !eventsOpen()) refresh(); else ensureProfiles(true).catch(() => {}); };
   setInterval(() => { if (location.hash === "#social" && document.visibilityState === "visible" && !S.loading && (!live.on || Date.now() - lastLook > 5 * 60e3)) { lastLook = Date.now(); refresh(); } }, 45000);
   let soon = 0;
   addEventListener("hub:index", () => { clearTimeout(soon); soon = setTimeout(look, 150); });
   addEventListener("hub:meta", () => { loadMeta(0).then(() => { if (location.hash === "#social") render(); activityChanged(); }, () => {}); });
   addEventListener("hub:market", () => { if (marketOpen()) loadMarket(0).then(renderMarket, () => {}); });
+  addEventListener("hub:events", () => { if (eventsOpen()) loadEvents(0).then(renderEvents, () => {}); });
   addEventListener("hub:mod", () => { checkBans(); });
   // (another phone's like or comment while this one is open: the bell counts it; the phone shows the notification)
   addEventListener("hub:note", () => activityChanged());

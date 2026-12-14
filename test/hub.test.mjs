@@ -30,7 +30,7 @@ let nextId = 900000000000001000;
 const attach = (id, name, text) => { const url = `https://cdn.discordapp.com/attachments/1/${id}/${name}?ex=${Math.floor(Date.now() / 1000 + 86400).toString(16)}&is=0&hm=${Math.random().toString(16).slice(2)}`; files.set(`/attachments/1/${id}/${name}`, Buffer.from(text)); return { id: String(Math.random()).slice(2), filename: name, url }; };
 const store = (id, name, data) => msgs.set(id, { id, attachments: [attach(id, name, JSON.stringify(data))] });
 const read = (id) => { const a = msgs.get(id).attachments[0]; return JSON.parse(files.get(new URL(a.url).pathname).toString()); };
-const IDS = { index: "900000000000000001", dm: "900000000000000002", meta: "900000000000000003", presence: "900000000000000004", mod: "900000000000000005", links: "900000000000000006", market: "900000000000000007", accounts: "900000000000000008" };
+const IDS = { index: "900000000000000001", dm: "900000000000000002", meta: "900000000000000003", presence: "900000000000000004", mod: "900000000000000005", links: "900000000000000006", market: "900000000000000007", accounts: "900000000000000008", events: "900000000000000009" };
 const alice = "alicephone1", ben = "benphone001";
 const cara = "caraphone01";
 const post1 = "900000000000000100", pic = "900000000000000200";
@@ -41,6 +41,7 @@ store(IDS.presence, "presence.json", { v: 1, on: {} });
 store(IDS.mod, "mod.json", { v: 1, bans: {}, nopic: {}, badges: {} });
 store(IDS.links, "links.json", { v: 1, links: {} });
 store(IDS.market, "market.json", { v: 1, items: [] });
+store(IDS.events, "events.json", { v: 1, items: [] });
 store(IDS.accounts, "accounts.json", { v: 1, a: {} });
 msgs.set(post1, { id: post1, attachments: [attach(post1, "picture.jpg", "jpeg-bytes")] });
 msgs.set(pic, { id: pic, attachments: [attach(pic, "avatar.jpg", "jpeg")] });
@@ -164,6 +165,18 @@ try {
   const now = (await stores("dm")).dm;
   console.log("after an older app wrote directly:", now.d.msgs.map((m) => m.id).join(", "), `(v${now.v})`);
   check(merged && now.d.msgs.some((m) => m.id === "msg0000001"), "what an older app wrote is merged in, nothing lost");
+
+  // Events: a phone posts one and comments; copied back; a comment written to the feed service directly is merged in
+  const evItem = { id: "900000000000000300", by: alice, user: "Alice", title: "Bass Wars", desc: "", place: "Lot", town: "Toledo, OH", lat: 41.65, lon: -83.55, date: "2027-06-01", time: "18:00", end: "", ts: 0, te: 0, at: Date.now(), comments: [{ id: "cmtben0001", by: ben, user: "Ben", text: "there", at: Date.now() }] };
+  const ew = await put("events", 1, { v: 1, items: [evItem] });
+  console.log("events write:", ew.status, "| copied back:", await until(() => (read(IDS.events).items || []).length === 1, 6000));
+  check(ew.status === 200 && (read(IDS.events).items[0] || {}).title === "Bass Wars", "phones write Events; copied back to the feed service");
+  { const d = read(IDS.events); d.items[0].comments.push({ id: "cmtold0001", by: cara, user: "Cara", text: "old app", at: Date.now() }); store(IDS.events, "events.json", d); }
+  await api("/__scheduled?cron=*/30+*+*+*+*");
+  const evMerged = await until(async () => (((await stores("events")).events.d.items[0] || {}).comments || []).length === 2, 8000);
+  const evNow = (await stores("events")).events.d.items[0] || {};
+  console.log("event comments after a direct write:", (evNow.comments || []).map((c) => c.id).join(", "));
+  check(evMerged && evNow.comments.some((c) => c.id === "cmtben0001") && evNow.comments.some((c) => c.id === "cmtold0001"), "Events: a comment written directly is merged in, nothing lost");
 
   // the live connection, and notifications
   const ws = new WebSocket(WK.replace("http", "ws") + "/v1/live"), heard = [];
