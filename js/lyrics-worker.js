@@ -3,8 +3,9 @@
 // and kept on the phone. Messages:
 //   in:  { type: "song", key, pcm (16 kHz mono), gaps: [[a, b]...] still to hear, k (its speed, if known) }
 //        { type: "from", key, t }  (moved to t: hear from there next)      { type: "stop" }
-//   out: { type: "getting", got, total }  { type: "heard", key, from, to, segs, k }  { type: "done", key, k }
-//        { type: "fail", key, why }
+//        { type: "pace", f }  (tests only: as slow as a phone f times slower than this computer)
+//   out: { type: "getting", got, total }  { type: "heard", key, from, to, segs, k, ms }  { type: "done", key, k }
+//        { type: "fail", key, why, msg }
 import { Whisper, highPass } from "./whisper.js";
 import { Hearing } from "./hearing.js";
 
@@ -73,10 +74,12 @@ function from(gaps, t) {
   after.sort((x, y) => x[0] - y[0]);
   return [...after, ...before];
 }
-let job = null;
+let job = null, pace = 1;
+const why = (e) => String((e && (e.message || e.name)) || e || "").replace(/\s+/g, " ").slice(0, 90);
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 async function run(j) {
   let w;
-  try { w = await model(); } catch { if (job === j) post({ type: "fail", key: j.key, why: "download" }); return; }
+  try { w = await model(); } catch (e) { if (job === j) post({ type: "fail", key: j.key, why: /download|fetch|network/i.test(why(e)) ? "download" : "start", msg: why(e) }); return; }
   if (job !== j) return;
   const h = new Hearing(w, j.pcm);
   if (j.k) h.k = j.k;
@@ -84,10 +87,13 @@ async function run(j) {
   while (q.length && job === j) {
     if (j.jump != null) { q = from(q, j.jump); j.jump = null; }
     const g = q[0];
-    let r;
-    try { r = await h.at(g[0]); } catch { if (job === j) post({ type: "fail", key: j.key, why: "hear" }); return; }
+    let r; const t0 = performance.now();
+    try { r = await h.at(g[0]); } catch (e) { if (job === j) post({ type: "fail", key: j.key, why: "hear", msg: why(e) }); return; }
+    if (pace > 1) await nap((performance.now() - t0) * (pace - 1));
+    // (hearing slower than about half as fast as the song plays: no second listens, so it keeps up)
+    { const r2 = (performance.now() - t0) / 1000 / Math.max(1, r.next - g[0]); h.hurry = h.hurry ? r2 > 0.35 : r2 > 0.5; }
     if (job !== j) return;
-    post({ type: "heard", key: j.key, from: g[0], to: Math.min(r.next, h.dur), segs: r.segs, k: h.speed });
+    post({ type: "heard", key: j.key, from: g[0], to: Math.min(r.next, h.dur), segs: r.segs, k: h.speed, ms: performance.now() - t0 });
     g[0] = r.next;
     if (g[0] >= g[1] - 0.5) q.shift();
   }
@@ -99,5 +105,6 @@ self.onmessage = ({ data: m }) => {
     run(job);
   } else if (m.type === "from") { if (job && job.key === m.key) job.jump = m.t; }
   else if (m.type === "stop") job = null;
-  else if (m.type === "warm") model().catch(() => post({ type: "fail", key: "", why: "download" }));
+  else if (m.type === "warm") model().catch((e) => post({ type: "fail", key: "", why: /download|fetch|network/i.test(why(e)) ? "download" : "start", msg: why(e) }));
+  else if (m.type === "pace") pace = Math.max(1, +m.f || 1);
 };

@@ -165,7 +165,9 @@ export class Whisper {
     // within a second)
     const toks = []; let sumLp = 0;
     const maxTs = TS0 + Math.min(1500, Math.round(secs / 0.02));
-    for (let s = 0; s < MAX_TOKENS; s++) {
+    // (no one sings more than about five pieces of a word a second: the cap keeps a slow phone from writing for long)
+    const most = Math.min(MAX_TOKENS, 32 + Math.ceil(secs * 5));
+    for (let s = 0; s < most; s++) {
       const L = r.logits.dims[1], row = Float32Array.from(r.logits.data.subarray((L - 1) * V, L * V));
       for (const t of this.suppress) row[t] = -Infinity;
       for (let t = EOT + 1; t < TS0; t++) row[t] = -Infinity;
@@ -186,7 +188,18 @@ export class Whisper {
       sumLp += row[pick] - softmaxLog(row);
       if (pick === EOT) break;
       toks.push(pick);
-      if (s < MAX_TOKENS - 1) r = await this.step([pick], encOut, r.past);
+      // stuck going round (the same few pieces over and over: a short one ("oh, oh") more times than any song sings it,
+      // a longer one three times): kept twice, and no more written
+      let loop = 0;
+      for (let p = 1; p <= 12 && !loop; p++) {
+        const n = toks.length, reps = p <= 2 ? 6 : p <= 5 ? 4 : 3;
+        if (n < reps * p) continue;
+        let same = true;
+        for (let i = 0; i < (reps - 1) * p && same; i++) same = toks[n - 1 - i] === toks[n - 1 - i - p];
+        if (same) loop = p * (reps - 2);
+      }
+      if (loop) { toks.length -= loop; break; }
+      if (s < most - 1) r = await this.step([pick], encOut, r.past);
     }
     const avgLp = sumLp / (toks.length + 1);
     // into phrases at each pair of timestamps

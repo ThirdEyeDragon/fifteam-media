@@ -88,7 +88,8 @@ await b.ev(`document.getElementById('sheet').classList.remove('open'), 1`); awai
 await b.ev(`(async () => { const L = await import('/js/library.js'), P = await import('/js/player.js'); const s = L.library.songs().find((x) => /night drive/.test(x.title)); location.hash = '#player'; await P.player.playFrom([s.id], s.id); P.player.pause(); return 1; })()`);
 for (let i = 0; i < 240 && !(await b.ev(`import('/js/lyrics.js').then((m) => m.lyrics.state.lines.length)`)); i++) await b.sleep(500);
 const notes = JSON.parse(await b.ev(`JSON.stringify(window.__notes)`)), noteGone = !(await b.ev(`!!document.querySelector('#np-lyrics .lyr-note')`));
-check(notes.length >= 2 && notes.every((n) => /^Getting lyrics ready \d+%$/.test(n)) && noteGone, `the first time, getting it ready, shown on the cover, then gone ("${notes[0]}" ... "${notes[notes.length - 1]}", ${notes.length} steps)`);
+const getting = notes.filter((n) => /^Getting lyrics ready \d+%$/.test(n));
+check(getting.length >= 2 && notes.every((n) => /^Getting lyrics ready \d+%$|^Listening$/.test(n)) && noteGone, `the first time, getting it ready, then listening, on the cover, then gone ("${notes[0]}" ... "${notes[notes.length - 1]}", ${notes.length} steps)`);
 const heard = JSON.parse(await b.ev(`import('/js/lyrics.js').then((m) => JSON.stringify(m.lyrics.state.lines.map((l) => ({ t0: l.t0, t1: l.t1, text: l.words.map((w) => w.w).join(' ') }))))`));
 console.log("  heard:", heard.map((l) => `[${l.t0.toFixed(1)}] ${l.text}`).join(" | "));
 check(heard.some((l) => /bass|base/i.test(l.text)) && heard.some((l) => /windows/i.test(l.text) && l.t0 > bEnd - 0.5), `the words, from the recording itself, the second line after the pause (${heard.length} lines)`);
@@ -113,6 +114,9 @@ await b.sleep(1200);
 await b.ev(`(async () => { const L = await import('/js/library.js'), P = await import('/js/player.js'); const s = L.library.songs().find((x) => /night drive/.test(x.title)); await P.player.playFrom([s.id], s.id); P.player.pause(); return 1; })()`);
 await b.sleep(700);
 check(await b.ev(`import('/js/lyrics.js').then((m) => m.lyrics.state.done && m.lyrics.state.lines.some((l) => l.words.some((w) => /bass|base/i.test(w.w))))`), "played again: the words there at once, kept on the phone");
+// when it can't: said on the cover and in Settings, not left on "loading"
+const failT = JSON.parse(await b.ev(`import('/js/lyrics.js').then((m) => { m.lyrics.state.w.onmessage({ data: { type: 'fail', why: 'download', msg: 'test' } }); return JSON.stringify({ note: ((document.querySelector('#np-lyrics .lyr-note') || {}).textContent || '').trim(), status: m.lyricsStatus() }); })`));
+check(/couldn't download/i.test(failT.note) && /test/.test(failT.status), `when it can't get going, it says so ("${failT.note}" / "${failT.status}")`);
 // (the app's own services, tried in the background and blocked here, are the only things off this computer it reaches
 // for; only their names are shown)
 const hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };

@@ -1,13 +1,15 @@
 // FifTeam Media - listening along a whole recording with Whisper (whisper.js), 30 seconds at a time from wherever it's
 // asked to, and working out how fast it's really sung. A slowed song (80%, 90%: most rebasses here) is sung lower and
 // slower than anything Whisper learned from, and it hears far fewer of the words; played back at the speed it was sung
-// at, it hears them. So each stretch is heard at the speed that's worked best so far, and if it isn't sure, at the
-// others too, the surest one kept; once one speed keeps winning, the recording is taken to be that much slowed. Every
+// at, it hears them. So each stretch is heard at the speed that's worked best so far, and if it isn't sure, at one
+// other too, the surer one kept; once one speed keeps winning, the recording is taken to be that much slowed. Every
 // time it gives back is on the recording's own clock, so the words land exactly where they're sung at any speed.
 //   new Hearing(whisper, pcm16k) -> await .at(seconds) -> { segs: [{ t0, t1, text, words }], next, k } (seconds)
 import { SR, N_SAMPLES } from "./whisper.js";
 
 export const SPEEDS = [1, 1.12, 1.25];
+// (tried first: 1.12 hears a song slowed to 80-90% far better than 1, and an ordinary one about as well)
+const PREFER = [1.12, 1.25, 1];
 const SURE = -0.55;   // (an average log-probability this good: no need to try other speeds)
 
 // speeding a stretch up: the top cut first (no aliasing), then read off at k times the pace
@@ -30,7 +32,7 @@ export function speedUp(pcm, k) {
 export class Hearing {
   constructor(whisper, pcm) {
     this.w = whisper; this.pcm = pcm; this.dur = pcm.length / SR;
-    this.wins = new Map(SPEEDS.map((k) => [k, 0])); this.k = 0; this.lang = "";
+    this.wins = new Map(SPEEDS.map((k) => [k, 0])); this.tried = new Map(SPEEDS.map((k) => [k, 0])); this.k = 0; this.lang = ""; this.hurry = false;
   }
   /** The speed it's taken to be sung at (0 while it's still working it out). */
   get speed() { return this.k; }
@@ -44,27 +46,27 @@ export class Hearing {
       next: at + Math.max(1, r.next * k),
     };
   }
-  /** What's sung from `at` on (up to about 30 s of it, longer for a slowed one). */
+  /** What's sung from `at` on (up to about 30 s of it, longer for a slowed one). A stretch is heard at most twice, and
+   * only while the speed's still being worked out; once it is, once: a phone has to hear faster than the song plays. */
   async at(at) {
-    const lead = this.k || [...this.wins].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
-    let best = await this.hear(at, lead);
-    if (best.lp < SURE || best.quiet) {
-      const others = this.k ? SPEEDS.filter((k) => k !== lead && Math.abs(k - lead) < 0.15) : SPEEDS.filter((k) => k !== lead);
-      for (const k of others) {
-        const r = await this.hear(at, k);
-        if ((r.quiet ? r.lp - 1 : r.lp) > (best.quiet ? best.lp - 1 : best.lp)) best = r;
-        if (best.lp >= SURE && !best.quiet) break;
-      }
-      if (!best.quiet && best.segs.length) {
-        this.wins.set(best.k, this.wins.get(best.k) + 1);
-        const [[k1, n1], [, n2]] = [...this.wins].sort((a, b) => b[1] - a[1]);
-        if (!this.k && n1 >= 2 && n1 >= n2 + 2) this.k = k1;
-      }
-    } else if (!this.k) {
+    const score = (r) => (r.quiet ? r.lp - 1 : r.lp) + (r.segs.length ? 0 : -0.5);
+    let best = await this.hear(at, this.k || this.first());
+    this.tried.set(best.k, this.tried.get(best.k) + 1);
+    // (a phone that can only just keep up hears each stretch once, at the speed that's done best so far)
+    if (!this.k && !this.hurry && (best.quiet || best.lp < SURE)) {
+      // (the other speed least tried so far: a slowed song finds its speed within a stretch or two)
+      const k2 = SPEEDS.filter((k) => k !== best.k).sort((x, y) => this.tried.get(x) - this.tried.get(y) || PREFER.indexOf(x) - PREFER.indexOf(y))[0];
+      const r = await this.hear(at, k2);
+      this.tried.set(k2, this.tried.get(k2) + 1);
+      if (score(r) > score(best)) best = r;
+    }
+    if (!this.k && !best.quiet && best.segs.length) {
       this.wins.set(best.k, this.wins.get(best.k) + 1);
-      if (this.wins.get(best.k) >= 2) this.k = best.k;
+      const [[k1, n1], [, n2]] = [...this.wins].sort((x, y) => y[1] - x[1]);
+      if (n1 >= 2 && n1 > n2) this.k = k1;
     }
     if (!this.lang && !best.quiet && best.segs.length && best.lp > -0.8) this.lang = best.lang;
     return { segs: best.quiet ? [] : best.segs, next: best.next, k: best.k, lp: best.lp };
   }
+  first() { return [...this.wins].sort((x, y) => y[1] - x[1] || PREFER.indexOf(x[0]) - PREFER.indexOf(y[0]))[0][0]; }
 }

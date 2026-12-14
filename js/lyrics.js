@@ -19,15 +19,26 @@ export const lyricsOn = () => { try { return localStorage.getItem(KEY) === "on";
 export function setLyrics(on) {
   try { localStorage.setItem(KEY, on ? "on" : "off"); } catch {}
   if (on) { worker().postMessage({ type: "warm" }); want(L.track); }
-  else { clear(); if (L.w) L.w.postMessage({ type: "stop" }); }
+  else { clear(); if (L.w) L.w.postMessage({ type: "stop" }); L.failWhy = ""; L.getting = ""; note(); }
 }
 /** Whether the listener's files are on the phone already. */
 export async function lyricsReady() {
   try { return !!(await (await caches.open("fifteam-hear-1")).match(new URL("../models/whisper-dec.onnx.gz", import.meta.url).href)); } catch { return false; }
 }
+/** How it's doing, in a few words (Settings shows it under the switch): what went wrong, if anything did. */
+export function lyricsStatus() {
+  if (!lyricsOn()) return "";
+  if (L.failWhy) return L.failWhy;
+  if (L.getting) return L.getting;
+  return "";
+}
 
 // ---------------------------------------------------------------------------------------------------- what was heard
-const L = { track: null, key: "", audio: null, w: null, segs: [], lines: [], cover: [], k: 0, done: false, hearing: 0, jumped: 0, i: -2, rest: true, raf: 0, els: [], note: "", n: 0 };
+const RATE = "fifteam-lyrics-rate";
+const L = { track: null, key: "", audio: null, w: null, segs: [], lines: [], cover: [], k: 0, done: false, hearing: 0, jumped: 0, i: -2, rest: true, raf: 0, els: [], note: "", n: 0,
+  fail: "", failWhy: "", getting: "", rate: (() => { try { return +localStorage.getItem(RATE) || 0; } catch { return 0; } })() };
+// how far ahead of the song it starts listening when it has to catch up: as long as this phone takes to hear a stretch
+const lead = () => Math.max(2, Math.min(90, (L.rate || 0.3) * 34 + 1.5));
 const urlOf = (key) => new URL(`../__heard/${encodeURIComponent(key)}`, import.meta.url).href;
 async function readHeard(key) {
   try { const r = await (await caches.open(STORE)).match(urlOf(key)); return r ? await r.json() : null; } catch { return null; }
@@ -83,25 +94,28 @@ function took(m) {
     L.cover = addCover(L.cover, m.from, m.to);
     L.segs = [...L.segs, ...fresh].sort((a, b) => a.t0 - b.t0);
     L.lines = linesOf(L.segs); L.k = m.k || L.k; L.hearing = m.to;
-    L.i = -2; saveSoon(); kick();
-  } else if (m.type === "done") { L.done = true; L.k = m.k || L.k; L.hearing = Infinity; saveSoon(); }
+    // (how long this phone takes to hear a second of song: how far ahead it has to start when it falls behind)
+    if (m.ms > 0 && m.to - m.from > 3) { const r = m.ms / 1000 / (m.to - m.from); L.rate = L.rate ? L.rate * 0.6 + r * 0.4 : r; try { localStorage.setItem(RATE, L.rate.toFixed(3)); } catch {} }
+    L.failWhy = ""; L.i = -2; saveSoon(); kick(); note();
+  } else if (m.type === "done") { L.done = true; L.k = m.k || L.k; L.hearing = Infinity; saveSoon(); note(); }
 }
 
 // ---------------------------------------------------------------------------------------------------- the listener
 function worker() {
   if (L.w) return L.w;
   L.w = new Worker(new URL("./lyrics-worker.js", import.meta.url), { type: "module" });
-  let told = false;
   L.w.onmessage = ({ data: m }) => {
-    if (m.type === "getting") { setNote(m.got >= m.total ? "" : `Getting lyrics ready ${Math.floor((m.got / m.total) * 100)}%`); return; }
-    if (m.type === "fail") {
-      setNote("");
-      if (m.why === "download" && !told) { told = true; toast("Couldn't get live lyrics ready. Are you online?", 3000); }
-      return;
-    }
+    if (m.type === "getting") { L.getting = m.got >= m.total ? "" : `Getting lyrics ready ${Math.floor((m.got / m.total) * 100)}%`; note(); return; }
+    if (m.type === "fail") { failed(m.why === "download" ? "Lyrics couldn't download. Are you online?" : "Lyrics couldn't start on this phone", m.msg); L.getting = ""; note(); return; }
     took(m);
   };
+  L.w.onerror = (e) => { failed("Lyrics couldn't start on this phone", (e && e.message) || "worker"); note(); };
   return L.w;
+}
+/** Something went wrong: said on the cover (and why, in Settings under the switch). */
+function failed(text, why) {
+  L.fail = text;
+  L.failWhy = `${text.replace(/^Lyrics /, "").replace(/\.[^.]*$/, "")}${why ? ` (${String(why).slice(0, 90)})` : ""}`.replace(/^./, (c) => c.toUpperCase());
 }
 /** The song as 16 kHz mono, the way the listener takes it: the phone's own copy if there is one; else fetched from where
  * it's playing from (and a song that comes with the app kept as the phone's copy, so it's never fetched twice). */
@@ -131,21 +145,37 @@ async function want(t) {
   const kept = await readHeard(key);
   if (n !== L.n) return;
   if (kept) { L.segs = kept.segs || []; L.cover = kept.cover || []; L.k = kept.k || 0; L.done = !!kept.done; L.lines = linesOf(L.segs); kick(); }
-  if (L.done) return;
+  if (L.done) { note(); return; }
+  L.listening = true; note();
   let pcm;
-  try { pcm = await soundOf(t, L.audio.src || L.audio.currentSrc); } catch { return; }
+  try { pcm = await soundOf(t, L.audio.src || L.audio.currentSrc); }
+  catch (e) { if (n === L.n) { failed("Lyrics couldn't read this song", e && (e.message || e.name)); L.listening = false; note(); } return; }
   if (n !== L.n || !lyricsOn()) return;
   const dur = pcm.length / SR;
-  L.hearing = L.audio.currentTime;
-  worker().postMessage({ type: "song", key, pcm, gaps: gapsOf(L.cover, dur), t: L.audio.currentTime, k: L.k }, [pcm.buffer]);
+  // (from where it's playing; on a phone that hears slower than the song plays, a little ahead of that)
+  const t0 = Math.min(Math.max(0, dur - 5), L.audio.currentTime + (L.rate > 0.45 && L.audio.currentTime + lead() < dur - 10 ? lead() : 0));
+  L.hearing = t0;
+  worker().postMessage({ type: "song", key, pcm, gaps: gapsOf(L.cover, dur), t: t0, k: L.k }, [pcm.buffer]);
 }
-/** Moved somewhere it hasn't heard yet (or it's fallen behind): it listens from there next. */
+/** Moved somewhere it hasn't heard yet, or it's fallen behind: it listens from far enough ahead of the song to be there
+ * first (as far as this phone takes to hear a stretch). */
 function follow() {
-  if (!L.key || L.done || !L.w || !L.audio) return;
+  note();
+  if (!L.key || L.done || !L.w || !L.audio || L.fail) return;
   const t = L.audio.currentTime;
-  if (covered(t) || (t >= L.hearing - 1 && t < L.hearing + 24) || performance.now() - L.jumped < 2500) return;
-  L.jumped = performance.now(); L.hearing = t;
-  L.w.postMessage({ type: "from", key: L.key, t: Math.max(0, t - 0.5) });
+  if (covered(t + 0.5) || performance.now() - L.jumped < 2500) return;
+  // (it's on its way here: the stretch it's hearing now starts just before, and it'll be done before the song gets far)
+  if (t >= L.hearing - 1 && t < L.hearing + Math.max(4, 30 - lead())) return;
+  if (L.hearing > t && L.hearing < t + lead() + 30) return;
+  L.jumped = performance.now(); L.hearing = t + lead();
+  L.w.postMessage({ type: "from", key: L.key, t: L.hearing });
+}
+/** The quiet line under the words: getting ready, listening, or what went wrong. */
+function note() {
+  if (!L.audio) return;
+  const t = L.audio.currentTime;
+  const listening = lyricsOn() && L.key && L.listening && !L.done && !covered(t) && !L.lines.some((l) => l.t0 <= t + 3 && l.t1 >= t - 1);
+  setNote(!lyricsOn() ? "" : L.getting || L.fail || (listening ? "Listening" : ""));
 }
 
 // ---------------------------------------------------------------------------------------------------- showing them
@@ -167,7 +197,7 @@ function setNote(text) {
 function clear() {
   cancelAnimationFrame(L.raf); L.raf = 0; clearTimeout(saveT);
   if (L.w && L.key) L.w.postMessage({ type: "stop" });
-  L.segs = []; L.lines = []; L.cover = []; L.k = 0; L.done = false; L.i = -2; L.els = []; L.rest = true;
+  L.segs = []; L.lines = []; L.cover = []; L.k = 0; L.done = false; L.i = -2; L.els = []; L.rest = true; L.fail = ""; L.listening = false;
   const b = document.getElementById("np-lyrics");
   if (b) { for (const e of [...b.children]) if (!e.classList.contains("lyr-note")) e.remove(); b.classList.add("rest"); }
   view()?.classList.remove("lyr-on");
