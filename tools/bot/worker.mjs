@@ -23,7 +23,7 @@
 //                    quarter of an hour; /v1/song/<file> plays it from the private store (R2, "SONGS"), in pieces as the
 //                    player asks for them. Without the store (not set up yet): no links, and the app plays the site's.
 // And on a timer (the crons in wrangler.toml): every minute, anything older apps wrote merged in; every half hour, the
-// file links refreshed.
+// file links refreshed and stories over a day old taken down.
 //   Secrets (wrangler secret put, never in the project): BOT_TOKEN, BOT_KEY (the bot's private key, for the sealed
 // emails), VAPID_KEY (the notifications' private key), APK_KEY (the Android app's update key). Settings (wrangler.toml): PUBLIC_KEY (the application's public key,
 // to check a request really comes from Discord), CONFIG_URL (the app's social/config.json), FIREBASE_JWKS.
@@ -93,7 +93,7 @@ async function botFor(env) {
     ipMatches: (phones) => hub.ipMatches(phones),
     sharedPut: (item, by) => hub.sharedPut(item, by), sharedDel: (id) => hub.sharedDel(id),
   };
-  const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a), ...(env.FIREBASE_AUTH ? { authApi: env.FIREBASE_AUTH } : {}) });
+  const bot = makeBot({ cfg, priv, notes, stores, token: env.BOT_TOKEN || "", log: (...a) => console.log(...a), ...(env.FIREBASE_AUTH ? { authApi: env.FIREBASE_AUTH } : {}), ...(env.DISCORD_API ? { api: env.DISCORD_API } : {}) });
   made = { at: Date.now(), bot };
   return bot;
 }
@@ -287,7 +287,11 @@ export default {
     ctx.waitUntil((async () => {
       // every minute: what apps from before the server wrote, merged in; every half hour: the file links refreshed
       try { await hubOf(env).sync(); } catch (e) { console.log("sync:", e.message); }
-      if (ev.cron !== "* * * * *") { try { console.log("file links refreshed:", await (await botFor(env)).refreshLinks()); } catch (e) { console.log("file links:", e.message); } }
+      if (ev.cron !== "* * * * *") {
+        try { console.log("file links refreshed:", await (await botFor(env)).refreshLinks()); } catch (e) { console.log("file links:", e.message); }
+        // (and stories over a day old taken down)
+        try { const n = await (await botFor(env)).cleanStories(); if (n) console.log("stories taken down:", n); } catch (e) { console.log("stories:", e.message); }
+      }
     })());
   },
 };

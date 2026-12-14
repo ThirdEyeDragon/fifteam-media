@@ -100,8 +100,8 @@ export const COMMANDS = [
  *   stores    (online) the server's stores: { read(k), change(k, fn), put(k, d), premiumAsks(), premiumDone(phones),
  *             tellAdmin(text) (the admins' log: #admin-log) };
  *             without it, the store messages are read and written directly */
-export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores = null, authApi = "https://identitytoolkit.googleapis.com/v1/accounts:" }) {
-  const HOOK = `${API}/webhooks/${cfg.hook}/${atob(cfg.key).split("").reverse().join("")}`;
+export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores = null, authApi = "https://identitytoolkit.googleapis.com/v1/accounts:", api = API }) {
+  const HOOK = `${api}/webhooks/${cfg.hook}/${atob(cfg.key).split("").reverse().join("")}`;
   async function hook(path, opt = {}) {
     for (let i = 0; i < 5; i++) {
       const r = await fetch(HOOK + path, opt);
@@ -318,6 +318,12 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     if (evs.items.some(evMine)) {
       await changeStore("events", "events.json", EVENTS_LABEL, () => ({ v: 1, items: [] }), (m) => { m.items = (m.items || []).filter((x) => !t(x)); for (const x of m.items) x.comments = (x.comments || []).filter((c) => !t(c)); }, (m) => !(m.items || []).some(evMine));
       for (const id of evGone) await hook(`/messages/${id}`, { method: "DELETE" }).catch(() => {});
+    }
+    // (and their stories)
+    const sts = (await storiesNow().catch(() => ({ items: [] }))).items.filter(t).map((x) => x.id);
+    if (sts.length) {
+      await changeStore("stories", "stories.json", STORIES_LABEL, () => ({ v: 1, items: [] }), (m) => { m.items = (m.items || []).filter((x) => !t(x)); }, (m) => !(m.items || []).some(t));
+      for (const id of sts) await hook(`/messages/${id}`, { method: "DELETE" }).catch(() => {});
     }
     return `Removed ${f.posts.filter(t).length} post${f.posts.filter(t).length === 1 ? "" : "s"}, ${comments} comment${comments === 1 ? "" : "s"}${gone.length ? `, ${gone.length} Audio Market listing${gone.length === 1 ? "" : "s"}` : ""}${evGone.length ? `, ${evGone.length} event${evGone.length === 1 ? "" : "s"}` : ""} by **${clean(w.name)}**.`;
   }
@@ -701,6 +707,19 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   const marketNow = async () => { const d = (await readStore("market", "market.json")) || {}; return { items: Array.isArray(d.items) ? d.items : [] }; };
   const EVENTS_LABEL = "FifTeam Events (the app keeps this message up to date; please don't delete it)";
   const eventsNow = async () => { if (!cfg.events) return { items: [] }; const d = (await readStore("events", "events.json")) || {}; return { items: Array.isArray(d.items) ? d.items : [] }; };
+  const STORIES_LABEL = "FifTeam Stories (the app keeps this message up to date; please don't delete it)";
+  const storiesNow = async () => { if (!cfg.stories) return { items: [] }; const d = (await readStore("stories", "stories.json")) || {}; return { items: Array.isArray(d.items) ? d.items : [] }; };
+  const STORY_MS = 24 * 3600e3;
+  /** Stories are up for 24 hours: older ones taken out of the store, and their pictures deleted. */
+  async function cleanStories() {
+    if (!cfg.stories) return 0;
+    const d = await storiesNow(), cut = Date.now() - STORY_MS, old = d.items.filter((x) => !x || (+x.at || 0) <= cut).map((x) => x && x.id).filter(Boolean);
+    if (!old.length) return 0;
+    const gone = new Set(old);
+    await changeStore("stories", "stories.json", STORIES_LABEL, () => ({ v: 1, items: [] }), (m) => { m.items = (Array.isArray(m.items) ? m.items : []).filter((x) => x && !gone.has(x.id) && (+x.at || 0) > cut); }, (m) => !(m.items || []).some((x) => x && gone.has(x.id)));
+    for (const id of old) { await hook(`/messages/${id}`, { method: "DELETE" }).catch(() => {}); await sleep(250); }
+    return old.length;
+  }
   const money = (p) => (+p ? "$" + (+p).toLocaleString("en-US") : "Free");
   async function cmdListings(user) {
     const d = await marketNow(), f = await feedNow();
@@ -729,8 +748,8 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   const expiry = (url) => { try { return parseInt(new URL(url).searchParams.get("ex") || "0", 16) * 1000; } catch { return 0; } };
   async function refreshLinks({ maxReads = 30, pace = 400 } = {}) {
     if (!cfg.links) return 0;
-    const [f, mk, ev, had] = await Promise.all([feedNow(), marketNow().catch(() => ({ items: [] })), eventsNow().catch(() => ({ items: [] })), readStore("links", "links.json").catch(() => null)]);
-    const ids = [...new Set([...f.posts.filter((p) => p.image || p.video || p.song || p.avatar || (Array.isArray(p.media) && p.media.length) || p.playlist).map((p) => p.id), ...Object.values(f.profiles).map((v) => v && v.av).filter((x) => /^\d{5,25}$/.test(x || "")), ...mk.items.filter((x) => !x.sold).map((x) => x.id), ...ev.items.filter((x) => (x.te || x.ts || 0) > Date.now() - 864e5 || !(x.te || x.ts)).map((x) => x.id)])];
+    const [f, mk, ev, had, st] = await Promise.all([feedNow(), marketNow().catch(() => ({ items: [] })), eventsNow().catch(() => ({ items: [] })), readStore("links", "links.json").catch(() => null), storiesNow().catch(() => ({ items: [] }))]);
+    const ids = [...new Set([...f.posts.filter((p) => p.image || p.video || p.song || p.avatar || (Array.isArray(p.media) && p.media.length) || p.playlist).map((p) => p.id), ...Object.values(f.profiles).map((v) => v && v.av).filter((x) => /^\d{5,25}$/.test(x || "")), ...mk.items.filter((x) => !x.sold).map((x) => x.id), ...ev.items.filter((x) => (x.te || x.ts || 0) > Date.now() - 864e5 || !(x.te || x.ts)).map((x) => x.id), ...st.items.filter((x) => x && (+x.at || 0) > Date.now() - STORY_MS).map((x) => x.id)])];
     const old = obj(had && had.links), links = {}, soon = Date.now() + 8 * 3600e3, renew = [];
     for (const id of ids) {
       const a = Array.isArray(old[id]) ? old[id] : null;
@@ -742,7 +761,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
       const urls = renew.flatMap((id) => old[id].map((x) => x.url));
       for (let i = 0; i < urls.length; i += 50) {
         try {
-          const r = await fetch(`${API}/attachments/refresh-urls`, { method: "POST", headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ attachment_urls: urls.slice(i, i + 50) }) });
+          const r = await fetch(`${api}/attachments/refresh-urls`, { method: "POST", headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ attachment_urls: urls.slice(i, i + 50) }) });
           if (!r.ok) { log("renewing links:", r.status); break; }
           const map = new Map(((await r.json()).refreshed_urls || []).map((x) => [x.original, x.refreshed]));
           for (const id of renew) if (!links[id] && old[id].every((x) => map.has(x.url) && expiry(map.get(x.url)) > soon)) links[id] = old[id].map((x) => ({ filename: x.filename, url: map.get(x.url) }));
@@ -814,5 +833,5 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   /** Everything left running (the second looks after a removal), finished. */
   const settle = () => Promise.all([...pending]);
 
-  return { run, choices, reply, settle, refreshLinks, readStore, hook, allAccounts, cmdAccounts, cmdOnline, adminAct };
+  return { run, choices, reply, settle, refreshLinks, cleanStories, readStore, hook, allAccounts, cmdAccounts, cmdOnline, adminAct };
 }

@@ -38,7 +38,12 @@ msgs.set(bobPic, { id: bobPic, content: "", attachments: [attach(bobPic, "avatar
 const seedProfiles = { bobphone001: { name: seedFeed[0].user, av: bobPic, at: Date.now() - 86400e3 } };
 const DM = "900000000000000002";
 const META = "900000000000000003", PRES = "900000000000000004", MOD = "900000000000000005", MARKET = "900000000000000007", EVENTS = "900000000000000009";
-const ACCTS = "900000000000000008";
+const ACCTS = "900000000000000008", STORIES = "900000000000000011";
+// (Stories: Bob has one up, and one from yesterday that's over)
+const bobStory = "900000000000000220", bobOldStory = "900000000000000221";
+msgs.set(bobStory, { id: bobStory, content: "", attachments: [attach(bobStory, "story.jpg", tinyJpeg, "image/jpeg")] });
+msgs.set(bobOldStory, { id: bobOldStory, content: "", attachments: [attach(bobOldStory, "story.jpg", tinyJpeg, "image/jpeg")] });
+msgs.set(STORIES, { id: STORIES, content: "stories", attachments: [attach(STORIES, "stories.json", Buffer.from(JSON.stringify({ v: 1, items: [{ id: bobOldStory, by: "bobphone001", user: "Bob", at: Date.now() - 25 * 3600e3, cap: "yesterday" }, { id: bobStory, by: "bobphone001", user: "Bob", at: Date.now() - 2 * 3600e3, cap: "Wall day" }] })), "application/json")] });
 msgs.set(ACCTS, { id: ACCTS, content: "accounts", attachments: [attach(ACCTS, "accounts.json", Buffer.from(JSON.stringify({ v: 1, a: {} })), "application/json")] });
 // (Events: one meet that's over, which isn't listed)
 const oldEvPic = "900000000000000210";
@@ -122,7 +127,7 @@ function discord(method, url, headers, body) {
   }
   if (u.host === "api.bigdatacloud.net") { const lat = +u.searchParams.get("latitude"); return json(lat > 40.5 ? { city: "City of Toledo", principalSubdivisionCode: "US-OH", countryCode: "US" } : { city: "Columbus", principalSubdivisionCode: "US-OH", countryCode: "US" }); }
   if (u.host === "cdn.discordapp.com") { const f = cdn.get(url.split("?")[0]); return f ? { status: 200, type: f.type, body: f.bytes } : { status: 404, type: "text/plain", body: Buffer.from("no") }; }
-  if (u.pathname.endsWith("/social/config.json")) return json({ hook: HOOK, key: Buffer.from(TOKEN.split("").reverse().join("")).toString("base64"), index: INDEX, dm: DM, meta: META, presence: PRES, mod: MOD, links: LINKS, market: MARKET, events: EVENTS, accounts: ACCTS, auth: authKeys.pub, firebase: { apiKey: "test-key" } });
+  if (u.pathname.endsWith("/social/config.json")) return json({ hook: HOOK, key: Buffer.from(TOKEN.split("").reverse().join("")).toString("base64"), index: INDEX, dm: DM, meta: META, presence: PRES, mod: MOD, links: LINKS, market: MARKET, events: EVENTS, stories: STORIES, accounts: ACCTS, auth: authKeys.pub, firebase: { apiKey: "test-key" } });
   const base = `/api/v10/webhooks/${HOOK}/${TOKEN}`;
   if (!u.pathname.startsWith(base)) return json({ message: "Unknown Webhook", code: 10015 }, 404);
   const rest = u.pathname.slice(base.length), m = /^\/messages\/(\d+)$/.exec(rest);
@@ -227,7 +232,7 @@ try {
   check((await text("#so-body .so-pill")) === "What's on your mind, Alice?", "username set (it greets you on the post box)");
   // finding people: the search button, typing part of a name, tapping one opens their page
   await until(`!!document.getElementById('btn-find')`, 5000, "the search button");
-  check(await ev(`!!document.querySelector('header.top #btn-find') && document.querySelector('header.top #btn-find').nextElementSibling.id === 'btn-settings'`), "the search button is in the top bar, next to Settings");
+  check(await ev(`[...document.querySelectorAll('header.top .top-act > button:not(#btn-install)')].map((b) => b.id).join(',') === 'btn-find,btn-activity,btn-dms,btn-me,btn-settings'`), "the top bar: search, activity, messages, your picture, then Settings");
   await ev(`document.getElementById('btn-find').click(), 1`);
   await until(`!!document.querySelector('#sheet-panel .so-findbox input')`, 8000, "the search sheet");
   const typeIn = async (q) => { await ev(`(() => { const i = document.querySelector('#sheet-panel .so-findbox input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); return 1; })()`); await sleep(300); return ev(`[...document.querySelectorAll('#sheet-panel .so-frow .so-fname')].map(r => r.textContent).join(' | ') || document.querySelector('#sheet-panel .so-flist').textContent`); };
@@ -299,7 +304,7 @@ try {
   await sleep(300);
   console.log("votes saved:", JSON.stringify(storeNow(META).votes), "| button:", await ev(`${bobCard}.querySelector('.so-vote').textContent`), "| counts:", await ev(`${bobCard}.querySelector('.so-stats').textContent`));
   check((storeNow(META).votes[bob] || [])[0] === me, "the vote is saved");
-  const week = await ev(`(() => { const w = document.querySelector('#so-body .so-week'); return w ? w.querySelector('.so-week-h').textContent + ' | ' + w.querySelector('.so-post').dataset.id + ' | on top: ' + (document.getElementById('so-body').children[1] === w) : 'none'; })()`);
+  const week = await ev(`(() => { const w = document.querySelector('#so-body .so-week'); return w ? w.querySelector('.so-week-h').textContent + ' | ' + w.querySelector('.so-post').dataset.id + ' | on top: ' + (w.previousElementSibling && w.previousElementSibling.classList.contains('so-you')) : 'none'; })()`);
   console.log("rebass of the week:", week);
   check(week.includes(bob) && week.endsWith("on top: true"), "the voted song is the rebass of the week, on top");
   check((await ev(`document.querySelectorAll('#so-body .so-post[data-id="${bob}"]').length`)) === 1, "shown once (not again further down)");
@@ -468,9 +473,9 @@ try {
     await sleep(300);   // (on by default: nothing to switch, the phone said yes)
     console.log("notifications setting:", await ev(`document.getElementById('set-nt-pill').textContent + ' | ' + document.getElementById('set-nt-why').textContent`));
     check((await ev(`document.getElementById('set-nt').checked && localStorage.getItem('fifteam-dm-notify') === null`)), "message notifications on by default");
-    const setLook = await ev(`JSON.stringify({ first: document.querySelector('#sheet-panel .set-sec').id, signout: (document.getElementById('set-signout') || {}).textContent, email: document.querySelector('#set-account .set-email').textContent, lock: /Lock app|Set password/.test(document.getElementById('sheet-panel').textContent) || !!document.getElementById('lock') })`).then(JSON.parse);
-    console.log("Settings:", JSON.stringify(setLook), "| sections:", await ev(`[...document.querySelectorAll('#sheet-panel .set-head')].map(h => h.textContent.replace(/(On|Off)$/, '').trim()).join(', ')`));
-    check(setLook.first === "set-account" && setLook.signout === "Sign out" && setLook.email === "Signed in as alice@example.com" && !setLook.lock, "Settings: the account and Sign out first, no app lock");
+    const setLook = await ev(`JSON.stringify({ first: (document.querySelector('#sheet-panel .set-page.on .set-pbody > *') || {}).className + ':' + (document.querySelector('#sheet-panel .set-page.on .set-sect .set-gt') || {}).textContent, signout: (document.getElementById('set-signout') || {}).textContent, email: document.querySelector('#set-account .set-email').textContent, lock: /Lock app|Set password/.test(document.getElementById('sheet-panel').textContent) || !!document.getElementById('lock') })`).then(JSON.parse);
+    console.log("Settings:", JSON.stringify(setLook), "| sections:", await ev(`[...document.querySelectorAll('#sheet-panel .set-page.on .set-gt')].map(h => h.textContent).join(', ')`), "| rows:", await ev(`[...document.querySelectorAll('#sheet-panel .set-page.on .set-row .txt')].map(h => h.textContent).join(', ')`));
+    check(setLook.first === "set-me:Your account" && setLook.signout === "Sign out" && setLook.email === "Signed in as alice@example.com" && !setLook.lock, "Settings: you first, then your account; Sign out; no app lock");
     await shot("d7b_settings");
     await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
     // a private message: from the other phone to Alice, by tapping her picture
@@ -617,7 +622,7 @@ try {
     await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
     await benOpensAlice();
     seen = await benView();
-    console.log("by request, Ben sees:", JSON.stringify(seen));
+    console.log("by request, Ben sees:", JSON.stringify(seen), "| Ben's state:", await other.ev(`Promise.all([import('./js/meta.js'), import('./js/dms.js'), import('./js/social.js')]).then(([m, d, s]) => JSON.stringify({ pr: m.prefsOf('${meNow}'), st: m.dmState(s.api.state.me, '${meNow}', d.talkedWith('${meNow}')), talked: d.talkedWith('${meNow}'), me: s.api.state.me }))`));
     check(seen.msg === "Ask to message" && !seen.off, "by request: Ask to message");
     await other.ev(`document.querySelector('#sheet-panel .pf-msg').click(), 1`);
     for (let i = 0; i < 40 && !((storeNow(META).dmreq || {})[meNow] || []).includes(benPhone); i++) await sleep(200);
@@ -991,6 +996,48 @@ try {
     check(!eventsNow().some((x) => x.id === evt.id) && !msgs.has(evt.id), "the event deleted, its picture too");
     await ev(`document.querySelector('#so-tabs [data-k="feed"]').click(), 1`); await sleep(300);
     check(await ev(`document.querySelector('#ev-body').hidden && !document.querySelector('#so-body').hidden`), "back to the feed");
+
+    // Stories: the row on the feed (Bob's, not the one from yesterday); watching it; Alice adds hers from her page (the +
+    // on her picture), it's in the store and on her ring; she deletes it, picture and all
+    const storiesNow = () => storeNow(STORIES).items || [];
+    await ev(`import('./js/stories.js').then((m) => m.loadStories(0)).then(() => import('./js/social.js')).then((m) => { m.api.render(); return 1; })`); await sleep(600);
+    const tray = await ev(`[...document.querySelectorAll('#so-body .st-tray .st-bub')].map((b) => b.querySelector('.st-who').textContent + (b.querySelector('.st-ring.on') ? '*' : '')).join(',')`);
+    console.log("stories row:", tray);
+    check(/^Your story,/.test(tray) && /Bob/.test(tray) && tray.split(",").length === 2 && !(await ev(`document.querySelector('#so-body .st-tray').textContent.includes('yesterday')`)), "the stories row: yours first, Bob's (the one over a day old left out)");
+    await ev(`document.querySelectorAll('#so-body .st-bub')[1].click(), 1`);
+    await until(`!!document.querySelector('.st-view.ready')`, 8000, "Bob's story showing");
+    const sv = await ev(`JSON.stringify({ name: document.querySelector('.st-view .st-name b').textContent, cap: (document.querySelector('.st-view .st-cap') || {}).textContent, bars: document.querySelectorAll('.st-view .st-bar').length, del: !!document.querySelector('.st-view .st-del') })`);
+    console.log("watching:", sv);
+    { const v = JSON.parse(sv); check(v.name.startsWith("Bob <img") && v.cap === "Wall day" && v.bars === 1 && !v.del && !(await ev(`!!window.__pwned || !!document.querySelector('.st-view img[src="x"]')`)), "watching Bob's story: his name (as text, nothing run), the caption, one bar, no delete for someone else's"); }
+    await until(`!document.querySelector('.st-view')`, 9000, "the story closing by itself after five seconds");
+    check(await ev(`!!document.querySelector('#so-body .st-ring.on.seen')`), "watched: his ring dimmed");
+    await ev(`document.getElementById('btn-me').click(), 1`); await sleep(600);
+    check(await ev(`!!document.querySelector('#sheet-panel .pf-avbtn .pf-avplus')`), "a + on your own picture");
+    await send("Page.setInterceptFileChooserDialog", { enabled: true });
+    const stChooser = new Promise((res) => b.on((m) => { if (m.method === "Page.fileChooserOpened") res(m.params); }));
+    await ev(`document.querySelector('#sheet-panel .pf-avbtn').click(), 1`);
+    const stFc = await stChooser;
+    const stPng = join(tmpDir("ft-st-"), "story.png");
+    writeFileSync(stPng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
+    await send("DOM.setFileInputFiles", { backendNodeId: stFc.backendNodeId, files: [stPng] });
+    await send("Page.setInterceptFileChooserDialog", { enabled: false });
+    await until(`!!document.querySelector('#sheet-panel .st-share')`, 8000, "the story sheet");
+    await ev(`(() => { document.querySelector('#sheet-panel .st-capin').value = 'Lot at 9'; document.querySelector('#sheet-panel .st-share').click(); return 1; })()`);
+    for (let i = 0; i < 40 && !storiesNow().some((x) => x.by === meNow); i++) await sleep(250);
+    const mineSt = storiesNow().find((x) => x.by === meNow) || {};
+    console.log("Alice's story in the store:", JSON.stringify({ cap: mineSt.cap, pic: msgs.has(mineSt.id) && msgs.get(mineSt.id).attachments[0].filename, left: storiesNow().map((x) => x.cap).join(",") }));
+    check(mineSt.cap === "Lot at 9" && msgs.has(mineSt.id) && msgs.get(mineSt.id).attachments[0].filename === "story.jpg", "Alice's story: its picture posted, in the store with its caption");
+    check(storiesNow().some((x) => x.id === bobOldStory) && msgs.has(bobOldStory), "the one over a day old kept in the list (the server takes it down with its picture), only not shown");
+    await sleep(400);
+    await ev(`document.getElementById('btn-me').click(), 1`); await sleep(600);
+    check(await ev(`!!document.querySelector('#sheet-panel .pf-avbtn .st-ring.on')`), "her picture ringed now she has one up");
+    await ev(`document.querySelector('#sheet-panel .pf-avbtn').click(), 1`);
+    await until(`!!document.querySelector('.st-view .st-del')`, 8000, "her own story, with delete");
+    await ev(`(window.confirm = () => true, document.querySelector('.st-view .st-del').click(), 1)`);
+    for (let i = 0; i < 40 && storiesNow().some((x) => x.id === mineSt.id); i++) await sleep(250);
+    await sleep(300);
+    check(!storiesNow().some((x) => x.id === mineSt.id) && !msgs.has(mineSt.id) && !(await ev(`!!document.querySelector('.st-view')`)), "her story deleted, its picture too");
+    await ev(`document.getElementById('sheet').classList.remove('open'), 1`); await sleep(300);
 
     // a ban (the bot's /ban): Ben's phone shut, even after reopening; his comments out of Alice's sight; lifted: open again
     setStore(MOD, { v: 1, bans: { [benPhone]: { at: Date.now(), name: "Ben" } } });

@@ -87,10 +87,21 @@ await b.ev(`document.querySelector('#dw-mode [data-k="2"]').click(), 1`); await 
 check(four4 > (await db()) + 2, "4 doors open: louder than 2");
 await b.ev(`(() => { const s = document.getElementById('dw-power'); s.value = 1000; s.dispatchEvent(new Event('input')); return 1; })()`); await b.sleep(300);
 check(await b.ev(`document.getElementById('dw-pnote').classList.contains('dw-warn') && !document.getElementById('dw-rated').classList.contains('on')`), "past the rated power: a warning");
-await b.ev(`document.getElementById('dw-hear').click(), 1`); await b.sleep(300);
+check(!(await b.ev(`!!document.querySelector('.dw-walk .btn, .dw-step')`)), "no Walk back / Closer buttons: a slider");
+// (a song in the library: one second of a tone)
+await b.ev(`(async () => {
+  const sr = 8000, n = sr, head = new ArrayBuffer(44), v = new DataView(head), w4 = (o, t) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w4(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w4(8, 'WAVE'); w4(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w4(36, 'data'); v.setUint32(40, n * 2, true);
+  const pcm = new Int16Array(n); for (let i = 0; i < n; i++) pcm[i] = Math.sin(i / sr * 2 * Math.PI * 110) * 9000;
+  const L = await import('/js/library.js'); await L.importFiles([new File([head, pcm], 'Door test.wav', { type: 'audio/wav' })]); return 1;
+})()`); await b.sleep(800);
+await b.ev(`document.querySelector('#dw-hear .dw-htxt').click(), 1`); await b.sleep(600);
+const songs = await b.ev(`document.querySelectorAll('.dw-songs .dw-songrow').length`);
+check(songs >= 1, `Hear it: picks from your library (${songs} song)`);
+await b.ev(`document.querySelector('.dw-songs .dw-songrow').click(), 1`); await b.sleep(1200);
 const on = await b.ev(`document.getElementById('dw-hear').classList.contains('on')`);
 await b.ev(`location.hash = '#player', 1`); await b.sleep(400);
-check(on && !(await b.ev(`document.getElementById('dw-hear').classList.contains('on')`)), "Hear it plays, and stops on leaving the screen");
+check(on && !(await b.ev(`document.getElementById('dw-hear').classList.contains('on')`)), "the song plays, and stops on leaving the screen");
 b.close();
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

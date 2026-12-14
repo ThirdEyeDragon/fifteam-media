@@ -10,12 +10,15 @@ import { api } from "./social.js";
 import { openChat, talkedWith } from "./dms.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { openReport } from "./report.js";
+import { ringed, hasStory, addStory, openStories, loadStories, onStories } from "./stories.js";
 import { adminMode, adminBan } from "./admin.js";
 import { loadMeta, followersOf, followingOf, aboutOf, setupOf, setFollow, setAbout, votesOf, followState, setFollowRequest, canSee, prefsOf, dmState, requestDm, blocksOf, blocked, setBlock, postNotesOn, setPostNotes } from "./meta.js";
 
 const PHONE = /^[a-z0-9]{6,16}$/;
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const P = { phone: "", user: "", tab: "feed", editing: false, shown: 10, cards: new Map() };
+// (a story posted or gone: the ring round their picture brought up to date)
+onStories(() => { if (!P.editing) paint(); });
 
 export function openProfile({ by, user }) {
   P.phone = by && PHONE.test(by) ? by : api.findPhone(user);
@@ -25,6 +28,7 @@ export function openProfile({ by, user }) {
   paint();
   // the latest followers and abouts (and the feed, if it hasn't been read yet)
   Promise.all([loadMeta(20000), api.state.loadedAt ? null : api.ensureProfiles()]).then(paint, paint);
+  loadStories(30000).then(paint, () => {});
 }
 const nameNow = () => (P.phone && api.state.profiles[P.phone] && api.state.profiles[P.phone].name) || P.user || "Someone";
 function postsOf() {
@@ -80,9 +84,19 @@ function paint() {
   paintBackground();
   // who
   const head = h("div", "pf-head");
-  const av = api.avatarEl(92, self ? S.avatarUrl : "", name); api.showPicture(av, { by: P.phone, user: name, id: "" });
+  // their picture, ringed while they have a story up (tapped, it plays); yours has a + for adding to your story
+  const { el: ring, av } = ringed(P.phone, 88, self ? S.avatarUrl : "", name); api.showPicture(av, { by: P.phone, user: name, id: "" });
+  const avb = h("button", "pf-avbtn"); avb.type = "button"; avb.append(ring);
+  if (self) {
+    const plus = h("span", "pf-avplus"); plus.append(api.icon("i-plus")); plus.setAttribute("role", "button"); plus.setAttribute("aria-label", "Add to your story");
+    plus.onclick = (e) => { e.stopPropagation(); addStory(); };
+    avb.append(plus);
+    avb.setAttribute("aria-label", hasStory(S.me) ? "Your story" : "Add to your story");
+    avb.onclick = () => (hasStory(S.me) ? openStories([S.me]) : addStory());
+  } else if (hasStory(P.phone)) { avb.setAttribute("aria-label", `${name}'s story`); avb.onclick = () => openStories([P.phone]); }
+  else { avb.setAttribute("aria-label", name); avb.classList.add("still"); }
   const title = h("h3", "pf-name"); title.append(api.nameLine(name, P.phone));
-  head.append(av, title);
+  head.append(avb, title);
   if (P.phone && prefsOf(P.phone).priv) head.append(h("span", "pf-private", "Private account"));
   if (P.phone) {
     const fol = followersOf(P.phone).filter((x) => !api.hidden({ by: x })), ing = followingOf(P.phone);
@@ -101,7 +115,7 @@ function paint() {
       if (x.by === P.phone || (!x.by && x.user === name)) likes += from(x.likes);
     }
     const lk = h("div", "pf-likes"); lk.append(h("b", "", String(likes)), document.createTextNode(likes === 1 ? " like" : " likes"));
-    head.append(lk);
+    counts.append(lk);
   }
   // about me, and their setup (subs, amps, vehicle, their loudest)
   const about = P.phone ? aboutOf(P.phone) : "", setup = P.phone ? setupOf(P.phone) : null;

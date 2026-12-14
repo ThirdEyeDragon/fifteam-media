@@ -21,6 +21,7 @@ import { hookFetch, holdFor } from "./limiter.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { showMarket, marketOpen, loadMarket, renderMarket } from "./market.js";
 import { showEvents, eventsOpen, loadEvents, renderEvents } from "./events.js";
+import { storyTray, traySig, loadStories, onStories } from "./stories.js";
 import { hubOn, hubRead, hubWrite, hubFiles, startLive, live, hubViewsAdd } from "./hub.js";
 import { openReport } from "./report.js";
 import { adminMode, adminBan, adminDeletePost, adminDeleteComment } from "./admin.js";
@@ -50,7 +51,7 @@ async function config() {
   const c = await r.json();
   if (!c.hook || !c.key || !c.index) throw new Error("setup");
   // (the key is kept reversed in the file, so robots that search code for links don't pick it up)
-  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", events: c.events || "", accounts: c.accounts || "",
+  S.cfg = { base: `https://discord.com/api/v10/webhooks/${c.hook}/${atob(c.key).split("").reverse().join("")}`, index: c.index, dm: c.dm || "", meta: c.meta || "", presence: c.presence || "", mod: c.mod || "", links: c.links || "", market: c.market || "", events: c.events || "", stories: c.stories || "", accounts: c.accounts || "",
     // (#flood: the songs people load into their libraries, kept out of the main channel)
     flood: c.flood && c.flood.hook && c.flood.key ? `https://discord.com/api/v10/webhooks/${c.flood.hook}/${atob(c.flood.key).split("").reverse().join("")}` : "" };
   return S.cfg;
@@ -401,6 +402,12 @@ function newPostsPill(n) {
 }
 function renderInto(body) {
   if (S.tab === "rebass") { renderRebasses(body); return; }
+  // stories: yours first, then everyone with one up (read again at most once a minute)
+  if (S.name) {
+    loadStories(60000).catch(() => {});
+    const sig = traySig(), o = OLD.get("stories");
+    if (o && o._sig === sig) { OLD.delete("stories"); body.append(o); } else { const n = storyTray(); n._key = "stories"; n._sig = sig; body.append(n); }
+  }
   // you: your picture (your profile) and "what's on your mind", or first of all a username
   const youSig = [S.name, S.editingName ? 1 : 0, S.avatarUrl || "", canGoLive() ? 1 : 0].join("|");
   const kept = OLD.get("you");
@@ -2195,6 +2202,7 @@ export function shareBoxPost({ img, box, text }) {
   composer({ items: [{ k: "i", blob: img }], text, box });
 }
 export function initSocial() {
+  onStories(() => render());
   cachedFeed();           // (the profiles and posts from last time, at once: Messages and pages open without waiting)
   bus.on("view", (v) => { if (v === "social") refresh(); else { stopSong(); stopClip(); pauseVideos(); } });
   bus.on("music-playing", () => { stopSong(); stopClip(); if (!S.muted) setMuted(true); });

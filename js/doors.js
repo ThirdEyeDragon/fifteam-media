@@ -6,6 +6,7 @@
 // Kept on the phone (KEY). The numbers come from doormath.js; the speakers from speakers.js.
 import { $, toast, openSheet, closeSheet, soundOn, soundOff, fill } from "./ui.js";
 import { KINDS, allSpeakers, speaker, specLine, nameOf, saveMySpeaker, deleteMySpeaker, sizeName } from "./speakers.js";
+import { speakerSprite, surface, edge } from "./doorart.js";
 import { SHAPES, PRESETS, outline, shapeOf, problems, layout, freeSpot, totals, placeAll, levelAt, levelBehind, likeOf, fadesAt, BANDS } from "./doormath.js";
 
 const KEY = "fifteam-panels", UI = "fifteam-doorwalls";
@@ -58,7 +59,7 @@ export function mountDoors(el) {
   root = el; D = load(); save();
   el.replaceChildren();
   const tabs = h("div", "seg dw-tabs"); tabs.id = "dw-tabs";
-  for (const [k, t] of [["door", "Doors"], ["wall", "Stunt wall"], ["test", "Distance test"]]) { const b = btn(D.tab === k ? "on" : "", t, () => { if (D.tab === k) return; stopWalk(); stopHear(); D.tab = k; D.sel = -1; D.corners = false; save(); paint(); }); b.dataset.k = k; tabs.append(b); }
+  for (const [k, t] of [["door", "Doors"], ["wall", "Stunt wall"], ["test", "Distance test"]]) { const b = btn(D.tab === k ? "on" : "", t, () => { if (D.tab === k) return; stopHear(); D.tab = k; D.sel = -1; D.corners = false; save(); paint(); }); b.dataset.k = k; tabs.append(b); }
   const body = h("div", "dw-body"); body.id = "dw-body";
   el.append(tabs, body);
   paint();
@@ -209,9 +210,10 @@ function drawPanel() {
   const poly = shapeOf(p);
   // the sheet
   const path = new Path2D(); poly.forEach(([x, y], i) => (i ? path.lineTo(X(x), Y(y)) : path.moveTo(X(x), Y(y)))); path.closePath();
-  g.save(); g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 18; g.shadowOffsetY = 6; g.fillStyle = WOOD[p.finish || "mdf"][0]; g.fill(path); g.restore();
-  g.save(); g.clip(path); texture(g, p, X, Y, scale); g.restore();
-  g.lineWidth = Math.max(1.5, (p.t || 0.75) * scale * 0.5); g.strokeStyle = "rgba(0,0,0,0.35)"; g.stroke(path);
+  const fin = p.finish || "mdf";
+  g.save(); g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 22; g.shadowOffsetY = 8; g.fillStyle = WOOD[fin][1]; g.fill(path); g.restore();
+  g.save(); g.clip(path); g.drawImage(surface(fin, p.w * scale * dpr, p.h * scale * dpr, scale * dpr, p.id), X(0), Y(0), p.w * scale, p.h * scale); g.restore();
+  edge(g, path, fin, scale);
   // its size
   g.fillStyle = "rgba(200,205,240,0.7)"; g.font = "600 11px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText(inch(p.w), X(p.w / 2), PV.oy - 13);
@@ -222,82 +224,23 @@ function drawPanel() {
   // its corners, to drag
   if (D.corners) for (const [x, y] of outline(p)) { g.beginPath(); g.arc(X(x), Y(y), 9, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#7a4dff"; g.stroke(); }
 }
-// (seeded, so the grain doesn't move each time it's drawn)
-function rng(seedStr) { let s = 0; for (const c of seedStr) s = (s * 31 + c.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-function texture(g, p, X, Y, scale) {
-  const r = rng(p.id), [, dark] = WOOD[p.finish || "mdf"];
-  if (p.finish === "birch" || p.finish === "mdf") {
-    // grain: long faint lines across (birch), or fine fibres (MDF)
-    const lines = p.finish === "birch" ? 34 : 70;
-    for (let i = 0; i < lines; i++) {
-      const y = r() * p.h, amp = 0.4 + r() * 1.2, ph = r() * 6;
-      g.beginPath();
-      for (let x = -1; x <= p.w + 1; x += 1) { const yy = y + Math.sin(x / (6 + r() * 2) + ph) * amp * (p.finish === "birch" ? 1 : 0.2); x < 0 ? g.moveTo(X(x), Y(yy)) : g.lineTo(X(x), Y(yy)); }
-      g.strokeStyle = p.finish === "birch" ? `rgba(120,80,30,${0.08 + r() * 0.12})` : `rgba(90,60,25,${0.04 + r() * 0.06})`; g.lineWidth = p.finish === "birch" ? 1 + r() * 1.5 : 0.7; g.stroke();
-    }
-  } else {
-    // carpet: a fine speckle
-    const n = Math.min(4000, Math.round(p.w * p.h * 1.2));
-    for (let i = 0; i < n; i++) { g.fillStyle = r() > 0.5 ? "rgba(255,255,255,0.05)" : dark; g.fillRect(X(r() * p.w), Y(r() * p.h), 1.2, 1.2); }
-  }
-  // a soft light from the top left
-  const lg = g.createLinearGradient(X(0), Y(0), X(p.w), Y(p.h)); lg.addColorStop(0, "rgba(255,255,255,0.10)"); lg.addColorStop(1, "rgba(0,0,0,0.18)");
-  g.fillStyle = lg; g.fillRect(X(0), Y(0), p.w * scale, p.h * scale);
-}
-/** A speaker, from the front, to scale: its frame, surround, cone and cap (a tweeter's dome, bullet or horn). */
+/** A speaker, from the front, to scale (drawn once per kind and size, then kept), with its shadow on the sheet. */
 function drawSpeaker(g, s, cx, cy, k, sel, bad) {
-  const ring = (rx, ry, fill) => { g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
-  const isTw = s.kind === "tweeter" || s.kind === "horn";
-  let cxW = cx;
-  if (s.kind === "comp") cxW = cx - 1.4 * k;           // (the woofer left, its tweeter right)
-  const wrx = ((s.kind === "comp" ? s.w - 2.8 : s.w) / 2) * k, wry = (s.h / 2) * k;
+  const dpr = g.getTransform().a || 1, w = s.w * k, hh = s.h * k;
+  const img = speakerSprite(s, w * dpr, hh * dpr);
   g.save();
-  if (sel || bad) { g.beginPath(); g.ellipse(cx, cy, (s.w / 2) * k + 5, wry + 5, 0, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = bad ? "#ff5f7a" : (() => { const gr = g.createLinearGradient(cx - wrx, cy - wry, cx + wrx, cy + wry); gr.addColorStop(0, "#2f78ff"); gr.addColorStop(1, "#bb4dff"); return gr; })(); g.stroke(); }
-  g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 6; g.shadowOffsetY = 2;
-  if (s.tw === "horn") {
-    // a horn: its mouth, flaring to the driver's throat
-    const r0 = wrx, rr = r0 * 0.28;
-    g.beginPath(); g.roundRect ? g.roundRect(cx - r0, cy - r0, r0 * 2, r0 * 2, r0 * 0.35) : g.rect(cx - r0, cy - r0, r0 * 2, r0 * 2); g.fillStyle = "#1a1a20"; g.fill();
-    g.shadowColor = "transparent";
-    const hg = g.createRadialGradient(cx, cy, rr * 0.5, cx, cy, r0); hg.addColorStop(0, "#050507"); hg.addColorStop(1, "#34343e"); g.beginPath(); g.ellipse(cx, cy, r0 * 0.86, r0 * 0.86, 0, 0, 7); g.fillStyle = hg; g.fill();
-    ring(rr, rr, "#0a0a0c");
-    g.restore(); return;
-  }
-  if (isTw) {
-    const r0 = wrx;
-    ring(r0, r0, "#17171c"); g.shadowColor = "transparent";
-    ring(r0 * 0.78, r0 * 0.78, "#2b2b33");
-    if (s.tw === "dome") { const dg = g.createRadialGradient(cx - r0 * 0.2, cy - r0 * 0.25, 1, cx, cy, r0 * 0.6); dg.addColorStop(0, "#9a9aa8"); dg.addColorStop(1, "#1d1d24"); ring(r0 * 0.55, r0 * 0.55, dg); }
-    else {
-      const bg = g.createRadialGradient(cx, cy, 1, cx, cy, r0 * 0.7); bg.addColorStop(0, "#0d0d10"); bg.addColorStop(1, "#3a3a44"); ring(r0 * 0.66, r0 * 0.66, bg);
-      const pg = g.createRadialGradient(cx - r0 * 0.12, cy - r0 * 0.15, 1, cx, cy, r0 * 0.3); pg.addColorStop(0, "#f4f4f8"); pg.addColorStop(1, "#6d6d7a"); ring(r0 * 0.26, r0 * 0.26, pg);
-    }
-    g.restore(); return;
-  }
-  // a woofer: frame, bolt holes, surround, cone, cap
-  const wx = cxW, sx = wrx / Math.max(1e-6, (s.w / 2) * k);
-  g.beginPath(); g.ellipse(wx, cy, wrx, wry, 0, 0, Math.PI * 2); g.fillStyle = "#16161b"; g.fill();
-  g.shadowColor = "transparent";
-  const holes = s.oval ? 4 : 6;
-  for (let i = 0; i < holes; i++) { const a = (i / holes) * Math.PI * 2 + Math.PI / holes; g.beginPath(); g.arc(wx + Math.cos(a) * wrx * 0.9, cy + Math.sin(a) * wry * 0.9, Math.max(1, 0.12 * k), 0, 7); g.fillStyle = "#56565f"; g.fill(); }
-  g.beginPath(); g.ellipse(wx, cy, wrx * 0.83, wry * 0.83, 0, 0, Math.PI * 2); g.fillStyle = "#26262e"; g.fill();
-  const cg = g.createRadialGradient(wx - wrx * 0.15, cy - wry * 0.2, 2, wx, cy, Math.max(wrx, wry) * 0.75);
-  const pro = s.kind === "mid" || s.kind === "midbass";
-  cg.addColorStop(0, pro ? "#4a4a52" : "#3a3a42"); cg.addColorStop(1, "#0f0f13");
-  g.beginPath(); g.ellipse(wx, cy, wrx * 0.72, wry * 0.72, 0, 0, Math.PI * 2); g.fillStyle = cg; g.fill();
-  if (s.kind === "coax2" || s.kind === "coax3") {
-    // (its tweeter on a bridge across the middle)
-    g.strokeStyle = "#5c5c68"; g.lineWidth = Math.max(1.5, 0.25 * k); g.beginPath(); g.moveTo(wx - wrx * 0.55, cy); g.lineTo(wx + wrx * 0.55, cy); g.stroke();
-    const tr = Math.min(wrx, wry) * (s.kind === "coax3" ? 0.22 : 0.26), tg = g.createRadialGradient(wx - tr * 0.3, cy - tr * 0.3, 1, wx, cy, tr); tg.addColorStop(0, "#d9d9e3"); tg.addColorStop(1, "#4a4a55");
-    g.beginPath(); g.arc(wx, cy, tr, 0, 7); g.fillStyle = tg; g.fill();
-    if (s.kind === "coax3") { g.beginPath(); g.arc(wx + wrx * 0.42, cy - wry * 0.3, tr * 0.5, 0, 7); g.fillStyle = "#8d8d9a"; g.fill(); }
-  } else {
-    const cr = Math.min(wrx, wry) * 0.28, dg = g.createRadialGradient(wx - cr * 0.35, cy - cr * 0.4, 1, wx, cy, cr); dg.addColorStop(0, "#55555f"); dg.addColorStop(1, "#121216");
-    g.beginPath(); g.arc(wx, cy, cr, 0, 7); g.fillStyle = dg; g.fill();
-  }
-  if (s.kind === "comp") { const tx = cx + ((s.w / 2) * k) - 1.25 * k, r0 = 1.05 * k; ring(0, 0, "transparent"); g.beginPath(); g.arc(tx, cy, r0, 0, 7); g.fillStyle = "#17171c"; g.fill(); const dg = g.createRadialGradient(tx - r0 * 0.2, cy - r0 * 0.25, 1, tx, cy, r0 * 0.7); dg.addColorStop(0, "#9a9aa8"); dg.addColorStop(1, "#1d1d24"); g.beginPath(); g.arc(tx, cy, r0 * 0.6, 0, 7); g.fillStyle = dg; g.fill(); }
-  void sx;
+  g.shadowColor = "rgba(0,0,0,0.55)"; g.shadowBlur = Math.max(3, k * 0.5); g.shadowOffsetX = k * 0.08; g.shadowOffsetY = k * 0.16;
+  g.drawImage(img, cx - w / 2, cy - hh / 2, w, hh);
   g.restore();
+  if (sel || bad) {
+    g.save(); g.beginPath();
+    if (s.kind === "horn" || s.tw === "horn") g.roundRect(cx - w / 2 - 4, cy - hh / 2 - 4, w + 8, hh + 8, Math.min(w, hh) * 0.2);
+    else g.ellipse(cx, cy, w / 2 + 4, hh / 2 + 4, 0, 0, Math.PI * 2);
+    g.lineWidth = 2.5;
+    if (bad) g.strokeStyle = "#ff5f7a";
+    else { const gr = g.createLinearGradient(cx - w / 2, cy - hh / 2, cx + w / 2, cy + hh / 2); gr.addColorStop(0, "#2f78ff"); gr.addColorStop(1, "#bb4dff"); g.strokeStyle = gr; }
+    g.stroke(); g.restore();
+  }
 }
 function hookPanel(cv) {
   const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - PV.ox) / PV.scale, (e.clientY - r.top - PV.oy) / PV.scale]; };
@@ -436,7 +379,7 @@ function ownSpeaker(done) {
 }
 
 // ---------------------------------------------------------------------------------------------------- the distance test
-const T = { src: [], ref: null, heat: null, heatKey: "", walk: 0, raf: 0, last: 0, held: 0, hear: null };
+const T = { src: [], ref: null, heat: null, heatKey: "", hear: null };
 const doorsOf = () => D.panels.filter((p) => p.kind === "door"), wallsOf = () => D.panels.filter((p) => p.kind === "wall");
 function cfg() { const t = D.test; return { mode: t.mode, front: panelOf(t.front) || doorsOf()[0], rear: panelOf(t.rear) || doorsOf()[0], wall: panelOf(t.wall) || wallsOf()[0], power: t.power }; }
 function rated() { return T.src.reduce((a, o) => a + o.s.rms, 0); }
@@ -471,15 +414,14 @@ function paintTest(body) {
   body.append(top, stage);
   hookScene(cv);
 
-  // walking
+  // how far back (drag the slider, or yourself on the map)
   const walk = h("div", "dw-walk");
-  const closer = btn("btn dw-step", "Closer", null, "i-prev"), back = btn("btn primary dw-step", "Walk back", null, "i-next");
-  holdToWalk(closer, -1); holdToWalk(back, 1);
-  walk.append(closer, back);
   const dist = h("input", "dw-range"); dist.type = "range"; dist.min = "0"; dist.max = "1000"; dist.step = "1"; dist.id = "dw-dist"; dist.setAttribute("aria-label", "Distance");
   dist.oninput = () => { t.dist = fromSlider(+dist.value); update(); };
   dist.onchange = () => save();
-  body.append(walk, dist);
+  const ends = h("div", "dw-ends"); ends.append(h("span", "", "1 ft"), h("span", "", "1,000 ft"));
+  walk.append(dist, ends);
+  body.append(walk);
 
   // power
   const pw = h("div", "dw-sec");
@@ -493,9 +435,11 @@ function paintTest(body) {
   pw.append(ph, pr, pnote);
   body.append(pw);
 
-  const hear = btn("btn block dw-hear", "Hear it", () => (T.hear ? stopHear() : startHear()), "i-play"); hear.id = "dw-hear";
+  // hearing it: a song of yours
+  const hear = h("div", "dw-hear"); hear.id = "dw-hear";
   const fade = h("p", "dw-note dw-fade"); fade.id = "dw-fade";
   body.append(hear, fade);
+  paintHear();
   requestAnimationFrame(() => rebuild());
 }
 // (the distance slider: 1 ft to 1,000 ft, finer up close)
@@ -610,7 +554,7 @@ function drawScene() {
   // you
   const yx = X(0), yz = Z(m);
   g.setLineDash([4, 5]); g.strokeStyle = "rgba(255,255,255,0.6)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(yx, Z(0)); g.lineTo(yx, yz); g.stroke(); g.setLineDash([]);
-  const pulse = 9 + Math.sin(performance.now() / 180) * (T.walk ? 2 : 0);
+  const pulse = 9;
   g.beginPath(); g.arc(yx, yz, pulse + 5, 0, 7); g.fillStyle = "rgba(255,255,255,0.18)"; g.fill();
   const yg = g.createLinearGradient(yx - 9, yz - 9, yx + 9, yz + 9); yg.addColorStop(0, "#2f78ff"); yg.addColorStop(1, "#bb4dff");
   g.beginPath(); g.arc(yx, yz, 9, 0, 7); g.fillStyle = yg; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke();
@@ -630,55 +574,72 @@ function hookScene(cv) {
   const end = () => { if (y0 != null) { y0 = null; save(); } };
   cv.onpointerup = end; cv.onpointercancel = end;
 }
-function holdToWalk(b, dir) {
-  b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); startWalk(dir); };
-  const end = () => stopWalk();
-  b.onpointerup = end; b.onpointercancel = end; b.onlostpointercapture = end;
-  b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(dir); } };
+// hearing it: a song from your library, through the system's three bands, as loud (against 1 m away) and as dull
+// (the air) as it is where you stand
+function paintHear() {
+  const el = $("dw-hear"); if (!el) return;
+  el.replaceChildren();
+  const H = T.hear;
+  const play = btn("dw-hplay" + (H ? " on" : ""), "", () => (H ? stopHear() : pickSong()), H ? "i-pause" : "i-play");
+  play.setAttribute("aria-label", H ? "Stop" : "Play a song");
+  const txt = h("button", "dw-htxt"); txt.type = "button"; txt.onclick = () => pickSong();
+  if (H) txt.append(h("b", "", H.t.title || "Song"), h("small", "", H.t.artist || "Your library"));
+  else txt.append(h("b", "", "Hear it"), h("small", "", "Play a song from your library"));
+  el.append(play, txt);
+  if (H) { const ch = btn("chip", "Change", () => pickSong()); el.append(ch); }
+  el.classList.toggle("on", !!H);
 }
-function step(dir) { D.test.dist = Math.max(MIN_M, Math.min(MAX_M, D.test.dist + dir * 0.76)); save(); update(); }
-// (holding: a walk that speeds up the longer it's held, from a stroll to a run to a drive, so far away is reachable)
-function startWalk(dir) {
-  stopWalk();
-  T.walk = dir; T.held = performance.now(); T.last = T.held;
-  const tick = (now) => {
-    if (!T.walk) return;
-    const dt = Math.min(0.1, (now - T.last) / 1000), held = (now - T.held) / 1000; T.last = now;
-    const speed = 1.4 * (1 + Math.max(0, held - 0.6) * 1.6 + Math.max(0, held - 2.5) * 8);
-    D.test.dist = Math.max(MIN_M, Math.min(MAX_M, D.test.dist + T.walk * speed * dt));
-    update();
-    if ((T.walk > 0 && D.test.dist >= MAX_M) || (T.walk < 0 && D.test.dist <= MIN_M)) { stopWalk(); return; }
-    T.raf = requestAnimationFrame(tick);
-  };
-  T.raf = requestAnimationFrame(tick);
-}
-function stopWalk() { if (T.walk) { T.walk = 0; cancelAnimationFrame(T.raf); save(); drawScene(); } }
-
-// hearing it: pink noise through the system's three bands, as loud (relative to 1 m) and as dull (the air) as it is
-// where you stand
-function startHear() {
+async function pickSong() {
   if (!T.src.length) { toast("Add speakers first"); return; }
+  const { library } = await import("./library.js");
+  const songs = library.songs();
+  if (!songs.length) { toast("Add songs to your Library first"); return; }
+  let q = "";
+  openSheet((p) => {
+    p.classList.add("dw-songs");
+    p.append(h("h3", "", "Pick a song"));
+    const sw = h("div", "search"); sw.append(icon("i-search"));
+    const inp = h("input", "input"); inp.type = "search"; inp.placeholder = "Search"; inp.setAttribute("aria-label", "Search songs"); sw.append(inp);
+    const list = h("div", "dw-list");
+    const paint = () => {
+      list.replaceChildren();
+      const ql = q.toLowerCase();
+      for (const t of songs.filter((x) => !ql || `${x.title} ${x.artist || ""}`.toLowerCase().includes(ql)).slice(0, 200)) {
+        const r = btn("dw-spkrow dw-songrow", "", () => { closeSheet(); startHear(t); });
+        const tx = h("span", "dw-spkt"); tx.append(h("b", "", t.title), h("small", "", t.artist || ""));
+        r.append(icon("i-note"), tx); list.append(r);
+      }
+      if (!list.children.length) list.append(h("p", "status", "No matches"));
+    };
+    inp.oninput = () => { q = inp.value.trim(); paint(); };
+    p.append(sw, list); paint();
+  });
+}
+async function startHear(t) {
+  stopHear();
   const c = soundOn();
-  const n = c.sampleRate * 4, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
-  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-  for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926; }
-  const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-  const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 55;
+  const [{ blobFor }, { player }] = await Promise.all([import("./store.js"), import("./player.js")]);
+  let b;
+  try { b = await blobFor(t); } catch (e) { soundOff(); toast(e.message || "Couldn't open that song"); return; }
+  if (!b) { soundOff(); toast("Couldn't open that song"); return; }
+  if (player.playing) player.pause();
+  const a = new Audio(); a.loop = true; a.preload = "auto"; const url = URL.createObjectURL(b); a.src = url;
+  const src = c.createMediaElementSource(a);
   const lo = c.createBiquadFilter(); lo.type = "lowshelf"; lo.frequency.value = 220;
   const mid = c.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1000; mid.Q.value = 0.6;
   const hi = c.createBiquadFilter(); hi.type = "highshelf"; hi.frequency.value = 3500;
   const air = c.createBiquadFilter(); air.type = "lowpass"; air.frequency.value = 18000;
   const gain = c.createGain(); gain.gain.value = 0;
-  src.connect(hp).connect(lo).connect(mid).connect(hi).connect(air).connect(gain).connect(c.destination);
-  src.start();
-  T.hear = { c, src, lo, mid, hi, air, gain };
-  const b = $("dw-hear"); if (b) { b.classList.add("on"); b.replaceChildren(icon("i-pause"), "Stop"); }
+  src.connect(lo).connect(mid).connect(hi).connect(air).connect(gain).connect(c.destination);
+  T.hear = { c, a, url, src, lo, mid, hi, air, gain, t };
+  try { await a.play(); } catch { stopHear(); toast("Tap again to play"); return; }
+  paintHear();
   hearUpdate(levelBehind(T.src, D.test.dist));
 }
 function hearUpdate(L) {
   const H = T.hear; if (!H || !T.ref) return;
   const t = H.c.currentTime, rel = Math.max(-60, L.db - T.ref.db);
-  H.gain.gain.setTargetAtTime(0.5 * Math.pow(10, rel / 20), t, 0.05);
+  H.gain.gain.setTargetAtTime(0.9 * Math.pow(10, rel / 20), t, 0.05);
   const r = (i) => Math.max(-30, Math.min(12, L.bands[i] - T.ref.bands[i] - rel));
   H.lo.gain.setTargetAtTime(r(0), t, 0.05); H.mid.gain.setTargetAtTime(r(1) * 0.6, t, 0.05); H.hi.gain.setTargetAtTime(r(2), t, 0.05);
   H.air.frequency.setTargetAtTime(Math.max(2500, 18000 / (1 + D.test.dist / 90)), t, 0.05);
@@ -686,9 +647,10 @@ function hearUpdate(L) {
 function stopHear() {
   const H = T.hear; if (!H) return;
   T.hear = null;
-  try { H.gain.gain.setTargetAtTime(0, H.c.currentTime, 0.03); setTimeout(() => { try { H.src.stop(); } catch {} }, 150); } catch {}
+  try { H.gain.gain.setTargetAtTime(0, H.c.currentTime, 0.03); } catch {}
+  setTimeout(() => { try { H.a.pause(); H.src.disconnect(); } catch {} URL.revokeObjectURL(H.url); }, 150);
   soundOff();
-  const b = $("dw-hear"); if (b) { b.classList.remove("on"); b.replaceChildren(icon("i-play"), "Hear it"); }
+  paintHear();
 }
-/** Leaving the screen: the sound and the walk stop. */
-export function leaveDoors() { stopWalk(); stopHear(); }
+/** Leaving the screen: the sound stops. */
+export function leaveDoors() { stopHear(); }

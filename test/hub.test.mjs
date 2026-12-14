@@ -30,7 +30,7 @@ let nextId = 900000000000001000;
 const attach = (id, name, text) => { const url = `https://cdn.discordapp.com/attachments/1/${id}/${name}?ex=${Math.floor(Date.now() / 1000 + 86400).toString(16)}&is=0&hm=${Math.random().toString(16).slice(2)}`; files.set(`/attachments/1/${id}/${name}`, Buffer.from(text)); return { id: String(Math.random()).slice(2), filename: name, url }; };
 const store = (id, name, data) => msgs.set(id, { id, attachments: [attach(id, name, JSON.stringify(data))] });
 const read = (id) => { const a = msgs.get(id).attachments[0]; return JSON.parse(files.get(new URL(a.url).pathname).toString()); };
-const IDS = { index: "900000000000000001", dm: "900000000000000002", meta: "900000000000000003", presence: "900000000000000004", mod: "900000000000000005", links: "900000000000000006", market: "900000000000000007", accounts: "900000000000000008", events: "900000000000000009" };
+const IDS = { index: "900000000000000001", dm: "900000000000000002", meta: "900000000000000003", presence: "900000000000000004", mod: "900000000000000005", links: "900000000000000006", market: "900000000000000007", accounts: "900000000000000008", events: "900000000000000009", stories: "900000000000000012" };
 const alice = "alicephone1", ben = "benphone001";
 const cara = "caraphone01";
 const post1 = "900000000000000100", pic = "900000000000000200";
@@ -43,6 +43,10 @@ store(IDS.links, "links.json", { v: 1, links: {} });
 store(IDS.market, "market.json", { v: 1, items: [] });
 store(IDS.events, "events.json", { v: 1, items: [] });
 store(IDS.accounts, "accounts.json", { v: 1, a: {} });
+// (Stories: one from yesterday, its picture still up)
+const oldStory = "900000000000000400";
+store(IDS.stories, "stories.json", { v: 1, items: [{ id: oldStory, by: ben, user: "Ben", at: Date.now() - 26 * 3600e3, cap: "" }] });
+msgs.set(oldStory, { id: oldStory, attachments: [attach(oldStory, "story.jpg", "jpeg-bytes")] });
 msgs.set(post1, { id: post1, attachments: [attach(post1, "picture.jpg", "jpeg-bytes")] });
 msgs.set(pic, { id: pic, attachments: [attach(pic, "avatar.jpg", "jpeg")] });
 
@@ -177,6 +181,23 @@ try {
   const evNow = (await stores("events")).events.d.items[0] || {};
   console.log("event comments after a direct write:", (evNow.comments || []).map((c) => c.id).join(", "));
   check(evMerged && evNow.comments.some((c) => c.id === "cmtben0001") && evNow.comments.some((c) => c.id === "cmtold0001"), "Events: a comment written directly is merged in, nothing lost");
+
+  // Stories: a phone posts one; copied back; one written directly by an older copy is merged in; one over a day old
+  // is left out, and taken down (picture and all) on the half-hour
+  const stItem = { id: "900000000000000401", by: alice, user: "Alice", at: Date.now() - 60e3, cap: "Lot at 9" };
+  const sw0 = await stores("stories");
+  const sw = await put("stories", sw0.stories.v, { v: 1, items: [...(sw0.stories.d.items || []), stItem] });
+  console.log("stories write:", sw.status, "| copied back:", await until(() => (read(IDS.stories).items || []).some((x) => x.id === stItem.id), 6000));
+  check(sw.status === 200 && (read(IDS.stories).items || []).some((x) => x.cap === "Lot at 9"), "phones write Stories; copied back to the feed service");
+  { const d = read(IDS.stories); d.items.push({ id: "900000000000000402", by: cara, user: "Cara", at: Date.now() - 30e3, cap: "direct" }); store(IDS.stories, "stories.json", d); }
+  await api("/__scheduled?cron=*/30+*+*+*+*");
+  const stMerged = await until(async () => ((await stores("stories")).stories.d.items || []).some((x) => x.id === "900000000000000402"), 8000);
+  const stGone = await until(async () => !((await stores("stories")).stories.d.items || []).some((x) => x.id === oldStory) && !msgs.has(oldStory), 30000);
+  const stNow = (await stores("stories")).stories.d.items || [];
+  console.log("stories now:", stNow.map((x) => x.cap || x.id).join(", "), "| yesterday's picture:", msgs.has(oldStory) ? "still there" : "deleted");
+  check(stMerged && stNow.some((x) => x.id === stItem.id), "Stories: one written directly is merged in, nothing lost");
+  if (!stGone) console.log("worker said:", out.split(/\r?\n/).filter((l) => /stories|file links|scheduled|rror/i.test(l)).slice(-12).join(" / "));
+  check(stGone, "a story over a day old: out of the store, its picture deleted");
 
   // the live connection, and notifications
   const ws = new WebSocket(WK.replace("http", "ws") + "/v1/live"), heard = [];
