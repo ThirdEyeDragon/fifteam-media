@@ -221,7 +221,7 @@ export function openListing(id) {
     const seller = h("button", "dm-row mk-seller");
     const name = api.nameOf({ by: x.by, user: x.user });
     const av = api.avatarEl(44, "", name); api.showPicture(av, { by: x.by, user: name, id: "" });
-    const mid = h("span", "dm-mid"); mid.append(api.nameLine(name, x.by), h("small", "", "Seller · tap to see their page"));
+    const mid = h("span", "dm-mid"); mid.append(api.nameLine(name, x.by), h("small", "", "Seller"));
     seller.append(av, mid); seller.onclick = () => openProfile({ by: x.by, user: x.user });
     p.append(seller);
     // what you can do

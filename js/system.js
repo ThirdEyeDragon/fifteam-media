@@ -546,7 +546,7 @@ function chooser(label, items, get, set) {
  * regulator, each battery's voltages, and every kind of bank for reference. */
 function chargeCard() {
   const C = R.charge, cd = h("div", "card sec sy-card sy-charge");
-  const hd = h("div", "sy-ch"); hd.append(h("b", "", "Charging and voltages"), h("small", "", "What to set the alternator to, so every battery charges right"));
+  const hd = h("div", "sy-ch"); hd.append(h("b", "", "Charging and voltages"));
   cd.append(hd);
   const tiles = h("div", "sy-tiles");
   const tl = (k, v, n, cls = "") => { const t = h("div", "bx-tile " + cls); t.append(h("small", "", k), h("b", "", v)); if (n) t.append(h("span", "", n)); tiles.append(t); };
@@ -633,7 +633,7 @@ function paint() {
   if (R.bankAh) tl(`${R.bankName} bank`, `${R.bankAh} Ah`, R.deficit > 0 ? `full power for about ${R.minutes < 1 ? "<1" : Math.round(R.minutes)} min (music: much longer)` : "the alternator keeps up");
   for (const s of R.subs) tl(`Mono amp ${s.amp + 1}`, `${s.load} Ω`, `${s.k} sub${s.k > 1 ? "s" : ""}, about ${Math.round(s.P).toLocaleString()} W`, s.under ? "bad" : "");
   sum.append(h("div", "sy-ch", ""), tiles);
-  sum.firstChild.append(h("b", "", "Your system, worked out"), h("small", "", "Tap anything in the diagram for exactly how it's wired"));
+  sum.firstChild.append(h("b", "", "Your system"));
   for (const w of R.warn) sum.append(h("p", "bx-warn sy-warn", w));
   for (const t of R.tips) sum.append(h("p", "status sy-tip", t));
   root.append(sum, chargeCard());
@@ -751,7 +751,7 @@ function light() {
 function paintInfo() {
   const box = $("sy-info"); if (!box) return;
   box.replaceChildren();
-  if (!sel) { box.append(h("p", "status", "Tap a part (the battery, a bus bar, an amp, the head unit…) or any wire.")); return; }
+  if (!sel) { box.append(h("p", "status", "Tap a part or wire")); return; }
   if (sel.wire) {
     const w = Lay.wires.find((x) => x.id === sel.wire); if (!w || !w.p) return;
     box.append(h("b", "sy-it", w.label));

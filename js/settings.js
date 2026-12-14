@@ -44,7 +44,7 @@ export function openSettings() {
     // radio mode: the phone on its side becomes a car stereo's screen
     const rdSec = el(`<div class="set-sec">
       <div class="set-head"><svg><use href="#i-disc"/></svg>Radio mode</div>
-      <label class="switch"><span class="txt">When the phone is flipped utilize radio mode</span><input type="checkbox" id="set-radio"></label>
+      <label class="switch"><span class="txt">Turn on when flipped</span><input type="checkbox" id="set-radio"></label>
     </div>`);
     p.append(rdSec);
     const rdBox = rdSec.querySelector("#set-radio"); rdBox.checked = radioEnabled();
@@ -84,7 +84,7 @@ export function openSettings() {
           row.append(nm, un); bx.append(row);
         }
       }
-      $("set-priv-why").textContent = pr.priv ? "only followers you accept can see your page" : "";
+      $("set-priv-why").textContent = "";
     };
     paintPv();
     loadMeta(15000).then(paintPv, () => {});
@@ -162,7 +162,7 @@ export function openSettings() {
     </div>`);
     const fl = pmSec.querySelector(".pm-feats");
     for (const [i, t] of FEATURES) { const li = el(`<li><span class="pm-fi"><svg><use href="#${i}"/></svg></span><span><b></b></span></li>`); li.querySelector("b").textContent = t; fl.append(li); }
-    pmSec.querySelector(".status").textContent = premiumNow() ? "everything's unlocked, thank you"
+    pmSec.querySelector(".status").textContent = premiumNow() ? ""
       : `${leftThisHour()} of ${LIMIT} rebasses left (every ${LIMIT_HOURS} hours), ${downloadsLeft()} of ${DL_LIMIT} downloads this hour`;
     if (!premiumNow()) { const b = el(`<button class="btn primary block" id="set-unlock">Get Premium</button>`); b.onclick = () => openPremium(""); pmSec.append(b); }
     p.append(pmSec);
@@ -172,8 +172,8 @@ export function openSettings() {
       <div class="set-head"><svg><use href="#i-heart"/></svg>Supporter<span class="pill ${supporterNow() ? "on" : ""}">${supporterNow() ? "Yours" : premiumNow() ? `$${SUP_UPGRADE} upgrade` : `$${SUP_PRICE} once`}</span></div>
       <span class="status"></span>
     </div>`);
-    supSec.querySelector(".status").textContent = supporterNow() ? "thank you, ask for subs and features on the request page"
-      : "everything in Premium, the request page and the Supporter tag";
+    supSec.querySelector(".status").textContent = supporterNow() ? ""
+      : "Premium, the request page and the Supporter tag";
     const sb = el(`<button class="btn ${supporterNow() ? "primary" : ""} block" id="set-sup"></button>`);
     sb.textContent = supporterNow() ? "Open the request page" : premiumNow() ? `Upgrade to Supporter ($${SUP_UPGRADE})` : "Become a Supporter";
     sb.onclick = () => (supporterNow() ? openRequests() : openSupporter());

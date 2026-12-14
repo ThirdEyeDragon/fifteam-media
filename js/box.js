@@ -385,9 +385,9 @@ function paintBracing() {
   const el = $("bx-brace-info"); if (!el || !res) return;
   const b = res.L.bracing;
   el.textContent = b.mode === "off"
-    ? `The longest unsupported panel span is ${cutLen(b.span)}; at ${st.power} W this wood is good for about ${cutLen(b.Lmax)}.${b.span > b.Lmax ? " Brace it, or the panels flex and you lose output." : " No bracing needed."}`
-    : b.count ? `${b.count} dowel${b.count > 1 ? "s" : ""} (${cutLen(2 * b.r)} round), so no panel spans more than about ${cutLen(b.Lmax)} unsupported${b.dropped ? `; ${b.dropped} had nowhere clear to go` : ""}. Their room is taken out of the volume.`
-    : `No panel spans more than ${cutLen(b.Lmax)}: no bracing needed.`;
+    ? `Longest span ${cutLen(b.span)} · ${cutLen(b.Lmax)} max at ${st.power} W${b.span > b.Lmax ? " · brace it" : ""}`
+    : b.count ? `${b.count} dowel${b.count > 1 ? "s" : ""} (${cutLen(2 * b.r)} round) · max span ${cutLen(b.Lmax)}${b.dropped ? ` · ${b.dropped} didn't fit` : ""}`
+    : `Max span ${cutLen(b.Lmax)} · no bracing needed`;
 }
 
 // ---------------------------------------------------------------------------------------------------- the 3D view
@@ -491,7 +491,7 @@ function paintResults() {
   const wl = $("bx-warn"); wl.replaceChildren();
   for (const w of W) { const r = h("div", "bx-w bad"); r.append(icon("i-warn"), h("span", "", w)); wl.append(r); }
   for (const w of ok) { const r = h("div", "bx-w"); r.append(icon("i-info"), h("span", "", w)); wl.append(r); }
-  if (!W.length) { const r = h("div", "bx-w good"); r.append(icon("i-check"), h("span", "", "It all fits and it's within the sub's limits.")); wl.prepend(r); }
+  if (!W.length) { const r = h("div", "bx-w good"); r.append(icon("i-check"), h("span", "", "Fits, within the sub's limits")); wl.prepend(r); }
   paintChart();
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -553,7 +553,7 @@ function paintChart() {
     g.fillStyle = "rgba(255,255,255,0.6)"; g.fillRect(X(sim.f[i]), pt, 1, H - pt - pb);
     for (const s of series) { g.fillStyle = s.col === "grad" ? "#bb4dff" : s.col; g.beginPath(); g.arc(X(sim.f[i]), Y(s.y[i]), 3.5, 0, 7); g.fill(); }
     ro.textContent = `${sim.f[i].toFixed(1)} Hz · ` + series.map((s) => `${s.name}: ${s.y[i].toFixed(dec)} ${unitTxt}`).join(" · ");
-  } else ro.textContent = k === "spl" ? `At 1 m, ${st.power} W${st.cab ? ", with cabin gain" : ""}. Dashed: the most it can play before the cone hits Xmax.` : k === "x" ? `Each cone's travel (peak) at ${st.power} W.` : k === "vel" ? "Peak air speed in the port. Under 17 m/s: quiet; over 30: it chuffs." : k === "z" ? "What the amp sees from each sub (voice coil as specified)." : "How late each frequency arrives. Under about 20 ms sounds tight.";
+  } else ro.textContent = k === "spl" ? `1 m · ${st.power} W${st.cab ? " · cabin gain" : ""} · dashed: Xmax limit` : k === "x" ? `Peak, per cone · ${st.power} W` : k === "vel" ? "Peak · under 17 m/s quiet, over 30 chuffs" : k === "z" ? "Per sub" : "Under 20 ms sounds tight";
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
 
@@ -756,8 +756,8 @@ function paintLayers() {
   document.querySelectorAll("#bx-layers .chip").forEach((c) => c.classList.toggle("on", +c.dataset.k === st.layers));
   const i = $("bx-layers-n"); if (i && document.activeElement !== i) i.value = st.layers;
   const el = $("bx-layers-info"); if (!el) return;
-  const bp = st.type.startsWith("bp"), n = st.count, thick = cutLen(st.layers * st.t);
-  el.textContent = `${bp ? `The divider${styleOf() === "hall" ? "s" : ""} the subs mount on` : `The front the sub${n > 1 ? "s" : ""} mount${n > 1 ? "" : "s"} on`}: ${st.layers > 1 ? `${st.layers} layers glued together, ${thick}` : `one layer, ${thick}`}. More layers: stiffer, less flex at high power (and a little less air inside).`;
+  el.textContent = st.layers > 1 ? `${cutLen(st.layers * st.t)} total` : "";
+  el.hidden = st.layers <= 1;
 }
 /** Premium's locks: on the 4th and 6th-order buttons and the bandpass quick builds (gone once it's unlocked). */
 function paintLocks() {
@@ -819,7 +819,7 @@ function buildScreen(root) {
   const stage = h("div", "bx-stage");
   const cv = h("canvas", "bx-gl"); cv.id = "bx-gl"; cv.setAttribute("aria-label", "The box in 3D: drag to turn it, pinch to zoom, double-tap to reset");
   const ov = h("canvas", "bx-ov");
-  const hint = h("div", "bx-hint", "Drag to turn · pinch to zoom · double-tap to reset");
+  const hint = h("div", "bx-hint"); hint.hidden = true;
   const note = h("div", "bx-3dnote"); note.id = "bx-3d-note";
   stage.append(cv, ov, note, hint);
   // (the box in the camera's picture, at its real size: in the car, in the room)
@@ -892,10 +892,10 @@ function buildScreen(root) {
       field("drv.sd", "Sd (cone area)", "area", { swap: true }), field("drv.xmax", "Xmax (one way)", "mm"), field("drv.pe", "Power rating", "w")),
     h("small", "status bx-drvnote", ""),
     (() => { const c = h("div", "stack-sm bx-check"); c.id = "bx-drv-check"; return c; })(),
-    h("span", "label", "For fitting it in"),
+    h("span", "label", "Fitment"),
     grid(3, field("drv.cutout", "Cutout", "len"), field("drv.depth", "Mounting depth", "len"), field("drv.disp", "Displacement", "vol", { zero: true })),
     grid(2, field("power", "Amp power (total RMS)", "w", { on: () => {} }), field("drv.size", "Size (frame)", "len")),
-    (() => { const q = sw("Square sub", "like kicker L7s", st.drv.shape === "sq", (on) => { st.drv.shape = on ? "sq" : "round"; paintAll(); }); q.querySelector("input").id = "bx-square"; return q; })(),
+    (() => { const q = sw("Square sub", "", st.drv.shape === "sq", (on) => { st.drv.shape = on ? "sq" : "round"; paintAll(); }); q.querySelector("input").id = "bx-square"; return q; })(),
     (() => { const q = sw("Inverted (magnet out)", "", st.invert, (on) => { st.invert = on; if (!st.fixed) { compute(); reshape(); } paintAll(); }); q.querySelector("input").id = "bx-invert"; q.id = "bx-invert-row"; return q; })(),
     (() => {
       const r = h("div", "stack-sm"); r.id = "bx-subat-row";
@@ -969,12 +969,12 @@ function buildScreen(root) {
   un.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.units = b.dataset.k; paintAll(); };
   const shp = seg("bx-shape", [["rect", "Box"], ["wedge", "Wedge (sloped back)"]], st.shape);
   shp.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.shape = b.dataset.k; if (st.shape === "wedge" && st.dt >= st.d) st.dt = st.d * 0.65; paintAll(); };
-  const fixedSw = sw("I have exact measurements", "keeps your sizes, the volume comes from them", st.fixed, (on) => { st.fixed = on; paintAll(); });
+  const fixedSw = sw("I have exact measurements", "", st.fixed, (on) => { st.fixed = on; paintAll(); });
   fixedSw.querySelector("input").id = "bx-fixed";
   const solveRow = h("div", "stack-sm"); solveRow.id = "bx-solve-row";
   const solve = seg("bx-solve", [["w", "Width"], ["h", "Height"], ["d", "Depth"]], st.solve);
   solve.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.solve = b.dataset.k; paintAll(); };
-  solveRow.append(h("span", "label", "Size it to the volume by changing the"), solve);
+  solveRow.append(h("span", "label", "Size to volume by"), solve);
   const ro = (k) => () => !st.fixed && st.solve === k;
   const dims = grid(3, field("w", "Width", "len", { ro: ro("w") }), field("h", "Height", "len", { ro: ro("h") }), field("d", "Depth", "len", { ro: ro("d") }),
     field("dt", "Depth at top", "len", { hide: () => st.shape !== "wedge" }));
@@ -990,7 +990,7 @@ function buildScreen(root) {
   lIn.onchange = () => { const n = parseInt(lIn.value, 10); if (n >= 1 && n <= 12) setLayers(n); else lIn.value = st.layers; };
   const lRow = h("div", "row bx-layers-row"); lRow.append(lChips, h("span", "", "or"), lIn);
   const lInfo = h("small", "status"); lInfo.id = "bx-layers-info";
-  layersRow.append(h("span", "label", "Baffle (where the subs sit)"), lRow, lInfo);
+  layersRow.append(h("span", "label", "Baffle"), lRow, lInfo);
   const splitRow = h("div", "stack-sm"); splitRow.id = "bx-split-row";
   const split = h("input"); split.type = "range"; split.min = 10; split.max = 90; split.step = 1; split.id = "bx-split";
   split.oninput = () => { st.split = +split.value / 100; schedule(); };
@@ -1020,9 +1020,9 @@ function buildScreen(root) {
   braceKind.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; st.braceKind = b.dataset.k; paintAll(); };
   const portBraceSw = sw("Brace the port", "", st.portBrace !== false, (on) => { st.portBrace = on; if (!st.fixed) { compute(); sizePorts(true); reshape(); } paintAll(); });
   portBraceSw.querySelector("input").id = "bx-portbrace";
-  const roundSw = sw("Round the port's bends", "45° strips in the bends", st.round, (on) => { st.round = on; paintAll(); });
+  const roundSw = sw("Round the port's bends", "", st.round, (on) => { st.round = on; paintAll(); });
   roundSw.querySelector("input").id = "bx-round";
-  sM.append(un, shp, fixedSw, solveRow, dims, h("span", "label", "The space you have (optional: 0 is no limit)"), space, gapF, h("span", "label", "Wood thickness"), thick, grid(2, field("t", "Wood", "len"), field("brace", "Other bracing (volume)", "vol", { zero: true })), layersRow,
+  sM.append(un, shp, fixedSw, solveRow, dims, h("span", "label", "Space (0 = no limit)"), space, gapF, h("span", "label", "Wood thickness"), thick, grid(2, field("t", "Wood", "len"), field("brace", "Other bracing (volume)", "vol", { zero: true })), layersRow,
     h("span", "label", "Bracing"), brace, h("span", "label", "Brace with"), braceKind, braceInfo, portBraceSw, roundSw, splitRow, h("span", "label", "Finish (for the 3D view)"), fin, paintRow);
   root.append(sM);
 
@@ -1035,7 +1035,7 @@ function buildScreen(root) {
     kind.onclick = (e) => { const b = e.target.closest("button"); if (!b || b.dataset.k === st[key].kind) return; st[key].kind = b.dataset.k; st[key].autoRound = false; compute(); sizePorts(true); const moved = reshape(); if (M.misfits(res.L)) toast(b.dataset.k === "round" ? "A round port that long can't fit straight here: a slot port can bend" : "The port still doesn't fit: see the notes under How it plays", 4000); else if (moved) toast("Box re-shaped so the port fits"); paintAll(); };
     const slot = grid(2, field(key + ".w", "Slot width", "len")); slot.classList.add("bx-pslot");
     const round = grid(2, field(key + ".dia", "Diameter (inside)", "len"), field(key + ".n", "How many", "n", { min: 1, max: 8 })); round.classList.add("bx-pround");
-    const auto = sw("Length from the tuning", "off: type the length yourself", st[key].auto, (on) => { st[key].auto = on; schedule(); });
+    const auto = sw("Length from the tuning", "", st[key].auto, (on) => { st[key].auto = on; schedule(); });
     auto.querySelector("input").classList.add("bx-pauto");
     const len = grid(2, field(key + ".len", "Length (with the wood)", "len", { ro: () => st[key].auto }));
     // (a ported box: where the port opens, out of the front, back, top or a side, and where on it)
@@ -1157,7 +1157,7 @@ function buildScreen(root) {
 
   cv.addEventListener("pointerdown", () => hint.classList.add("gone"), { once: true });
   view = boxView(cv, ov);
-  if (!view.webgl) hint.textContent = "Drag to turn · pinch to zoom (simple view: this phone has no 3D graphics)";
+  if (!view.webgl) { hint.textContent = "Simple view (no 3D on this phone)"; hint.hidden = false; }
 }
 
 // ---------------------------------------------------------------------------------------------------- the list of real subs
@@ -1217,10 +1217,10 @@ function openSubList() {
         r.onclick = () => { closeSheet(); applySub(s); };
         list.append(r);
       }
-      if (!found.length) list.append(h("p", "status", "No subs match. Try another word, or type your sub's numbers in yourself."));
+      if (!found.length) list.append(h("p", "status", "No subs match"));
     };
     search.oninput = () => { q = search.value; paint(); };
-    p.append(search, brands, list, h("p", "status bx-subsrc", "Numbers as their makers publish them (or the speaker databases that collect them). Missing ones are filled with typical values for the size, and the app says which."));
+    p.append(search, brands, list);
     paint();
   });
 }

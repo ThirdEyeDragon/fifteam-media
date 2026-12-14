@@ -82,7 +82,6 @@ function paintInstall(done) {
     step("Open it from your home screen and sign in or create your account.");
     card.append(steps);
   }
-  card.append(h("p", "gate-foot", "Your account works on every phone you sign in on."));
   box.replaceChildren(card);
 }
 /** In a browser tab: only how to install it. True if the app can go on (it's the installed app). */
@@ -106,7 +105,7 @@ export async function nameGate() {
   return new Promise((done) => {
     const box = screen("gate-name");
     const card = h("form", "acct-card gate-card");
-    card.append(mark(), h("h2", "acct-title", "What should we call you?"), h("p", "acct-sub", "Pick a username. It's how people see you in FifTeam Media: on your posts, comments and messages. You can change it later."));
+    card.append(mark(), h("h2", "acct-title", "What should we call you?"), h("p", "acct-sub", "You can change it later."));
     const inp = h("input", "input"); inp.maxLength = 24; inp.placeholder = "Username"; inp.setAttribute("aria-label", "Username"); inp.autocomplete = "off"; inp.autocapitalize = "off"; inp.required = true;
     const err = h("p", "acct-err", ""), go = h("button", "btn primary block", "Continue"); go.type = "submit";
     card.append(inp, err, go);

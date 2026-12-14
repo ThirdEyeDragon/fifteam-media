@@ -63,7 +63,7 @@ export function activityChanged() {
 const what = (p) => p.text ? `“${p.text.length > 40 ? p.text.slice(0, 40) + "…" : p.text}”` : p.song ? p.song.title : p.video ? "your video" : p.image ? "your picture" : "your post";
 function paintList(box, list, read) {
   box.replaceChildren();
-  if (!list.length) { box.append(h("p", "status", "Nothing yet. When people like or comment on your posts, it shows up here.")); return; }
+  if (!list.length) { box.append(h("p", "status", "Nothing yet")); return; }
   for (const it of list.slice(0, 100)) {
     if (it.kind === "freq") {
       const row = h("div", "dm-row act-row act-req" + (isNew(it, read) ? " unread" : ""));

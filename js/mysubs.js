@@ -121,7 +121,7 @@ export function openBuilder(editing, onSave) {
       follow(); refreshPh();
     }));
     row("Voice coils", pick(COILS.map((c) => [c, c]), () => m.coils, (k) => { m.coils = k; }));
-    const sqr = h("label", "switch"); const sqt = h("span", "txt", "Square"); sqt.append(h("small", "", "frame, cone and cutout")); const sqi = h("input"); sqi.type = "checkbox"; sqi.checked = !!m.sq; sqi.onchange = () => { m.sq = sqi.checked; redraw(); };
+    const sqr = h("label", "switch"); const sqt = h("span", "txt", "Square"); const sqi = h("input"); sqi.type = "checkbox"; sqi.checked = !!m.sq; sqi.onchange = () => { m.sq = sqi.checked; redraw(); };
     sqr.append(sqt, sqi); p.append(sqr);
     const typ = () => typicalFor(m.size);
     const fRms = num("Power (RMS)", "rms", "W", { min: 50, max: 20000, need: true }), fFs = num("Fs", "fs", "Hz", { min: 10, max: 120, need: true }), fX = num("Xmax (one way)", "xmax", "mm", { min: 3, max: 80, need: true });
@@ -129,7 +129,7 @@ export function openBuilder(editing, onSave) {
     const g1 = h("div", "bx-grid"); g1.append(fRms, fFs, fX, fQ, fV); p.append(g1);
     const xHint = h("small", "status mb-note", ""); p.append(xHint);
     hints.push(() => { xHint.textContent = m.auto.includes("xmax") ? `Xmax follows the power until you type your own` : ""; xHint.hidden = !xHint.textContent; });
-    p.append(h("small", "status mb-note", "leave Qts and Vas empty if you don't have them, typical ones for the size get used"));
+    p.append(h("small", "status mb-note", "Qts and Vas optional"));
     row("Magnets stacked", pick([1, 2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => m.look.slugs, (k) => { m.look.slugs = k; refreshPh(); }, "slugs"), "slugs");
     row("Spiders", pick([1, 2, 3, 4].map((n) => [n, String(n)]), () => m.look.spiders, (k) => { m.look.spiders = k; refreshPh(); }, "spiders"), "spiders");
     row("Surround", pick(LOOK_OPTIONS.surround, () => m.look.surround, (k) => { m.look.surround = k; }, "surround"), "surround");

@@ -200,7 +200,7 @@ function paintList() {
   if (!list.length) {
     if (E.focus) return;
     const e = h("div", "mk-empty ev-empty");
-    e.append(h("b", "", E.loading && !E.items.length ? "Loading…" : E.mine ? "You haven't posted a meet yet" : "No meets coming up"), h("p", "status", E.mine ? "Tap Post to put one up." : "Tap Post to put one up."));
+    e.append(h("b", "", E.loading && !E.items.length ? "Loading…" : E.mine ? "You haven't posted a meet yet" : "No meets coming up"));
     el.append(e);
     return;
   }
@@ -255,7 +255,7 @@ function locSheet() {
   openSheet((p) => {
     p.append(h("h3", "", "Your location"));
     const me = here();
-    p.append(h("p", "status", me ? `Distances are measured from ${me.place || "your rough location"}.` : "Set your location to see how far away each meet is."));
+    if (me && me.place) p.append(h("p", "status", me.place));
     const b = h("button", "btn primary block"); b.type = "button"; b.append(me ? "Update my location" : "Use my location");
     b.onclick = async () => { b.disabled = true; try { await market.locate(); toast("Location set"); closeSheet(); renderEvents(); } catch (e) { toast(e.message, 3500); b.disabled = false; } };
     p.append(b);
@@ -281,7 +281,7 @@ async function openMap() {
   const el = $("ev-map"); if (!el) return;
   el.replaceChildren(h("p", "status ev-mapwait", "Loading the map…"));
   let ml;
-  try { ml = await mapLib(); } catch { if (el.isConnected) el.replaceChildren(h("p", "status ev-mapwait", "The map couldn't load. Check your connection and try again.")); return; }
+  try { ml = await mapLib(); } catch { if (el.isConnected) el.replaceChildren(h("p", "status ev-mapwait", "The map couldn't load")); return; }
   if (!el.isConnected || E.view !== "map") return;
   el.replaceChildren();
   try {
@@ -446,11 +446,11 @@ function postSheet() {
     };
     paintPic();
     const title = h("input", "input ev-in-title"); title.maxLength = 80; title.placeholder = "Name of the meet"; title.setAttribute("aria-label", "Name of the meet");
-    const desc = h("textarea", "input so-compose ev-in-desc"); desc.rows = 4; desc.maxLength = 1500; desc.placeholder = "What's happening: who it's for, what to bring, rules"; desc.setAttribute("aria-label", "Description");
+    const desc = h("textarea", "input so-compose ev-in-desc"); desc.rows = 4; desc.maxLength = 1500; desc.placeholder = "Details"; desc.setAttribute("aria-label", "Description");
     // where: typed, then found on the map and picked
     const where = h("div", "ev-where");
     const wrow = h("form", "ev-wrow");
-    const loc = h("input", "input ev-in-place"); loc.maxLength = 120; loc.placeholder = "Address or place (e.g. 123 Main St, Toledo, OH)"; loc.setAttribute("aria-label", "Address or place"); loc.enterKeyHint = "search";
+    const loc = h("input", "input ev-in-place"); loc.maxLength = 120; loc.placeholder = "Address or place"; loc.setAttribute("aria-label", "Address or place"); loc.enterKeyHint = "search";
     const find = h("button", "btn small", "Find"); find.type = "submit";
     wrow.append(loc, find);
     const picks = h("div", "ev-picks");

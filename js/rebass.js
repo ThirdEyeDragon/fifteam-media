@@ -141,7 +141,7 @@ function buildIntroBox() {
   const pitch = slider("rb-my-pitch", "Pitch", -12, 12, 1, t.pitch, (x) => (x === 0 ? "Normal" : `${x > 0 ? "+" : ""}${x} semitone${Math.abs(x) === 1 ? "" : "s"}`));
   const row = h("div", "row wrap"), hear = h("button", "btn small", "Hear it"), del = h("button", "btn small", "Delete"); hear.type = del.type = "button";
   row.append(hear, del);
-  mine.append(rec, st, slow.w, pitch.w, row, h("small", "status", "plays before your rebassed songs when intro is on"));
+  mine.append(rec, st, slow.w, pitch.w, row);
   box.append(seg, mine);
   sw.after(box);
   // which intro

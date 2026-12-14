@@ -659,7 +659,7 @@ function renderRebasses(body) {
 function rbHead() {
   const head = h("div", "card so-rbhead"); head._key = "rbhead"; head._sig = S.rbSort;
   const t = h("div", "so-rbtitle"); t.append((() => { const s = h("span", "so-rbico"); s.append(icon("i-bass")); return s; })(), h("div", "", null));
-  t.lastChild.append(h("b", "", "Community Rebass"), h("small", "", "Every rebassed song people have posted, in one place"));
+  t.lastChild.append(h("b", "", "Community Rebass"));
   const sort = h("div", "chips so-rbsort");
   for (const [k, label] of [["new", "Newest"], ["top", "Top this week"], ["liked", "Most liked"]]) {
     const c = h("button", "chip" + (S.rbSort === k ? " on" : ""), label); c.dataset.k = k;
@@ -1910,7 +1910,7 @@ function pickMusic(done, back) {
   const list = library.all().filter((t) => (t.kind || "song") !== "tone").sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
   openSheet((p) => {
     p.append(h("h3", "", "Add music"));
-    if (!list.length) { p.append(h("p", "status", "Your library has no songs yet. Add some on the Library tab.")); const b = h("button", "btn block", "Back"); b.onclick = back; p.append(b); return; }
+    if (!list.length) { p.append(h("p", "status", "No songs in your library yet")); const b = h("button", "btn block", "Back"); b.onclick = back; p.append(b); return; }
     const q = h("input", "input"); q.type = "search"; q.placeholder = "Search your songs"; q.setAttribute("aria-label", "Search your songs");
     const ul = h("ul", "list so-mlist");
     const fill = () => {
@@ -1985,7 +1985,7 @@ function pickRebass(done) {
   const list = library.all().filter((t) => t.kind === "rebass").sort((a, b) => (b.added || 0) - (a.added || 0));
   openSheet((p) => {
     p.append(h("h3", "", "Choose a rebass"));
-    if (!list.length) { p.append(h("p", "status", "no rebasses yet, make one in rebass and add it to your library")); return; }
+    if (!list.length) { p.append(h("p", "status", "No rebasses yet")); return; }
     const ul = h("ul", "list"); p.append(ul);
     for (const t of list) {
       const li = h("li", "item"), th = h("div", "thumb");
