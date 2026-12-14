@@ -121,7 +121,7 @@
           <div class="art-glow" id="art-glow"></div>
           <div class="art" id="art"><img id="art-img" alt=""><div class="art-sheen" id="art-sheen"></div></div>
         </div>
-        <div class="np-meta"><h1 id="np-title">Nothing playing</h1><p id="np-artist">Add songs in your library to start</p><p class="np-q" id="np-q" hidden></p></div>
+        <div class="np-meta"><h1 id="np-title">Nothing playing</h1><p id="np-artist">Pick a song from your library</p><p class="np-q" id="np-q" hidden></p></div>
         <div class="scrub">
           <input type="range" id="np-seek" min="0" max="1000" value="0" aria-label="Position in song">
           <div class="times"><span id="np-cur">0:00</span><span id="np-dur">0:00</span></div>
@@ -165,7 +165,7 @@
         <div class="empty" id="lib-empty" hidden>
           <div class="big"><svg><use href="#i-lib"/></svg></div>
           <h3 id="lib-empty-h">Bring your music in</h3>
-          <p id="lib-empty-p">Pick songs from your phone. They are copied into FifTeam Media, so they are here every time you open it, even offline.</p>
+          <p id="lib-empty-p">Songs from your phone, kept here. Offline too.</p>
           <div class="row wrap" style="justify-content:center">
             <button class="btn primary" id="lib-add-2"><svg><use href="#i-plus"/></svg>Choose songs</button>
             <button class="btn" id="lib-add-dir"><svg><use href="#i-folder"/></svg>A whole folder</button>
@@ -328,9 +328,9 @@
         <div><h2>Tones</h2></div>
         <div class="card sec">
           <div class="sec-head"><span class="sec-ico"><svg><use href="#i-tone"/></svg></span><div class="sec-t"><b>Tone</b></div></div>
-          <div class="freq"><span class="num" id="tg-num">40.0</span><span class="unit">Hz</span><div class="note" id="tg-note">E1 −14¢</div></div>
+          <div class="freq"><span class="num" id="tg-num">40.0</span><span class="unit">Hz</span></div>
           <input type="range" id="tg-freq" min="0" max="1000" step="1" value="372" aria-label="Frequency">
-          <div class="scale"><span>1 Hz</span><span>10</span><span>100</span><span>1k</span><span>20k Hz</span></div>
+          <div class="scale"><span>1 Hz</span><span>10</span><span>100</span><span>1000</span><span>20000 Hz</span></div>
           <div class="nudge" id="tg-nudge">
             <button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.1">−0.1</button>
             <button data-d="0.1">+0.1</button><button data-d="1">+1</button><button data-d="10">+10</button>
@@ -339,7 +339,7 @@
             <button class="chip" data-f="20">20</button><button class="chip" data-f="25">25</button><button class="chip" data-f="30">30</button>
             <button class="chip" data-f="35">35</button><button class="chip on" data-f="40">40</button><button class="chip" data-f="50">50</button>
             <button class="chip" data-f="60">60</button><button class="chip" data-f="80">80</button><button class="chip" data-f="100">100</button>
-            <button class="chip" data-f="1000">1k</button>
+            <button class="chip" data-f="1000">1000</button>
           </div>
           <canvas class="scope" id="tg-scope"></canvas>
           <button class="play-big" id="tg-play" style="align-self:center" aria-label="Play tone"><svg><use href="#i-play"/></svg></button>

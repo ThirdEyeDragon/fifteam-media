@@ -2196,7 +2196,7 @@ html.cbx-on .toast { z-index: 2200; }
 .dw-swatch { width: 12px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
 /* (the sheet, to scale, on the screen itself: no box around it) */
 .dw-stage { margin: 0 -4px; }
-.dw-canvas, .dw-scene { display: block; width: 100%; touch-action: none; }
+.dw-canvas { display: block; width: 100%; touch-action: none; }
 .dw-selbar { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 6px 4px 6px 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .dw-selbar .icon-btn { flex: none; width: 40px; height: 40px; color: var(--muted); }
 .dw-selbar .icon-btn svg { width: 20px; height: 20px; }
@@ -2236,19 +2236,12 @@ html.cbx-on .toast { z-index: 2200; }
 .dw-select { appearance: none; -webkit-appearance: none; background: none; border: 0; color: var(--ink); font-weight: 600; text-align: right; padding: 6px 18px 6px 6px; cursor: pointer; max-width: 60%;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 6px center, right 1px center; background-size: 5px 5px; background-repeat: no-repeat; }
 .dw-select option { background: #120c36; }
-.dw-test { position: relative; margin: 0 -4px; border-radius: var(--r-lg); overflow: hidden; background: #0a0c2a; }
-.dw-read { padding: 4px 0 0; }
 .dw-db { display: flex; align-items: baseline; gap: 6px; }
 .dw-dbn { font: 700 56px/1 var(--font-head); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .dw-dbu { font: 600 16px/1 var(--font-head); color: var(--muted); }
 .dw-db.hot .dw-dbn { background: linear-gradient(90deg, #ff9a6b, #ff4f87); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dw-like { font-weight: 600; font-size: 14.5px; margin-top: 6px; }
 .dw-where { color: var(--muted); font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.dw-bands { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: rgba(7, 8, 24, 0.6); }
-.dw-band { display: grid; grid-template-columns: 52px 1fr 34px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
-.dw-band b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-.dw-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
-.dw-bar i { display: block; height: 100%; background: var(--grad); border-radius: 3px; transition: width 0.12s linear; }
 .dw-walk { display: flex; flex-direction: column; gap: 4px; }
 .dw-range { width: 100%; }
 .dw-ends { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -2606,12 +2599,124 @@ h2 { font: 700 26px/1.1 var(--font-head); letter-spacing: -0.03em; }
 .lyr-ln.gone { top: calc(50% - 4.6em); transform: translateY(-50%) scale(0.7); opacity: 0; }
 .lyr-ln.next { top: calc(50% + 2.4em); transform: translateY(-50%) scale(0.78); opacity: 0.4; }
 .lyr-ln.enter { top: calc(50% + 4.6em); transform: translateY(-50%) scale(0.7); opacity: 0; }
-/* a word fills from its first letter to its last over the time it's sung: white over the unsung grey, a soft edge between */
+/* a word fills from its first letter to its last over the time it's sung, white over the unsung grey, a soft edge
+   between. As its moment comes it lifts and brightens with a small overshoot, then settles back into the line as it ends;
+   the words still to come sit a hair lower, so the line reads as moving forward. A guess is softer, with a dotted line. */
 .lyr-w { --p: 0; display: inline-block; color: transparent; -webkit-background-clip: text; background-clip: text; padding-bottom: 0.06em;
-  background-image: linear-gradient(90deg, #fff calc(var(--p) * 116% - 16%), rgba(255, 255, 255, 0.34) calc(var(--p) * 116%)); }
-.lyr-ln.now .lyr-w { animation: lyr-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--k) * 38ms); }
+  background-image: linear-gradient(90deg, #fff calc(var(--p) * 116% - 16%), rgba(255, 255, 255, 0.34) calc(var(--p) * 116%));
+  transform: translateY(0.07em); transform-origin: 50% 80%;
+  transition: transform 0.42s cubic-bezier(0.34, 1.5, 0.64, 1), filter 0.5s ease-out; }
+.lyr-w.sing { transform: translateY(-0.05em) scale(1.07); filter: drop-shadow(0 0 0.32em rgba(255, 255, 255, 0.38)); }
+.lyr-w.sung { transform: none; filter: none; transition-duration: 0.6s, 0.7s; transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1), ease-out; }
+.lyr-w.unsure { background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.86) calc(var(--p) * 116% - 16%), rgba(255, 255, 255, 0.3) calc(var(--p) * 116%));
+  border-bottom: 1px dotted rgba(255, 255, 255, 0.32); }
+.lyr-w.unsure.sing { filter: none; }
+.lyr-ln.next .lyr-w, .lyr-ln.past .lyr-w { transform: none; filter: none; }
+/* a line arriving: its words rise into place one after another, out of a slight blur */
+.lyr-ln.now .lyr-w { animation: lyr-in 0.62s cubic-bezier(0.22, 1.2, 0.36, 1) both; animation-delay: calc(var(--k) * 42ms); }
 .lyr-ln.now.settled .lyr-w { animation: none; }
-@keyframes lyr-in { from { opacity: 0; transform: translateY(0.42em); } to { opacity: 1; transform: none; } }
+@keyframes lyr-in { from { opacity: 0; transform: translateY(0.6em) scale(0.9); filter: blur(5px); } 60% { filter: blur(0); } to { opacity: 1; } }
 .lyr-note { position: absolute; left: 0; right: 0; bottom: 13%; text-align: center; color: rgba(255, 255, 255, 0.78); font: 600 11px/1 var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
-@media (prefers-reduced-motion: reduce) { .lyr-ln, #view-player .art { transition: none; } .lyr-ln.now .lyr-w { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lyr-ln, #view-player .art, .lyr-w { transition: none; } .lyr-ln.now .lyr-w { animation: none; } .lyr-w, .lyr-w.sing { transform: none; filter: none; } }
+
+/* ---------------------------------------------------------------------------- distance test (2.91)
+   A measurement view, not a picture of a car: the reading big and plain (dB SPL, what it's like, where you are), the
+   level-against-distance plot under it on its own dark panel, and the three bands as a meter bridge across its foot.
+   The build is picked above in one line; the basis of every number is said once, small, at the bottom. */
+.dt-head { display: flex; flex-direction: column; gap: 8px; }
+.dt-which { display: flex; gap: 8px; }
+.dt-sel { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 42px; padding: 0 4px 0 12px; border-radius: var(--r-c, 10px); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; }
+.dt-sel .dw-select { max-width: 72%; font-size: 14px; }
+.dt-panel { border-radius: var(--r-s, 14px); background: #0a0b20; border: 1px solid var(--line); overflow: hidden; }
+.dt-read { display: flex; flex-direction: column; gap: 8px; padding: 16px 16px 4px; }
+.dt-read .dw-db { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.dt-read .dw-dbn { font: 600 60px/0.9 var(--font-head); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; transition: color 0.25s; }
+.dt-read .dw-dbu { font: 500 14px/1 var(--font-head); color: var(--muted); letter-spacing: 0.01em; }
+.dt-read .dw-db.hot .dw-dbn { color: #ff8fa6; background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+.dt-side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.dt-side .dw-like { font-weight: 600; font-size: 13.5px; margin: 0; }
+.dt-side .dw-where { font-size: 12.5px; margin: 0; color: var(--dim); }
+.dt-graph { display: block; width: 100%; cursor: ew-resize; }
+.dt-bands { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.dt-band { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: end; column-gap: 10px; padding: 12px 14px; }
+.dt-band + .dt-band { border-left: 1px solid var(--line); }
+.dt-band b { grid-row: 1; grid-column: 2; font: 600 20px/1 var(--font-head); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.dt-bn { grid-row: 2; grid-column: 2; color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+.dt-meter { grid-row: 1 / span 2; grid-column: 1; width: 4px; height: 38px; border-radius: 2px; background: rgba(255, 255, 255, 0.06); overflow: hidden; display: flex; align-items: flex-end; }
+.dt-meter i { display: block; width: 100%; height: 100%; background: var(--c); transform-origin: 50% 100%; transform: scaleY(0); transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.dw-ends { margin-top: 2px; }
+.dt-basis { margin: 4px 0 0; color: var(--dim); font-size: 11.5px; line-height: 1.45; text-align: center; }
+@media (min-width: 720px) { .dt-read .dw-dbn { font-size: 76px; } }
+@media (prefers-reduced-motion: reduce) { .dt-meter i, .dt-read .dw-dbn { transition: none; } }
+
+/* ---------------------------------------------------------------------------- a post's media in its own tab (2.91)
+   Black, edge to edge; each picture or video a full screen, swiped up through; the media at its own shape, never cut.
+   Who and what along the foot over a soft shade, the actions down the right side, a close at the top. The comments
+   open in the usual sheet over it. */
+body.solo #app { visibility: hidden; }
+body.solo { background: #000; }
+.sv { position: fixed; inset: 0; z-index: 18; background: #000; color: #fff; overflow: hidden; }
+.sv-feed { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.sv-feed::-webkit-scrollbar { display: none; }
+.sv-item { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; overflow: hidden; }
+.sv-item > img, .sv-item > video { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; opacity: 0; transform: scale(0.985); transition: opacity 0.45s ease-out, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sv-item > img, .sv-item > video { width: 100%; height: 100%; }
+.sv-item.in > img, .sv-item.in > video { opacity: 1; transform: none; }
+.sv-err { color: rgba(255, 255, 255, 0.7); font-size: 14px; }
+.sv-tap { position: absolute; inset: 0; z-index: 1; }
+.sv-big { position: absolute; z-index: 2; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); pointer-events: none; opacity: 0; transform: scale(1.15); transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sv-big svg { width: 30px; height: 30px; margin-left: 3px; }
+.sv-item.paused .sv-big { opacity: 1; transform: none; }
+.sv-vbar { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px calc(env(safe-area-inset-bottom, 0px) + 2px) 12px; }
+.sv-seek { flex: 1; height: 22px; }
+.sv-seek::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(90deg, #fff, #fff) 0 / var(--p) 100% no-repeat, rgba(255, 255, 255, 0.25); }
+.sv-seek::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4.5px; background: #fff; box-shadow: none; }
+.sv-seek::-moz-range-track { height: 3px; background: rgba(255, 255, 255, 0.25); }
+.sv-seek::-moz-range-progress { height: 3px; background: #fff; }
+.sv-snd { width: 40px; height: 40px; display: grid; place-items: center; color: #fff; }
+.sv-snd svg { width: 22px; height: 22px; }
+.sv-close { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, 0.32); }
+.sv-close svg { width: 22px; height: 22px; }
+.sv-count { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 22px); right: 16px; font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.sv-info { position: absolute; z-index: 4; left: 0; right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); padding: 40px 16px 0; pointer-events: none; }
+.sv::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 220px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); pointer-events: none; }
+.sv-info > * { pointer-events: auto; }
+.sv-who { display: flex; align-items: center; gap: 10px; }
+.sv-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sv-name b, .sv-name .so-nm { font-weight: 600; font-size: 15px; }
+.sv-name small { color: rgba(255, 255, 255, 0.7); font-size: 12px; }
+.sv-text { margin: 10px 0 0; font-size: 14.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.sv-text.open { -webkit-line-clamp: unset; line-clamp: unset; max-height: 40vh; overflow-y: auto; }
+.sv-info .so-music { margin-top: 10px; }
+.sv-rail { position: absolute; z-index: 5; right: 6px; bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); display: flex; flex-direction: column; gap: 14px; }
+.sv-act { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.sv-act svg { width: 30px; height: 30px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); transition: transform 0.12s; }
+.sv-act:active svg { transform: scale(0.88); }
+.sv-like.on svg { color: #ff4f87; }
+.sv-like.pop svg { animation: sv-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes sv-pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.22); } 100% { transform: none; } }
+.sv-n:empty { display: none; }
+.sv-spin { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.18); border-top-color: #fff; animation: sv-spin 0.8s linear infinite; }
+@keyframes sv-spin { to { transform: rotate(360deg); } }
+.sv-gone { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.sv-gone b { font: 600 18px/1.3 var(--font-head); }
+@media (min-width: 720px) { .sv-info { left: 50%; transform: translateX(-50%); width: min(560px, 60vw); right: auto; } .sv-rail { right: max(16px, calc(50% - 360px)); } }
+@media (prefers-reduced-motion: reduce) { .sv-item > img, .sv-item > video { transition: none; opacity: 1; transform: none; } .sv-like.pop svg { animation: none; } }
+
+/* ---------------------------------------------------------------------------- tags, trending, saved (2.91)
+   A tag reads as part of the sentence: the same weight, the signal blue, no box. Trending is a row of tags with how many
+   posts each has; a tag's page and Saved are the post list under a plain heading. */
+.tag { display: inline; padding: 0; border: 0; background: none; color: #8fb4ff; font: inherit; font-weight: 600; line-height: inherit; cursor: pointer; }
+.tag:active { color: #fff; }
+.so-trend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 14px; }
+.so-tchip { display: inline-flex; align-items: baseline; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink); font-size: 13.5px; transition: border-color 0.15s, background 0.15s; }
+.so-tchip b { font-weight: 600; color: #a9c4ff; }
+.so-tchip small { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.so-tchip:active { background: var(--s-2, rgba(255,255,255,.055)); }
+.so-tagmark { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); color: #a9c4ff; font: 600 19px/1 var(--font-head); }
+.so-tagmark svg { width: 19px; height: 19px; }
+.so-taghead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.so-taghead h3 { margin: 0; }
+.so-taghead small { color: var(--dim); font-variant-numeric: tabular-nums; }
+.so-tagpanel .so-post { padding-left: 0; padding-right: 0; }

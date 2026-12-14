@@ -36,27 +36,27 @@ export class Hearing {
   }
   /** The speed it's taken to be sung at (0 while it's still working it out). */
   get speed() { return this.k; }
-  async hear(at, k) {
+  async hear(at, k, prev = []) {
     const a = Math.round(at * SR), span = Math.round(N_SAMPLES * k);
-    const r = await this.w.window(speedUp(this.pcm.subarray(a, Math.min(this.pcm.length, a + span)), k), this.lang);
+    const r = await this.w.window(speedUp(this.pcm.subarray(a, Math.min(this.pcm.length, a + span)), k), this.lang, prev);
     const map = (t) => at + t * k;
     return {
       k, lp: r.lp ?? -9, quiet: r.quiet, lang: r.lang,
-      segs: r.segs.map((s) => ({ t0: map(s.t0), t1: map(s.t1), text: s.text, words: s.words.map((x) => ({ w: x.w, t0: map(x.t0), t1: map(x.t1) })) })),
+      segs: r.segs.map((s) => ({ t0: map(s.t0), t1: map(s.t1), text: s.text, ids: s.ids, words: s.words.map((x) => ({ w: x.w, t0: map(x.t0), t1: map(x.t1), c: x.c ?? 1 })) })),
       next: at + Math.max(1, r.next * k),
     };
   }
   /** What's sung from `at` on (up to about 30 s of it, longer for a slowed one). A stretch is heard at most twice, and
    * only while the speed's still being worked out; once it is, once: a phone has to hear faster than the song plays. */
-  async at(at) {
+  async at(at, prev = []) {
     const score = (r) => (r.quiet ? r.lp - 1 : r.lp) + (r.segs.length ? 0 : -0.5);
-    let best = await this.hear(at, this.k || this.first());
+    let best = await this.hear(at, this.k || this.first(), prev);
     this.tried.set(best.k, this.tried.get(best.k) + 1);
     // (a phone that can only just keep up hears each stretch once, at the speed that's done best so far)
     if (!this.k && !this.hurry && (best.quiet || best.lp < SURE)) {
       // (the other speed least tried so far: a slowed song finds its speed within a stretch or two)
       const k2 = SPEEDS.filter((k) => k !== best.k).sort((x, y) => this.tried.get(x) - this.tried.get(y) || PREFER.indexOf(x) - PREFER.indexOf(y))[0];
-      const r = await this.hear(at, k2);
+      const r = await this.hear(at, k2, prev);
       this.tried.set(k2, this.tried.get(k2) + 1);
       if (score(r) > score(best)) best = r;
     }

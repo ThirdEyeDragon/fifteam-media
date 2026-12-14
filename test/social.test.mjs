@@ -1201,16 +1201,61 @@ try {
     const pid = "900000000000000777";
     msgs.set(pid, { id: pid, content: "**Eve**", attachments: [attach(pid, "picture.jpg", readFileSync(avPng), "image/png")] });
     const k = msgs.get(INDEX).attachments[0].url.split("?")[0], d = JSON.parse(cdn.get(k).bytes.toString());
-    d.posts.unshift({ id: pid, at: Date.now(), user: "Eve", text: "Pic time", image: true, by: "", likes: [], comments: [] });
+    d.posts.unshift({ id: pid, at: Date.now(), user: "Eve", text: "Pic time #SundayMeet", image: true, by: "", likes: [], comments: [] });
     msgs.set(INDEX, { id: INDEX, content: "FifTeam Social feed", attachments: [attach(INDEX, "feed.json", Buffer.from(JSON.stringify(d)), "application/json")] });
   }
   await sleep(5200);
   await ev(`import('./js/social.js').then((m) => m.api.ensureProfiles(true)).then((x) => import('./js/social.js')).then((m) => { m.api.render(); return 1; })`);
   await until(`!!document.querySelector('#so-body img.so-img.in')`, 8000, "the new picture post");
-  await ev(`document.querySelector('#so-body img.so-img').click(), 1`);
-  await until(`!!document.querySelector('#viewer img') && document.querySelector('#viewer img').naturalWidth > 0`, 8000, "a picture full screen");
-  console.log("a feed picture, tapped:", await ev(`document.querySelector('#viewer .viewer-foot').textContent`));
-  await ev(`document.getElementById('viewer').click(), 1`); await sleep(300);
+  // (a new tab is asked for straight from the tap: recorded here, then that address opened in this tab)
+  await ev(`(window.__opened = [], window.__open0 = window.open, window.open = (u, t) => { window.__opened.push({ u, t }); return {}; }, 1)`);
+  await ev(`document.querySelector('#so-body img.so-img').click(), 1`); await sleep(700);
+  const op1 = JSON.parse(await ev(`JSON.stringify(window.__opened)`));
+  console.log("a feed picture, tapped: a new tab at", op1.map((o) => `${o.u.replace(/^.*#/, "#")} (${o.t})`).join(", ") || "nothing");
+  check(op1.length === 1 && op1[0].t === "_blank" && op1[0].u.endsWith("#see/900000000000000777/0") && !(await ev(`!!document.getElementById('viewer')`)), "a picture in a post: opens in a new tab of its own");
+  await ev(`location.hash = '#see/900000000000000777/0', 1`);
+  await until(`!!document.querySelector('#solo .sv-item img') && document.querySelector('#solo .sv-item img').naturalWidth > 0`, 8000, "the picture in its own tab");
+  const solo1 = JSON.parse(await ev(`JSON.stringify({ info: document.querySelector('#solo .sv-info').textContent, app: getComputedStyle(document.getElementById('app')).visibility, acts: document.querySelectorAll('#solo .sv-rail .sv-act').length, fit: getComputedStyle(document.querySelector('#solo .sv-item img')).objectFit, title: document.title })`));
+  console.log("its own tab:", JSON.stringify(solo1));
+  check(/Eve/.test(solo1.info) && /Pic time/.test(solo1.info) && solo1.app === "hidden" && solo1.acts === 3 && solo1.fit === "contain", "its own tab: the picture alone, whole, who posted it and what they said, like, comments and share");
+  await ev(`document.querySelector('#solo .sv-like').click(), 1`);
+  for (let i = 0; i < 40 && !(feedNow().find((x) => x.id === "900000000000000777") || { likes: [] }).likes.length; i++) await sleep(200);
+  check((feedNow().find((x) => x.id === "900000000000000777") || { likes: [] }).likes.length === 1 && (await ev(`document.querySelector('#solo .sv-like').classList.contains('on') && document.querySelector('#solo .sv-like .sv-n').textContent === '1'`)), "liked from there: saved to the feed, and counted");
+  await ev(`document.querySelector('#solo .sv-close').click(), 1`); await sleep(600);
+  check(!(await ev(`!!document.getElementById('solo')`)) && (await ev(`location.hash`)) === "#social" && (await ev(`getComputedStyle(document.getElementById('app')).visibility`)) === "visible", "closed: the app, at Social");
+  await ev(`location.hash = '#see/900000000000099999/0', 1`);
+  await until(`!!document.querySelector('#solo .sv-gone')`, 8000, "a post that isn't there");
+  check(/isn't available|deleted/.test(await ev(`document.querySelector('#solo .sv-gone').textContent`)), "a link to a post that's gone: says so, with a way into the app");
+  await ev(`location.hash = '#social', 1`); await sleep(500);
+  // #tags: tapped, every post with it; trending from the feed itself; a post saved on this phone
+  {
+    const card = `[...document.querySelectorAll('#so-body .so-post')].find((c) => c.dataset.id === '900000000000000777')`;
+    await until(`!!${card} && !!${card}.querySelector('.so-text .tag')`, 8000, "the tag in the post");
+    const tagText = await ev(`${card}.querySelector('.so-text .tag').textContent`);
+    await ev(`${card}.querySelector('.so-text .tag').click(), 1`); await sleep(1000);
+    const tagPage = JSON.parse(await ev(`JSON.stringify({ head: (document.querySelector('#sheet-panel .so-taghead') || {}).textContent || '', posts: document.querySelectorAll('#sheet-panel .so-post').length })`));
+    console.log("a tag, tapped:", tagText, JSON.stringify(tagPage));
+    check(tagText === "#SundayMeet" && /#SundayMeet/.test(tagPage.head) && /1 post/.test(tagPage.head) && tagPage.posts === 1, "a #tag in a post: tapped, the posts with it");
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+    const tr = JSON.parse(await ev(`import('./js/social.js').then((m) => JSON.stringify({ tags: m.api.tagsOf('Big #Bass day #bass #SUBS a#no &#39; ##x'), tr: m.api.trending() }))`));
+    console.log("tags read:", JSON.stringify(tr.tags), "| trending:", JSON.stringify(tr.tr));
+    check(JSON.stringify(tr.tags) === '["bass","subs"]' && tr.tr.some((x) => x.tag === "sundaymeet" && x.posts === 1), "tags read from the words (each once, any case), and trending worked out from the feed");
+    await ev(`document.getElementById('btn-find').click(), 1`); await sleep(900);
+    const find = JSON.parse(await ev(`JSON.stringify({ trend: [...document.querySelectorAll('#sheet-panel .so-tchip b')].map((b) => b.textContent), head: [...document.querySelectorAll('#sheet-panel .so-fhead')].map((x) => x.textContent) })`));
+    await ev(`(() => { const i = document.querySelector('#sheet-panel .so-findbox input'); i.value = '#sunday'; i.dispatchEvent(new Event('input')); return 1; })()`); await sleep(400);
+    const tagRows = await ev(`[...document.querySelectorAll('#sheet-panel .so-tagrow .so-fname')].map((x) => x.textContent).join(',')`);
+    console.log("search:", JSON.stringify(find), "| '#sunday':", tagRows);
+    check(find.trend.includes("#sundaymeet") && find.head[0] === "Trending" && tagRows === "#sundaymeet", "search: what's trending first, and tags found by typing #");
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+    await ev(`${card}.querySelector('.so-more').click(), 1`); await sleep(500);
+    await ev(`document.querySelector('#sheet-panel .so-saveitem').click(), 1`); await sleep(500);
+    await ev(`document.getElementById('btn-find').click(), 1`); await sleep(800);
+    await ev(`document.querySelector('#sheet-panel .so-savedrow').click(), 1`); await sleep(900);
+    const saved = JSON.parse(await ev(`JSON.stringify({ head: (document.querySelector('#sheet-panel .so-taghead') || {}).textContent || '', ids: [...document.querySelectorAll('#sheet-panel .so-post')].map((c) => c.dataset.id), kept: localStorage.getItem('fifteam-saved') })`));
+    console.log("saved:", JSON.stringify(saved));
+    check(/Saved/.test(saved.head) && saved.ids.join() === "900000000000000777" && /900000000000000777/.test(saved.kept), "a post saved from its menu: under Saved, kept on this phone only");
+    await ev(`import('./js/ui.js').then((u) => (u.closeSheet(), 1))`); await sleep(400);
+  }
 
   // on her own post, Alice can delete someone else's comment (asked first)
   {
@@ -1285,20 +1330,25 @@ try {
   await until(`${c3}.querySelectorAll('.so-col .so-cell').length === 3 && !${c3}.querySelector('.so-cell.so-wait')`, 8000, "the collage");
   await ev(`${c3}.scrollIntoView({ block: 'start' }), 1`); await sleep(300);
   await shot("d23_collage");
-  await ev(`${c3}.querySelectorAll('.so-cell')[1].click(), 1`); await sleep(800);
-  const feed3 = await ev(`JSON.stringify({ panel: document.querySelector('#sheet-panel').classList.contains('pm-panel'), imgs: document.querySelectorAll('#sheet-panel .pm-img').length, vids: document.querySelectorAll('#sheet-panel .pm-vid').length, loaded: [...document.querySelectorAll('#sheet-panel .pm-img')].every(i => i.naturalWidth > 0) })`);
-  console.log("the post's own feed:", feed3);
-  check(JSON.parse(feed3).panel && JSON.parse(feed3).imgs === 2 && JSON.parse(feed3).vids === 1, "a tap opens the post's own feed of all three");
-  await shot("d24_post_feed");
-  await ev(`document.querySelectorAll('#sheet-panel .pm-img')[0].click(), 1`);
-  await until(`!!document.querySelector('#viewer .viewer-strip') && document.querySelectorAll('#viewer .viewer-slide').length === 3`, 6000, "full screen, all three");
-  await sleep(500);
-  const c1 = await ev(`document.querySelector('#viewer .viewer-count').textContent`);
-  await ev(`(() => { const s = document.querySelector('#viewer .viewer-strip'); s.scrollLeft = s.clientWidth * 2; return 1; })()`); await sleep(700);
-  const c2 = await ev(`document.querySelector('#viewer .viewer-count').textContent`);
-  const vplay = await ev(`(() => { const v = document.querySelector('#viewer .viewer-slide:last-child video'); return !!v && !v.paused; })()`);
-  console.log("full screen:", c1, "→ swiped:", c2, "| the video plays when it's on screen:", vplay);
-  check(c1 === "1 / 3" && c2 === "3 / 3", "full screen, swiping from one to the next");
+  await ev(`(window.__opened = [], ${c3}.querySelectorAll('.so-cell')[1].click(), 1)`); await sleep(800);
+  const op3 = JSON.parse(await ev(`JSON.stringify(window.__opened)`));
+  check(op3.length === 1 && op3[0].u.endsWith(`#see/${e3.id}/1`), `a tap on the second of three: its own tab, at the second (${op3.map((o) => o.u.replace(/^.*#/, "#")).join(", ")})`);
+  await ev(`location.hash = ${JSON.stringify(`#see/${e3.id}/1`)}, 1`);
+  await until(`document.querySelectorAll('#solo .sv-item').length === 3`, 8000, "all three in their own tab");
+  await sleep(600);
+  const c1 = await ev(`document.querySelector('#solo .sv-count').textContent`);
+  await shot("d24_own_tab");
+  await ev(`(() => { const s = document.querySelector('#solo .sv-feed'); s.scrollTop = s.clientHeight * 2; return 1; })()`); await sleep(900);
+  const c2 = await ev(`document.querySelector('#solo .sv-count').textContent`);
+  const vplay = await ev(`(() => { const v = document.querySelector('#solo .sv-item:last-child video'); return !!v && !v.paused && v.muted && !!document.querySelector('#solo .sv-item:last-child .sv-seek'); })()`);
+  console.log("its own tab:", c1, "→ swiped up:", c2, "| the video plays (quietly, with a bar to scrub) when it's on screen:", vplay, "| address", await ev(`location.hash`));
+  check(c1 === "2 / 3" && c2 === "3 / 3" && vplay && (await ev(`location.hash`)) === `#see/${e3.id}/2`, "one a screen, swiped up through, the video playing on screen, the address following");
+  await ev(`(window.open = window.__open0, location.hash = '#social', 1)`); await sleep(600);
+  check(!(await ev(`!!document.getElementById('solo')`)), "and gone when the app goes elsewhere");
+  // (for going back: the comments open, and a picture full screen over them, the way a profile opens one)
+  await ev(`import('./js/social.js').then((m) => { m.api.openComments(${JSON.stringify(e3.id)}); return 1; })`); await sleep(500);
+  await ev(`import('./js/social.js').then((m) => { m.api.openViewer({ post: m.api.state.feed.find((x) => x.id === ${JSON.stringify(e3.id)}), index: 0 }); return 1; })`);
+  await until(`!!document.querySelector('#viewer .viewer-strip')`, 6000, "a picture full screen over the comments");
 
   // going back: a swipe in from the left edge closes the top layer (the viewer, then the post's feed)
   const swipe = async () => {
@@ -1311,7 +1361,7 @@ try {
   await swipe();
   const afterTwo = await ev(`JSON.stringify({ viewer: !!document.getElementById('viewer'), sheet: document.getElementById('sheet').classList.contains('open'), hash: location.hash })`);
   console.log("swipe back once:", afterOne, "| twice:", afterTwo);
-  check(JSON.parse(afterOne).viewer === false && JSON.parse(afterOne).sheet === true && JSON.parse(afterTwo).sheet === false && JSON.parse(afterTwo).hash === "#social", "swiping back closes the viewer, then the post's feed (and stays in Social)");
+  check(JSON.parse(afterOne).viewer === false && JSON.parse(afterOne).sheet === true && JSON.parse(afterTwo).sheet === false && JSON.parse(afterTwo).hash === "#social", "swiping back closes the viewer, then the comments (and stays in Social)");
   // the phone's own back (Android's gesture or button) does the same
   await ev(`document.querySelector('#so-body .so-cbtn').click(), 1`); await sleep(400);
   await ev(`history.back(), 1`); await sleep(500);

@@ -32,6 +32,9 @@ const W = (w, t0, t1) => ({ w, t0, t1 });
 const long = Ly.linesOf([{ t0: 1, t1: 6, words: [W("We", 1, 1.2), W("drove", 1.2, 1.6), W("across", 1.6, 2), W("the", 2, 2.1), W("city", 2.1, 2.5), W("with", 3.4, 3.6), W("the", 3.6, 3.7), W("windows", 3.7, 4.2), W("down", 4.2, 4.8)] }]);
 check(long.length === 2 && long[0].words.map((w) => w.w).join(" ") === "We drove across the city" && long[1].t0 === 3.4, `a long phrase split where the voice stops (${long.map((l) => l.words.map((w) => w.w).join(" ")).join(" / ")})`);
 check(JSON.stringify(Ly.addCover([[0, 10], [20, 30]], 9, 21)) === "[[0,30]]" && JSON.stringify(Ly.gapsOf([[5, 10]], 20)) === "[[0,5],[10,20]]", "what's been heard and what hasn't, kept as stretches");
+// a stretch heard after a jump that runs on into words already heard: only its new words kept (never the same line twice)
+const over = Ly.trimTo([{ t0: 8, t1: 12, text: "a b c d", words: [W("a", 8, 9), W("b", 9, 9.8), W("c", 10.2, 11), W("d", 11, 12)] }, { t0: 13, t1: 14, words: [W("e", 13, 14)] }], [[10, 20]]);
+check(over.length === 1 && over[0].words.map((x) => x.w).join(" ") === "a b" && over[0].t1 === 9.8, `a stretch running into one already heard: only its new words (${over.map((s) => s.words.map((x) => x.w).join(" ")).join(" | ")})`);
 
 // ---- Whisper itself, in Node, on the app's own files
 console.log("hearing it (Whisper, on this computer)");
@@ -51,6 +54,10 @@ const slowed = new Float32Array(Math.floor(A.length / 0.8)); for (let i = 0; i <
 const sl = await hearAll(slowed), trunk2 = sl.segs.flatMap((s) => s.words).find((x) => /trunk/i.test(x.w));
 check(trunk && trunk2 && Math.abs(trunk2.t0 - trunk.t0 / 0.8) < 0.35, `slowed to 80%: "trunk" at ${trunk2 && trunk2.t0.toFixed(2)} s, where it's said now (${trunk && (trunk.t0 / 0.8).toFixed(2)} s), not where it was`);
 check(speedUp(new Float32Array(16000), 1.25).length === 12800, "a stretch sped back up by 1.25 is 80% as long");
+check(words.every((x) => x.c >= 0 && x.c <= 1) && words.filter((x) => x.c >= 0.35).length >= words.length * 0.7, `how sure it is of each word, plain speech mostly sure (${words.map((x) => `${x.w} ${x.c}`).slice(0, 6).join(", ")} ...)`);
+// what came before as context: the next line heard with the words before it, still right, still where it's said
+{ const ctx = plain.segs.flatMap((s) => s.ids || []), hb = new Hearing(w, highPass(Float32Array.from(B))), rb = await hb.at(0, ctx), tb = rb.segs.flatMap((s) => s.words).map((x) => x.w).join(" ");
+  check(ctx.length > 5 && /windows/i.test(tb) && /city/i.test(tb), `the next line heard knowing the words before it: "${tb}"`); }
 const tone = new Float32Array(16000 * 8); for (let i = 0; i < tone.length; i++) tone[i] = 0.5 * Math.sin((2 * Math.PI * 40 * i) / 16000);
 const tn = await hearAll(tone);
 check(!tn.segs.length, `a 40 Hz tone, nobody on it: no words made up (${tn.segs.map((s) => s.text).join(" | ") || "none"})`);
@@ -107,6 +114,28 @@ const win = heard.find((l) => /windows|drove/i.test(l.text)) || { t0: bEnd };
 await playAt(win.t0 - 0.6); await b.sleep(250);
 const v3 = await look();
 check(v3.on && /windows|drove|city/i.test(v3.now), `just before the next line: back, the line in place ("${v3.now}")`);
+// moved around the song: the line shown is always the one at the playhead (forward, back, paused, played again)
+const expectAt = (t) => { let r = null; for (const l of heard) if (l.t0 <= t + 0.08) r = l; return r; };
+// (the playhead read a frame after the screen was drawn: either side of a line's start, either line is right)
+const fits = (s) => [0, -0.12, 0.12].some((d) => { const w = expectAt(s.t + d); return !!w && s.n === 1 && s.now === w.text; });
+const atNow = async () => JSON.parse(await b.ev(`import('/js/player.js').then((m) => JSON.stringify({ t: m.player.audio.currentTime, now: ((document.querySelector('#np-lyrics .lyr-ln.now') || {}).textContent || '').replace(/\\s+/g, ' ').trim(), n: document.querySelectorAll('#np-lyrics .lyr-ln.now').length, sing: [...document.querySelectorAll('#np-lyrics .lyr-ln.now .lyr-w')].map((w) => w.className.includes('sung') ? 2 : w.className.includes('sing') ? 1 : 0).join('') }))`));
+const seekTo = async (t) => b.ev(`import('/js/player.js').then((m) => { m.player.audio.currentTime = ${t}; return 1; })`);
+let syncOk = true; const syncLog = [];
+for (const [what, t, pause] of [["forward", win.t0 + 0.9, false], ["back", bass.t0 + 0.7, false], ["forward, paused", win.t0 + 1.2, true], ["back, paused", bass.t0 + 0.4, true]]) {
+  if (pause) await b.ev(`import('/js/player.js').then((m) => m.player.pause()).then(() => 1)`);
+  await seekTo(t); await b.sleep(350);
+  const s = await atNow(), want = expectAt(s.t), ok = fits(s);
+  syncOk &&= ok; syncLog.push(`${what} ${s.t.toFixed(1)} s: "${s.now}"${ok ? "" : ` (wanted "${want && want.text}")`}`);
+  if (pause) {
+    await b.sleep(700); const s2 = await atNow(), still = s2.now === s.now && s2.sing === s.sing && Math.abs(s2.t - s.t) < 0.01;
+    await b.ev(`import('/js/player.js').then((m) => m.player.audio.play()).then(() => 1)`); await b.sleep(500);
+    const s3 = await atNow(), on = fits(s3);
+    syncOk &&= still && on; syncLog.push(`held while paused${still ? "" : ` NOT (${s.sing} -> ${s2.sing})`}, played on ${s3.t.toFixed(1)} s: "${s3.now}"${on ? "" : " WRONG"}`);
+  }
+}
+check(syncOk, `moved around the song, the line shown is always the one being said (${syncLog.join("; ")})`);
+const sg = await atNow();
+check(/^2*1?0*$/.test(sg.sing), `words behind the voice sung, the one being said lit, the rest waiting (${sg.sing})`);
 await b.ev(`import('/js/player.js').then((m) => m.player.pause()).then(() => 1)`);
 for (let i = 0; i < 120 && !(await b.ev(`import('/js/lyrics.js').then((m) => m.lyrics.state.done)`)); i++) await b.sleep(500);
 await b.sleep(1200);
@@ -114,6 +143,9 @@ await b.sleep(1200);
 await b.ev(`(async () => { const L = await import('/js/library.js'), P = await import('/js/player.js'); const s = L.library.songs().find((x) => /night drive/.test(x.title)); await P.player.playFrom([s.id], s.id); P.player.pause(); return 1; })()`);
 await b.sleep(700);
 check(await b.ev(`import('/js/lyrics.js').then((m) => m.lyrics.state.done && m.lyrics.state.lines.some((l) => l.words.some((w) => /bass|base/i.test(w.w))))`), "played again: the words there at once, kept on the phone");
+// another song: nothing of this one's words carried over
+await b.ev(`(async () => { const L = await import('/js/library.js'), P = await import('/js/player.js'); let s = L.library.songs().find((x) => !/night drive/.test(x.title)); if (!s) { const n = 32000, head = new ArrayBuffer(44), v = new DataView(head), w4 = (o, t) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, t.charCodeAt(i)); }; w4(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w4(8, 'WAVE'); w4(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w4(36, 'data'); v.setUint32(40, n * 2, true); await L.importFiles([new File([head, new Uint8Array(n * 2)], 'quiet one.wav', { type: 'audio/wav' })]); s = L.library.songs().find((x) => !/night drive/.test(x.title)); } await P.player.playFrom([s.id], s.id); P.player.pause(); return 1; })()`); await b.sleep(400);
+check(await b.ev(`import('/js/lyrics.js').then((m) => !m.lyrics.state.lines.some((l) => l.words.some((w) => /bass|windows/i.test(w.w))) && !document.querySelector('#np-lyrics .lyr-ln'))`), "the next song: none of the last one's words carried over");
 // when it can't: said on the cover and in Settings, not left on "loading"
 const failT = JSON.parse(await b.ev(`import('/js/lyrics.js').then((m) => { m.lyrics.state.w.onmessage({ data: { type: 'fail', why: 'download', msg: 'test' } }); return JSON.stringify({ note: ((document.querySelector('#np-lyrics .lyr-note') || {}).textContent || '').trim(), status: m.lyricsStatus() }); })`));
 check(/couldn't download/i.test(failT.note) && /test/.test(failT.status), `when it can't get going, it says so ("${failT.note}" / "${failT.status}")`);

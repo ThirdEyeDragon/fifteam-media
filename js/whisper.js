@@ -6,8 +6,8 @@
 //   new Whisper(ort, { enc, dec, meta }) -> .window(pcm16k, lang) -> { segs: [{ t0, t1, text, words: [{ w, t0, t1 }] }],
 //   next (seconds heard before moving on), lang, quiet }
 export const SR = 16000, N_SAMPLES = 480000, N_FRAMES = 3000, HOP = 160, NFFT = 400, N_MELS = 80;
-const EOT = 50257, SOT = 50258, LANG0 = 50259, NLANG = 99, TRANSCRIBE = 50359, NOSPEECH = 50362, NOTS = 50363, TS0 = 50364;
-const V = 51865, MAX_TOKENS = 224, LAYERS = 6, HEADS = 8, HEAD_DIM = 64;
+const EOT = 50257, PREV = 50361, SOT = 50258, LANG0 = 50259, NLANG = 99, TRANSCRIBE = 50359, NOSPEECH = 50362, NOTS = 50363, TS0 = 50364;
+const V = 51865, MAX_TOKENS = 224, PROMPT = 64, UNSURE_PHRASE = -1.6, LAYERS = 6, HEADS = 8, HEAD_DIM = 64;
 
 // ---------------------------------------------------------------------------------------------------- the sound as Whisper hears it
 // 80 mel bands (Slaney's scale, as librosa makes them), 10 ms apart, log-scaled to within 80 dB of the loudest
@@ -145,14 +145,17 @@ export class Whisper {
     }
     return { logits: out.logits, past: next, out: cross ? out : null };
   }
-  /** One window: up to 30 s of 16 kHz mono (already high-passed). lang: the song's language so far (or ""). */
-  async window(pcm, lang = "") {
+  /** One window: up to 30 s of 16 kHz mono (already high-passed). lang: the song's language so far (or ""). prev: the
+   * pieces of the words sung just before it, if any (OpenAI's own way: what came before decides between words that sound
+   * alike, "with her" or "the earth"). */
+  async window(pcm, lang = "", prev = []) {
     const { ort } = this, n = Math.min(pcm.length, N_SAMPLES), secs = n / SR;
     const mel = logMel(pcm.subarray(0, n));
     const encOut = (await this.enc.run({ input_features: new ort.Tensor("float32", mel, [1, N_MELS, N_FRAMES]) })).last_hidden_state;
     // what's in it: the language, and whether anyone's singing at all
-    let r = await this.step([SOT], encOut, null);
-    const row0 = r.logits.data.subarray(0, V), lse0 = softmaxLog(row0);
+    const before = prev.length ? [PREV, ...prev.slice(-PROMPT)] : [];
+    let r = await this.step([...before, SOT], encOut, null);
+    const row0 = r.logits.data.subarray((r.logits.dims[1] - 1) * V, r.logits.dims[1] * V), lse0 = softmaxLog(row0);
     const quiet = Math.exp(row0[NOSPEECH] - lse0);
     let best = 0, bestP = -Infinity, sumL = 0;
     for (let i = 0; i < NLANG; i++) { const v = row0[LANG0 + i]; sumL += Math.exp(v - lse0); if (v > bestP) { bestP = v; best = i; } }
@@ -163,7 +166,7 @@ export class Whisper {
     r = await this.step([langTok, TRANSCRIBE], encOut, r.past);
     // writing it down, a token at a time (OpenAI's timestamp rules: timestamps in pairs, never going back, the first
     // within a second)
-    const toks = []; let sumLp = 0;
+    const toks = [], probs = []; let sumLp = 0;
     const maxTs = TS0 + Math.min(1500, Math.round(secs / 0.02));
     // (no one sings more than about five pieces of a word a second: the cap keeps a slow phone from writing for long)
     const most = Math.min(MAX_TOKENS, 32 + Math.ceil(secs * 5));
@@ -185,9 +188,10 @@ export class Whisper {
       if (tsSum > 0 && Math.log(tsSum) > maxText - lse) for (let t = 0; t < TS0; t++) row[t] = -Infinity;
       let pick = 0, pv = -Infinity;
       for (let t = 0; t < V; t++) if (row[t] > pv) { pv = row[t]; pick = t; }
-      sumLp += row[pick] - softmaxLog(row);
+      const lp = row[pick] - softmaxLog(row);
+      sumLp += lp;
       if (pick === EOT) break;
-      toks.push(pick);
+      toks.push(pick); probs.push(Math.exp(lp));
       // stuck going round (the same few pieces over and over: a short one ("oh, oh") more times than any song sings it,
       // a longer one three times): kept twice, and no more written
       let loop = 0;
@@ -198,7 +202,7 @@ export class Whisper {
         for (let i = 0; i < (reps - 1) * p && same; i++) same = toks[n - 1 - i] === toks[n - 1 - i - p];
         if (same) loop = p * (reps - 2);
       }
-      if (loop) { toks.length -= loop; break; }
+      if (loop) { toks.length -= loop; probs.length = toks.length; break; }
       if (s < most - 1) r = await this.step([pick], encOut, r.past);
     }
     const avgLp = sumLp / (toks.length + 1);
@@ -210,11 +214,11 @@ export class Whisper {
     if (cut.length) {
       if (single) cut.push(toks.length);
       let a = 0;
-      for (const c of cut) { const part = toks.slice(a, c); segs.push({ t0: (part[0] - TS0) * 0.02, t1: (part[part.length - 1] - TS0) * 0.02, ids: part.filter((t) => t < EOT) }); a = c; }
+      for (const c of cut) { const part = toks.slice(a, c), pp = probs.slice(a, c); segs.push({ t0: (part[0] - TS0) * 0.02, t1: (part[part.length - 1] - TS0) * 0.02, ids: part.filter((t) => t < EOT), ps: pp.filter((_, i) => part[i] < EOT) }); a = c; }
       if (!single) next = (toks[a - 1] - TS0) * 0.02;
     } else if (toks.length) {
       const ts = toks.filter((t) => t >= TS0);
-      segs.push({ t0: ts.length ? (ts[0] - TS0) * 0.02 : 0, t1: ts.length > 1 ? (ts[ts.length - 1] - TS0) * 0.02 : secs, ids: toks.filter((t) => t < EOT) });
+      segs.push({ t0: ts.length ? (ts[0] - TS0) * 0.02 : 0, t1: ts.length > 1 ? (ts[ts.length - 1] - TS0) * 0.02 : secs, ids: toks.filter((t) => t < EOT), ps: probs.filter((_, i) => toks[i] < EOT) });
     }
     if (next < 1 && secs >= 1) next = secs;   // (never stuck in place)
     const langOut = this.langs[li] || "";
@@ -224,6 +228,10 @@ export class Whisper {
     for (const s of segs) {
       s.text = clean(decodeTokens(this.vocab, s.ids));
       if (!s.text || !s.ids.length || MADE_UP.test(s.text) || zipRatio(s.text) > 2.4) continue;
+      // (a phrase it's guessing nearly all of is left out, not shown as if it were sung: a word it's unsure of in a phrase
+      // it's sure of is kept, and shown as unsure)
+      const sure = s.ps.reduce((a, p) => a + Math.log(Math.max(1e-6, p)), 0) / s.ps.length;
+      if (sure < UNSURE_PHRASE) continue;
       // (a chorus comes round again and again; one or two words over and over every couple of seconds is it stuck)
       const same = (k) => k.text.toLowerCase() === s.text.toLowerCase();
       const short = s.text.split(" ").length <= 2;
@@ -235,7 +243,7 @@ export class Whisper {
     // (words strewn across the music, seconds apart, aren't a line anyone sang)
     const strewn = (ws) => { if (ws.length < 3) return false; const g = ws.slice(1).map((w, k) => w.t0 - ws[k].t1).sort((x, y) => x - y); return g[g.length >> 1] > 1.5; };
     kept = kept.filter((s) => s.words && s.words.length && !(s.words.length <= 2 && s.t1 - s.t0 > 6) && !strewn(s.words));
-    return { segs: kept.map(({ t0, t1, text, words }) => ({ t0, t1, text, words })), next, lang: langOut, quiet: false, lp: avgLp };
+    return { segs: kept.map(({ t0, t1, text, words, ids }) => ({ t0, t1, text, words, ids })), next, lang: langOut, quiet: false, lp: avgLp };
   }
   /** Each word's own start and end in the window (dynamic time warping through the alignment heads' attention). */
   async align(segs, encOut, langTok, nFrames) {
@@ -296,11 +304,12 @@ export class Whisper {
     let at = prompt.length;
     for (const s of segs) {
       const words = [];
-      let piece = [];
+      let piece = [], pi = 0;
       const flush = (ids) => {
         let str; try { str = utf8Strict.decode(bytesOf(this.vocab, ids)); } catch { return false; }
         const mark = /^\s*[\p{P}\p{S}]+\s*$/u.test(str);
-        if (!words.length || /^\s/.test(str) || mark) words.push({ ids: [...ids], w: str }); else { const w = words[words.length - 1]; w.ids.push(...ids); w.w += str; }
+        const ps = s.ps.slice(pi, pi + ids.length); pi += ids.length;
+        if (!words.length || /^\s/.test(str) || mark) words.push({ ids: [...ids], w: str, ps }); else { const w = words[words.length - 1]; w.ids.push(...ids); w.w += str; w.ps.push(...ps); }
         return true;
       };
       for (const id of s.ids) { piece.push(id); if (flush(piece)) piece = []; }
@@ -318,7 +327,8 @@ export class Whisper {
         if (!text) continue;
         // marks ride on the word before them
         if (/^[\p{P}\p{S}]+$/u.test(text) && out.length) { out[out.length - 1].w += text; out[out.length - 1].t1 = Math.max(out[out.length - 1].t1, t1); continue; }
-        out.push({ w: text, t0, t1: Math.max(t0 + 0.08, t1) });
+        // (how sure it is of the word: its least sure piece)
+        out.push({ w: text, t0, t1: Math.max(t0 + 0.08, t1), c: +Math.min(1, ...(wd.ps.length ? wd.ps : [1])).toFixed(2) });
       }
       // (the first and last word reach out to the edges of the stretch it was looked for in: either one far longer than
       // the phrase's usual word is cut to twice that, as OpenAI's own timing does)

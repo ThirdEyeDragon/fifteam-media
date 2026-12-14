@@ -75,6 +75,17 @@ function from(gaps, t) {
   return [...after, ...before];
 }
 let job = null, pace = 1;
+/** Where to start hearing near t: the quietest moment in the second and a half before it, so a stretch never starts in
+ * the middle of a word (a word cut in half is heard as another word, and everything after it lands wrong). */
+function calm(pcm, t, back = 1.5) {
+  const F = 320, end = Math.floor(t * 16000), start = Math.max(0, end - Math.floor(back * 16000));
+  let best = end, low = Infinity;
+  for (let a = start; a + F <= Math.min(end, pcm.length); a += F / 2) {
+    let e = 0; for (let i = a; i < a + F; i++) e += pcm[i] * pcm[i];
+    if (e < low * 0.999) { low = e; best = a + F / 2; }
+  }
+  return best / 16000;
+}
 const why = (e) => String((e && (e.message || e.name)) || e || "").replace(/\s+/g, " ").slice(0, 90);
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 async function run(j) {
@@ -83,17 +94,23 @@ async function run(j) {
   if (job !== j) return;
   const h = new Hearing(w, j.pcm);
   if (j.k) h.k = j.k;
+  h.hurry = !!j.hurry;
   let q = j.gaps.filter(([a, b]) => b - a > 0.5);
+  // (the words just before a stretch, if it carries straight on from one it heard: the context Whisper decides by)
+  let last = { end: -9, ids: [] };
+  if (j.t > 0 && q.length && Math.abs(q[0][0] - j.t) < 0.01) q[0][0] = Math.max(q[0][0] - 1.5, calm(j.pcm, j.t));
   while (q.length && job === j) {
-    if (j.jump != null) { q = from(q, j.jump); j.jump = null; }
+    if (j.jump != null) { const t = Math.max(0, calm(j.pcm, j.jump)); q = from(q, t); j.jump = null; }
     const g = q[0];
+    const prev = Math.abs(g[0] - last.end) < 1.5 ? last.ids : [];
     let r; const t0 = performance.now();
-    try { r = await h.at(g[0]); } catch (e) { if (job === j) post({ type: "fail", key: j.key, why: "hear", msg: why(e) }); return; }
+    try { r = await h.at(g[0], prev); } catch (e) { if (job === j) post({ type: "fail", key: j.key, why: "hear", msg: why(e) }); return; }
     if (pace > 1) await nap((performance.now() - t0) * (pace - 1));
     // (hearing slower than about half as fast as the song plays: no second listens, so it keeps up)
     { const r2 = (performance.now() - t0) / 1000 / Math.max(1, r.next - g[0]); h.hurry = h.hurry ? r2 > 0.35 : r2 > 0.5; }
     if (job !== j) return;
-    post({ type: "heard", key: j.key, from: g[0], to: Math.min(r.next, h.dur), segs: r.segs, k: h.speed, ms: performance.now() - t0 });
+    last = { end: r.next, ids: r.segs.flatMap((x) => x.ids || []).slice(-64) };
+    post({ type: "heard", key: j.key, from: g[0], to: Math.min(r.next, h.dur), segs: r.segs.map(({ ids, ...x }) => x), k: h.speed, ms: performance.now() - t0 });
     g[0] = r.next;
     if (g[0] >= g[1] - 0.5) q.shift();
   }
@@ -101,7 +118,7 @@ async function run(j) {
 }
 self.onmessage = ({ data: m }) => {
   if (m.type === "song") {
-    job = { key: m.key, pcm: highPass(m.pcm), gaps: from(m.gaps, m.t || 0), k: m.k || 0, jump: null };
+    job = { key: m.key, pcm: highPass(m.pcm), gaps: from(m.gaps, m.t || 0), t: m.t || 0, k: m.k || 0, hurry: !!m.hurry, jump: null };
     run(job);
   } else if (m.type === "from") { if (job && job.key === m.key) job.jump = m.t; }
   else if (m.type === "stop") job = null;

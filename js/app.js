@@ -2,7 +2,7 @@
 import { $, bus, toast, openLayers } from "./ui.js";
 import { player } from "./player.js";
 
-export const APP_VERSION = "2.91";
+export const APP_VERSION = "2.92";
 import * as store from "./store.js";
 import { initPlayer } from "./player.js";
 import { initAndroid } from "./android.js";
@@ -15,7 +15,7 @@ import { initSettings } from "./settings.js";
 import { initPush } from "./push.js";
 import { initPremium } from "./premium.js";
 import { initDemo } from "./demo.js";
-import { initSocial } from "./social.js";
+import { initSocial, openSolo, closeSolo } from "./social.js";
 import { initBan } from "./ban.js";
 import { initAccount } from "./account.js";
 import { initPresence } from "./meta.js";
@@ -25,6 +25,10 @@ const VIEWS = ["player", "library", "rebass", "social", "tones", "box"];
 function route() {
   // (an old link with a rebass code in it: just the library now)
   if (/^#code=/.test(location.hash)) history.replaceState(null, "", location.pathname + "#library");
+  // (a post's picture or video in a tab of its own: the media full screen, nothing of the app around it)
+  const see = location.hash.match(/^#see\/([^/]+)\/?(\d*)/);
+  if (see) { if (!document.getElementById("solo")) openSolo(decodeURIComponent(see[1]), +see[2] || 0); return; }
+  if (document.body.classList.contains("solo")) { closeSolo(); document.body.classList.remove("solo"); }
   let v = location.hash.slice(1);
   if (!VIEWS.includes(v)) v = "player";
   for (const k of VIEWS) $("view-" + k).classList.toggle("active", k === v);

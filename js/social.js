@@ -4,7 +4,7 @@
 //   own message when it comes into view (file links expire, so they are always fetched fresh). A message deleted on
 //   the service is gone from the feed.
 //   Everything from other people is shown as text (textContent), never as markup. @mentions never ping anyone.
-import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer, chooseMedia } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer, chooseMedia, fill } from "./ui.js";
 import { downloadAllowed, noteDownload } from "./premium.js";
 import * as store from "./store.js";
 import { library } from "./library.js";
@@ -13,7 +13,7 @@ import { fitJpeg, squareJpeg } from "./image.js";
 import { makeFile, sizeText } from "./export.js";
 import { myPublicKey, myOldKeys, initDms, sendTo } from "./dms.js";
 import { openProfile } from "./profile.js";
-import { loadMeta, votesOf, setVote, meta, canSee, blocked, followersOf, aboutOf, setupOf } from "./meta.js";
+import { loadMeta, votesOf, setVote, meta, canSee, blocked, followersOf, followingOf, aboutOf, setupOf } from "./meta.js";
 import { initLive, streamsNow, canGoLive, goLive, watch, previewCard } from "./live.js";
 import { bannedPhones, noPicPhones, checkBans, badgesOf, isPremium, isSupporter } from "./ban.js";
 import { activityChanged, initActivity, openActivity } from "./activity.js";
@@ -475,21 +475,95 @@ function knownNames() {
 /** Text with its @names as links (before: done first when one's tapped, like closing a live stream). */
 export function richText(text, before) {
   const out = document.createDocumentFragment(), t = String(text || "");
-  if (!t.includes("@")) { out.append(t); return out; }
+  if (!t.includes("@")) { out.append(tagify(t, before)); return out; }
   const names = knownNames(), low = t.toLowerCase();
   let i = 0, from = 0;
   while ((i = t.indexOf("@", i)) >= 0) {
     const okBefore = i === 0 || /[\s([{"'.,!?]/.test(t[i - 1]);
     const hit = okBefore ? names.find((x) => low.startsWith(x.n, i + 1) && !/[\p{L}\p{N}_]/u.test(t[i + 1 + x.n.length] || "")) : null;
     if (!hit) { i++; continue; }
-    if (i > from) out.append(t.slice(from, i));
+    if (i > from) out.append(tagify(t.slice(from, i), before));
     const a = h("button", "mention", "@" + t.substr(i + 1, hit.n.length)); a.type = "button";
     a.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (before) before(); setTimeout(() => openProfile({ by: hit.ph, user: hit.name }), before ? 250 : 0); };
     out.append(a);
     i = from = i + 1 + hit.n.length;
   }
+  if (from < t.length) out.append(tagify(t.slice(from), before));
+  return out;
+}
+// ---------------------------------------------------------------------------------------------------- #tags, trending, saved
+// "#subs" in a post is a tag: tapped, every post with it, newest first. What's trending is worked out here from the
+// feed itself (the tags on the last week's posts, the ones people liked and talked about counting for more), never
+// made up; nothing new is stored for it. Saved posts are this phone's own list, private to it.
+const TAG_RE = /(^|[^\p{L}\p{N}_&#])#([\p{L}\p{N}_]{2,40})/gu;
+/** A text's tags, lowercased, each once. */
+export const tagsOf = (text) => [...new Set([...String(text || "").matchAll(TAG_RE)].map((m) => m[2].toLowerCase()))];
+/** Plain text with its #tags as buttons. */
+function tagify(t, before) {
+  const out = document.createDocumentFragment();
+  if (!t.includes("#")) { out.append(t); return out; }
+  let from = 0;
+  for (const m of t.matchAll(TAG_RE)) {
+    const at = m.index + m[1].length;
+    if (at > from) out.append(t.slice(from, at));
+    const b = h("button", "tag", "#" + m[2]); b.type = "button";
+    b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (before) before(); setTimeout(() => openTag(m[2]), before ? 250 : 0); };
+    out.append(b);
+    from = at + 1 + m[2].length;
+  }
   if (from < t.length) out.append(t.slice(from));
   return out;
+}
+const postsTagged = (tag) => { const k = tag.toLowerCase(); return S.feed.filter((p) => !S.gone.has(p.id) && visible(p) && tagsOf(p.text).includes(k)).sort((a, b) => b.at - a.at); };
+/** The tags of the last week (the last month, if the week had few), by how much they were used, liked and talked about. */
+export function trending(now = Date.now(), n = 8) {
+  const pick = (days) => {
+    const score = new Map(), count = new Map();
+    for (const p of S.feed) {
+      if (S.gone.has(p.id) || !visible(p) || now - p.at > days * 864e5) continue;
+      const w = 1 + 0.25 * (p.likes || []).length + 0.5 * commentsOf(p).length;
+      for (const t of tagsOf(p.text)) { score.set(t, (score.get(t) || 0) + w); count.set(t, (count.get(t) || 0) + 1); }
+    }
+    return [...score].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([tag]) => ({ tag, posts: count.get(tag) }));
+  };
+  const week = pick(7);
+  return week.length >= 3 ? week : pick(30);
+}
+function openTag(tag) {
+  const list = postsTagged(tag);
+  openSheet((panel) => {
+    panel.classList.add("so-tagpanel");
+    const head = h("div", "so-taghead");
+    head.append(h("h3", "", "#" + tag), h("small", "", `${list.length} post${list.length === 1 ? "" : "s"}`));
+    panel.append(head);
+    if (!list.length) { panel.append(h("p", "status", "No posts with this tag yet.")); return; }
+    for (const p of list.slice(0, 60)) panel.append(pageCard(p));
+  });
+}
+// saved posts: ids, newest saved first, on this phone only
+const SAVED = "fifteam-saved";
+const savedIds = () => { try { const a = JSON.parse(localStorage.getItem(SAVED) || "[]"); return Array.isArray(a) ? a.filter((x) => /^\d{5,25}$/.test(x)) : []; } catch { return []; } };
+export const isSaved = (id) => savedIds().includes(id);
+export function setSaved(id, on) {
+  const a = savedIds().filter((x) => x !== id);
+  if (on) a.unshift(id);
+  try { localStorage.setItem(SAVED, JSON.stringify(a.slice(0, 500))); } catch {}
+  toast(on ? "Saved" : "Removed from saved", 1600);
+}
+function saveItem(p) {
+  const on = isSaved(p.id), b = h("button", "menu-item so-saveitem"); b.append(icon("i-save"), h("span", "", on ? "Remove from saved" : "Save post"));
+  b.onclick = () => { closeSheet(); setSaved(p.id, !on); };
+  return b;
+}
+function openSaved() {
+  const ids = savedIds(), posts = ids.map((id) => postNow(id)).filter((p) => p && !S.gone.has(p.id) && visible(p));
+  openSheet((panel) => {
+    panel.classList.add("so-tagpanel");
+    const head = h("div", "so-taghead"); head.append(h("h3", "", "Saved"), h("small", "", "Only you see these"));
+    panel.append(head);
+    if (!posts.length) { panel.append(h("p", "status", ids.length ? "The posts you saved have been deleted." : "Save a post from its menu to keep it here.")); return; }
+    for (const p of posts) panel.append(pageCard(p));
+  });
 }
 /** Names suggested while typing "@" in a box (a list just above it, or below; tapped, the name goes in). */
 export function mentionBox(inp, { above = true, z = 140 } = {}) {
@@ -553,9 +627,9 @@ async function openSearch() {
   try { await ensureProfiles(); } catch {}
   openSheet((panel) => {
     panel.classList.add("so-findpanel");
-    panel.append(h("h3", "", "Find people"));
+    panel.append(h("h3", "", "Search"));
     const box = h("div", "search so-findbox");
-    const inp = h("input", "input"); inp.type = "search"; inp.placeholder = "Search usernames"; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search usernames"); inp.enterKeyHint = "search";
+    const inp = h("input", "input"); inp.type = "search"; inp.placeholder = "People or #tags"; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search people or tags"); inp.enterKeyHint = "search";
     box.append(icon("i-search"), inp);
     const list = h("div", "so-flist");
     panel.append(box, list);
@@ -573,12 +647,29 @@ async function openSearch() {
       r.onclick = () => { closeSheet(); setTimeout(() => openProfile({ by: x.ph, user: x.name }), 260); };
       return r;
     };
+    // (who to suggest: people you don't follow yet, live ones first, then by how much their last month's posts were
+    // liked and how many follow them)
+    const follow = new Set(S.me ? followingOf(S.me) : []), since = Date.now() - 30 * 864e5, liked = new Map();
+    for (const p of S.feed) if (p.by && p.at > since && visible(p)) liked.set(p.by, (liked.get(p.by) || 0) + (p.likes || []).length);
+    const tagRow = (tag, n) => { const r = h("button", "so-frow so-tagrow"); r.type = "button"; const m = h("span", "so-tagmark", "#"); const t = h("div", "so-ftext"); t.append(h("div", "so-fname", "#" + tag), h("small", "", `${n} post${n === 1 ? "" : "s"}`)); r.append(m, t); r.onclick = () => { closeSheet(); setTimeout(() => openTag(tag), 260); }; return r; };
     const paint = () => {
       const q = fold(inp.value);
       list.replaceChildren();
       let shown;
+      if (q.startsWith("#")) {
+        const k = q.slice(1), counts = new Map();
+        for (const p of S.feed) if (!S.gone.has(p.id) && visible(p)) for (const t of tagsOf(p.text)) if (!k || t.includes(k)) counts.set(t, (counts.get(t) || 0) + 1);
+        const tags = [...counts].sort((a, b) => (b[0].startsWith(k) - a[0].startsWith(k)) || b[1] - a[1]).slice(0, 30);
+        for (const [t, n] of tags) list.append(tagRow(t, n));
+        if (!tags.length) list.append(h("p", "status so-fnone", `No posts tagged "#${k}" yet.`));
+        return;
+      }
       if (!q) {
-        shown = [...all].sort((a, b) => (liveBy.has(b.ph) - liveBy.has(a.ph)) || b.fans - a.fans || a.n.localeCompare(b.n)).slice(0, 25);
+        const tr = trending();
+        if (tr.length) { list.append(h("small", "label so-fhead", "Trending")); const chips = h("div", "so-trend"); for (const x of tr) { const c = h("button", "so-tchip"); c.type = "button"; c.append(h("b", "", "#" + x.tag), h("small", "", String(x.posts))); c.onclick = () => { closeSheet(); setTimeout(() => openTag(x.tag), 260); }; chips.append(c); } list.append(chips); }
+        const nSaved = savedIds().length;
+        if (nSaved) { const sv = h("button", "so-frow so-savedrow"); sv.type = "button"; const m = h("span", "so-tagmark"); m.append(icon("i-save")); const t = h("div", "so-ftext"); t.append(h("div", "so-fname", "Saved"), h("small", "", `${nSaved} post${nSaved === 1 ? "" : "s"}`)); sv.append(m, t); sv.onclick = () => { closeSheet(); setTimeout(openSaved, 260); }; list.append(sv); }
+        shown = all.filter((x) => !follow.has(x.ph)).sort((a, b) => (liveBy.has(b.ph) - liveBy.has(a.ph)) || ((liked.get(b.ph) || 0) + b.fans * 2) - ((liked.get(a.ph) || 0) + a.fans * 2) || a.n.localeCompare(b.n)).slice(0, 25);
         if (shown.length) list.append(h("small", "label so-fhead", "Suggested"));
       } else {
         const score = (x) => (x.n === q ? 5 : x.n.startsWith(q) ? 4 : x.n.split(/[ _.\-]/).some((w) => w.startsWith(q)) ? 3 : x.n.includes(q) ? 2 : x.extra.includes(q) ? 1 : 0);
@@ -934,7 +1025,7 @@ function postCard(p) {
         const m = await message(p.id);
         const pic = fileOf(m, "picture.jpg"), mp3 = songOf(m), cov = fileOf(m, "cover.jpg"), face = fileOf(m, "avatar.jpg");
         if (face && !pictureFor(p) && !(mineAs(p) && S.avatarUrl)) av.style.backgroundImage = `url("${face.url}")`;
-        if (img && pic) { const i = h("img", "so-img"); i.alt = p.text ? p.text.slice(0, 80) : "A picture"; i.decoding = "async"; i.onload = () => i.classList.add("in"); i.onerror = () => i.classList.add("in"); i.src = pic.url; i.onclick = () => openViewer({ post: p, src: pic.url }); img.replaceWith(i); }
+        if (img && pic) { const i = h("img", "so-img"); i.alt = p.text ? p.text.slice(0, 80) : "A picture"; i.decoding = "async"; i.onload = () => i.classList.add("in"); i.onerror = () => i.classList.add("in"); i.src = pic.url; i.onclick = () => openMediaTab(p, 0); img.replaceWith(i); }
         if (song) { song._url = mp3 && mp3.url; if (cov) song.querySelector(".so-cover").style.backgroundImage = `url("${cov.url}")`; }
         if (vid) { const f = fileOf(m, "video." + p.video), po = fileOf(m, "poster.jpg"); vid._attach(f && f.url, po && po.url); }
         if (col) col._attach(m);
@@ -1043,7 +1134,7 @@ function collage(p) {
     const t = h("button", "so-cell so-wait" + (p.media[i] !== "i" ? " vid" : ""));
     t.setAttribute("aria-label", `${p.media[i] === "i" ? "Picture" : "Video"} ${i + 1} of ${n}`);
     if (i === shown - 1 && n > shown) t.append(h("span", "so-more-n", `+${n - shown}`));
-    t.onclick = () => openPostMedia(p, i);
+    t.onclick = () => openMediaTab(p, i);
     box.append(t);
   }
   box._attach = (m) => box.querySelectorAll(".so-cell").forEach((t, i) => { const f = fileOf(m, mediaFile(p, i, true)); if (f) { t.style.backgroundImage = `url("${f.url}")`; t.classList.remove("so-wait"); } });
@@ -1080,7 +1171,7 @@ async function openPostMedia(p, start = 0) {
   } catch { toast("Couldn't load that post. Are you online?"); }
 }
 
-/** A post's video: plays by itself, without sound, while it's on screen (looping); tap it to pause; the speaker
+/** A post's video: plays by itself, without sound, while it's on screen (looping); tap it to open it in its own tab; the speaker
  * button turns the sound on or off for every video (and stops the music player while a video has sound). */
 function videoBlock(p) {
   const box = h("div", "so-vid so-wait");
@@ -1097,7 +1188,8 @@ function videoBlock(p) {
   };
   v.onplay = () => box.classList.add("playing");
   v.onpause = () => box.classList.remove("playing");
-  v.onclick = () => { if (v.paused) { box._user = false; v.play().catch(() => {}); } else { box._user = true; v.pause(); } };
+  // (a tap opens it in its own tab, full screen with sound and a bar to scrub; here it plays along quietly)
+  v.onclick = () => { box._user = true; v.pause(); openMediaTab(p, 0); };
   big.onclick = v.onclick;
   mute.onclick = (e) => { e.stopPropagation(); setMuted(!S.muted, v); };
   return box;
@@ -1187,7 +1279,7 @@ function otherMenu(p) {
     rp.onclick = () => openReport({ who, name, post: p.id });
     const ru = h("button", "menu-item danger"); ru.append(icon("i-warn"), h("span", "", `Report ${name}`));
     ru.onclick = () => openReport({ who, name });
-    panel.append(pg, rp, ru);
+    panel.append(pg, saveItem(p), rp, ru);
     // (an admin, in the Android app: take it down, or ban them)
     if (adminMode()) {
       const td = h("button", "menu-item danger adm-act"); td.append(icon("i-trash"), h("span", "", "Admin: take this post down"));
@@ -1223,7 +1315,7 @@ function postMenu(p) {
     e.onclick = () => editPost(p);
     const pv = h("button", "menu-item so-privacy"); pv.append(icon("i-lock"), h("span", "", p.priv ? "Make public (everyone sees it)" : "Make private (only you see it)"));
     pv.onclick = () => { closeSheet(); setPostPrivate(p, !p.priv); };
-    panel.append(e, pv);
+    panel.append(e, pv, saveItem(p));
     const d = h("button", "menu-item danger so-del"); d.append(icon("i-trash"), h("span", "", "Delete post"));
     d.onclick = () => { closeSheet(); removePost(p); };
     panel.append(d);
@@ -1706,6 +1798,130 @@ async function openViewer({ post, src, index }) {
       if (post && post.music) { stage.append(musicRow(post)); playClip(post, true); }
     }
   } catch { stage.replaceChildren(h("p", "status", "Couldn't load that. Are you online?")); }
+}
+// ---------------------------------------------------------------------------------------------------- a post's media, in its own tab
+// A picture or video in a post opens in a tab of its own (straight from the tap, so no popup blocker stops it): the
+// app at #see/<post>/<n>, which a link can open too. Nothing but the media, edge to edge at its own shape, each of the
+// post's pictures and videos a swipe up from the last; who posted it and what they said along the foot; like, the
+// comments and share down the side. A video plays at once (quiet until a tap, the way a tab has to start), a tap
+// pauses it, and its bar scrubs.
+/** The address of a post's media, n of them in. */
+export const seeUrl = (id, n = 0) => `${location.origin}${location.pathname}#see/${encodeURIComponent(id)}/${n}`;
+/** Open it in a new tab (in this one, over the app, if the browser won't open one). */
+function openMediaTab(p, n = 0) {
+  pauseVideos();
+  const w = window.open(seeUrl(p.id, n), "_blank");
+  if (w) { try { w.opener = null; } catch {} } else openViewer({ post: p, index: n });
+}
+/** What a post shows: [{ kind: "img" | "vid", url, poster }], from its own message. */
+function itemsOf(p, m) {
+  if (p.media && p.media.length) return p.media.map((k, i) => { const f = fileOf(m, mediaFile(p, i)), po = k !== "i" && fileOf(m, mediaFile(p, i, true)); return { kind: k === "i" ? "img" : "vid", url: f && f.url, poster: po && po.url }; });
+  if (p.video) { const f = fileOf(m, "video." + p.video), po = fileOf(m, "poster.jpg"); return [{ kind: "vid", url: f && f.url, poster: po && po.url }]; }
+  const f = fileOf(m, "picture.jpg"); return f ? [{ kind: "img", url: f.url }] : [];
+}
+const SV = { el: null, obs: null };
+const svCount = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
+export async function openSolo(id, start = 0) {
+  document.body.classList.add("solo");
+  closeSolo(true);
+  const el = h("div", "sv"); el.id = "solo"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Post");
+  const close = h("button", "sv-close"); close.setAttribute("aria-label", "Close"); close.append(icon("i-close"));
+  close.onclick = () => { closeSolo(); window.close(); setTimeout(() => { if (!document.hidden) { document.body.classList.remove("solo"); location.hash = "#social"; } }, 120); };
+  el.append(close, h("div", "sv-spin"));
+  document.body.append(el); SV.el = el;
+  addEventListener("keydown", soloKey);
+  let p = postNow(id);
+  if (!p) { try { await ensureProfiles(); } catch {} try { await refresh(); } catch {} p = postNow(id); }
+  if (SV.el !== el) return;
+  const fail = (why) => { el.querySelector(".sv-spin")?.remove(); const b = h("div", "sv-gone"); b.append(h("b", "", why), (() => { const a = h("button", "btn small", "Open FifTeam"); a.onclick = () => { closeSolo(); document.body.classList.remove("solo"); location.hash = "#social"; }; return a; })()); el.append(b); };
+  if (!p || S.gone.has(id) || !visible(p)) { fail("This post isn't available"); return; }
+  let m;
+  try { m = await message(p.id); } catch (e) { if (SV.el === el) fail(e && e.status === 404 ? "This post was deleted" : "Couldn't load this. Are you online?"); return; }
+  if (SV.el !== el) return;
+  const items = itemsOf(p, m);
+  if (!items.length) { fail("This post has no pictures or videos"); return; }
+  if (!mineAs(p)) viewed(p.id);
+  stopSong(); try { player.pause(); } catch {}
+  document.title = `${nameOf(p)} on FifTeam`;
+  // the media, one a screen, swiped up through
+  const feed = h("div", "sv-feed");
+  items.forEach((it, i) => {
+    const sl = h("section", "sv-item"); sl.dataset.i = String(i);
+    if (!it.url) { sl.append(h("p", "sv-err", "Couldn't load this one")); feed.append(sl); return; }
+    if (it.kind === "img") {
+      const im = h("img", ""); im.alt = p.text ? p.text.slice(0, 120) : `Picture ${i + 1}`; im.decoding = "async"; im.src = it.url;
+      im.onload = () => sl.classList.add("in"); im.onerror = () => sl.replaceChildren(h("p", "sv-err", "Couldn't load this one"));
+      sl.append(im);
+    } else {
+      const v = document.createElement("video");
+      v.playsInline = true; v.setAttribute("playsinline", ""); v.loop = true; v.muted = true; v.preload = i === start ? "auto" : "metadata";
+      if (it.poster) v.poster = it.poster;
+      v.src = it.url;
+      v.onloadeddata = () => sl.classList.add("in");
+      v.onerror = () => sl.replaceChildren(h("p", "sv-err", "Couldn't load this video"));
+      const tap = h("button", "sv-tap"); tap.setAttribute("aria-label", "Play or pause");
+      const big = h("span", "sv-big"); big.append(icon("i-play"));
+      const bar = h("div", "sv-vbar");
+      const seek = h("input", "sv-seek"); seek.type = "range"; seek.min = "0"; seek.max = "1000"; seek.value = "0"; seek.setAttribute("aria-label", "Seek");
+      const snd = h("button", "sv-snd"); snd.setAttribute("aria-label", "Sound on"); snd.append(icon("i-mute"));
+      bar.append(seek, snd);
+      tap.onclick = () => { if (v.muted && !v._heard) { v._heard = true; setSound(v, true); if (v.paused) v.play().catch(() => {}); return; } if (v.paused) v.play().catch(() => {}); else v.pause(); };
+      v.onplay = () => sl.classList.remove("paused"); v.onpause = () => sl.classList.add("paused");
+      v.ontimeupdate = () => { if (!seek._drag && v.duration) { seek.value = String(Math.round((v.currentTime / v.duration) * 1000)); fill(seek); } };
+      seek.oninput = () => { seek._drag = true; if (v.duration) v.currentTime = (+seek.value / 1000) * v.duration; fill(seek); };
+      seek.onchange = () => { seek._drag = false; };
+      snd.onclick = () => setSound(v, v.muted);
+      sl.append(v, tap, big, bar);
+    }
+    feed.append(sl);
+  });
+  const setSound = (v, on) => { v.muted = !on; v._heard = true; el.querySelectorAll(".sv-snd").forEach((b) => { b.replaceChildren(icon(on ? "i-vol" : "i-mute")); b.setAttribute("aria-label", on ? "Sound off" : "Sound on"); }); el.querySelectorAll("video").forEach((x) => { x.muted = !on; x._heard = true; }); };
+  // who, what they said, the song
+  const info = h("div", "sv-info");
+  const who = h("div", "sv-who"), av = avatarEl(36, "", nameOf(p)); showPicture(av, p);
+  const nm = h("span", "sv-name"); nm.append(nameLine(nameOf(p), p.by), h("small", "", ago(p.at)));
+  who.append(av, nm); info.append(who);
+  if (p.text) { const t = h("p", "sv-text"); t.append(richText(p.text)); t.onclick = () => t.classList.toggle("open"); info.append(t); }
+  if (p.music) info.append(musicRow(p));
+  // like, comments, share
+  const rail = h("div", "sv-rail");
+  const lk = h("button", "sv-act sv-like"); lk.dataset.id = p.id; lk.append(icon("i-heart"), h("span", "sv-n"), h("span", "so-lbl sr"));
+  const paintLk = () => { const on = p.likes.includes(S.me); lk.classList.toggle("on", on); lk.setAttribute("aria-pressed", String(on)); lk.setAttribute("aria-label", on ? "Unlike" : "Like"); lk.querySelector("use").setAttribute("href", on ? "#i-heartf" : "#i-heart"); lk.querySelector(".sv-n").textContent = p.likes.length ? svCount(p.likes.length) : ""; };
+  lk.onclick = async () => { const want = !p.likes.includes(S.me); const go = like(p, lk); paintLk(); if (want) { lk.classList.remove("pop"); void lk.offsetWidth; lk.classList.add("pop"); } await go; const q = postNow(p.id); if (q) p.likes = q.likes; paintLk(); };
+  paintLk();
+  const cm = h("button", "sv-act"); cm.setAttribute("aria-label", "Comments"); cm.append(icon("i-chat"), h("span", "sv-n", commentsOf(p).length ? svCount(commentsOf(p).length) : ""));
+  cm.onclick = () => openComments(p.id);
+  const sh = h("button", "sv-act"); sh.setAttribute("aria-label", "Share"); sh.append(icon("i-share"), h("span", "sv-n", ""));
+  sh.onclick = async () => { const url = seeUrl(p.id, cur()); try { if (navigator.share) { await navigator.share({ url, title: `${nameOf(p)} on FifTeam` }); return; } } catch (e) { if (e && e.name === "AbortError") return; } try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { toast(url, 6000); } };
+  rail.append(lk, cm, sh);
+  const count = h("span", "sv-count"); count.hidden = items.length < 2;
+  el.querySelector(".sv-spin")?.remove();
+  el.append(feed, info, rail, count);
+  // the one on screen plays, the others wait
+  const cur = () => Math.round(feed.scrollTop / Math.max(1, feed.clientHeight));
+  const on = () => {
+    const i = cur(); count.textContent = `${i + 1} / ${items.length}`;
+    feed.querySelectorAll(".sv-item").forEach((s, j) => { const v = s.querySelector("video"); if (!v) return; if (j === i) v.play().catch(() => {}); else v.pause(); });
+    history.replaceState(null, "", `#see/${encodeURIComponent(p.id)}/${i}`);
+  };
+  feed.addEventListener("scroll", () => { clearTimeout(feed._t); feed._t = setTimeout(on, 90); }, { passive: true });
+  requestAnimationFrame(() => { feed.scrollTop = Math.max(0, Math.min(items.length - 1, start)) * feed.clientHeight; on(); el.classList.add("ready"); });
+  if (p.music && !items.some((x) => x.kind === "vid")) playClip(p, true);
+}
+function soloKey(e) {
+  const f = SV.el && SV.el.querySelector(".sv-feed");
+  if (e.key === "Escape") SV.el.querySelector(".sv-close").click();
+  else if (f && (e.key === "ArrowDown" || e.key === "PageDown")) { e.preventDefault(); f.scrollBy({ top: f.clientHeight, behavior: "smooth" }); }
+  else if (f && (e.key === "ArrowUp" || e.key === "PageUp")) { e.preventDefault(); f.scrollBy({ top: -f.clientHeight, behavior: "smooth" }); }
+  else if (e.key === " " && f && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { const v = f.querySelector(`.sv-item[data-i="${Math.round(f.scrollTop / Math.max(1, f.clientHeight))}"] video`); if (v) { e.preventDefault(); v.paused ? v.play().catch(() => {}) : v.pause(); } }
+}
+export function closeSolo(keep) {
+  if (!SV.el) return;
+  removeEventListener("keydown", soloKey);
+  SV.el.querySelectorAll("video").forEach((x) => { x.pause(); x.removeAttribute("src"); x.load(); });
+  SV.el.remove(); SV.el = null;
+  stopClip();
+  if (!keep) document.title = "FifTeam Media";
 }
 function viewerKey(e) { if (e.key === "Escape") closeViewer(); }
 function closeViewer(fromBack) {
@@ -2311,5 +2527,5 @@ function showPost(id) {
 function editName() { closeSheet(); S.editingName = true; if (location.hash !== "#social") location.hash = "#social"; render(); setTimeout(() => { const i = document.querySelector("#so-body .so-nameform input"); if (i) { i.focus(); i.select(); } }, 120); }
 /** A post's card for another screen (someone's page): filled in as it nears the screen. */
 function pageCard(p) { const c = postCard(p); c.classList.remove("so-enter"); watcher(); if (c._fill) { if (seen) seen.observe(c); else { c._filled = true; c._fill(); } } return c; }
-export const api = { goToPost, pageCard, paintCount, setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
+export const api = { openTag, openSaved, trending, tagsOf, openSolo, closeSolo, seeUrl, goToPost, pageCard, paintCount, setBackground, noPicPhones, setPostPrivate, noteShare, mineAs, openViewer, nameLine, visible, state: S, config, dc, avatarEl, showPicture, ago, icon, findPhone, ensureProfiles, openComments, nameOf, hidden, songBlock, showPost, pickAvatar, editName, fileOf, message, viewImage, render, trackSong };
 export const social = { state: S, prepareVideo };

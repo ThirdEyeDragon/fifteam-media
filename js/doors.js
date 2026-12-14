@@ -1,14 +1,13 @@
 // Doors & walls (in Box): custom door panels and stunt walls built from a wood sheet, speakers placed on them, and the
-// distance test: the car with 2 or 4 doors open (or the wall in the back), and you walking back from it, hearing how
-// loud it is at the power you pick.
+// distance test: how loud the car is with 2 or 4 doors open (or the wall in the back) at the power you pick, from 1 ft to
+// 1,000 ft behind it, plotted as level against distance, and heard through a song of yours as it would sound there.
 //   A panel: its shape (a preset outline, or corners dragged where you want them), its size and rounded corners, the
 // wood (its thickness and finish), and its speakers (dragged where they go; "Fill" lays out a number of one kind).
 // Kept on the phone (KEY). The numbers come from doormath.js; the speakers from speakers.js.
 import { $, toast, openSheet, closeSheet, soundOn, soundOff, fill } from "./ui.js";
 import { KINDS, allSpeakers, speaker, specLine, nameOf, saveMySpeaker, deleteMySpeaker, sizeName } from "./speakers.js";
 import { speakerSprite, surface, edge } from "./doorart.js";
-import { carSprite, drawDoor, CAR_M } from "./carart.js";
-import { SHAPES, PRESETS, outline, shapeOf, problems, layout, freeSpot, totals, placeAll, levelAt, levelBehind, likeOf, fadesAt, BANDS } from "./doormath.js";
+import { SHAPES, PRESETS, outline, shapeOf, problems, layout, freeSpot, totals, placeAll, levelAt, levelBehind, likeOf, fadesAt, BANDS, STREET } from "./doormath.js";
 
 const KEY = "fifteam-panels", UI = "fifteam-doorwalls";
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -73,7 +72,7 @@ function paint() {
   const body = $("dw-body"); body.replaceChildren();
   if (D.tab === "test") paintTest(body); else paintEditor(body);
 }
-function redraw() { if (D.tab === "test") drawScene(); else drawPanel(); }
+function redraw() { if (D.tab === "test") drawGraph(); else drawPanel(); }
 
 // ---------------------------------------------------------------------------------------------------- a door or wall
 function paintEditor(body) {
@@ -380,83 +379,96 @@ function ownSpeaker(done) {
 }
 
 // ---------------------------------------------------------------------------------------------------- the distance test
-const T = { src: [], ref: null, heat: null, heatKey: "", hear: null };
+// Not a map any more: a level-against-distance plot, the way sound is measured: how loud the build is (dB SPL, at ear
+// height on the car's middle line, outdoors) from 1 ft to 1,000 ft behind the car, its lows, mids and highs, and where
+// it sinks into the noise of a busy street. Drag along it (or the fader) to stand somewhere. Every number is worked out
+// from the speakers' rated sensitivity and power (doormath.js), and said to be an estimate.
+const T = { src: [], ref: null, hear: null, curve: null, from: null, t0: 0, raf: 0, fade: null };
 const doorsOf = () => D.panels.filter((p) => p.kind === "door"), wallsOf = () => D.panels.filter((p) => p.kind === "wall");
 function cfg() { const t = D.test; return { mode: t.mode, front: panelOf(t.front) || doorsOf()[0], rear: panelOf(t.rear) || doorsOf()[0], wall: panelOf(t.wall) || wallsOf()[0], power: t.power }; }
 function rated() { return T.src.reduce((a, o) => a + o.s.rms, 0); }
+const BAND_C = ["#8b6bff", "#2f9bff", "#ff5fa8"];
 function paintTest(body) {
   const t = D.test;
+  const head = h("div", "dt-head");
   const mode = h("div", "seg dw-mode"); mode.id = "dw-mode";
   for (const [k, l] of [["2", "2 doors"], ["4", "4 doors"], ["wall", "Stunt wall"]]) { const b = btn(t.mode === k ? "on" : "", l, () => { t.mode = k; save(); paint(); }); b.dataset.k = k; mode.append(b); }
-  body.append(mode);
-  // which ones
-  const pick = h("div", "dw-rows dw-which");
+  head.append(mode);
+  const pick = h("div", "dt-which");
   const select = (label, list, id, set) => {
-    const r = h("label", "dw-row dw-selrow"); const s = h("select", "dw-select");
+    const r = h("label", "dt-sel"); const s = h("select", "dw-select");
     for (const p of list) { const o = h("option", "", p.name); o.value = p.id; s.append(o); }
     s.value = id && list.some((p) => p.id === id) ? id : (list[0] || {}).id || "";
     s.onchange = () => { set(s.value); save(); rebuild(); };
     r.append(h("span", "", label), s); pick.append(r);
   };
   if (t.mode === "wall") select("Wall", wallsOf(), t.wall, (v) => (t.wall = v));
-  else { select(t.mode === "4" ? "Front doors" : "Doors", doorsOf(), t.front, (v) => (t.front = v)); if (t.mode === "4") select("Rear doors", doorsOf(), t.rear, (v) => (t.rear = v)); }
-  body.append(pick);
+  else { select(t.mode === "4" ? "Front" : "Doors", doorsOf(), t.front, (v) => (t.front = v)); if (t.mode === "4") select("Rear", doorsOf(), t.rear, (v) => (t.rear = v)); }
+  head.append(pick);
+  body.append(head);
 
-  // the readout and the scene
-  const stage = h("div", "dw-test");
-  const top = h("div", "dw-read");
+  // the reading, the plot, the three bands
+  const panel = h("div", "dt-panel");
+  const read = h("div", "dt-read");
   const big = h("div", "dw-db"); big.id = "dw-db";
+  const side = h("div", "dt-side");
   const like = h("div", "dw-like"); like.id = "dw-like";
   const where = h("div", "dw-where"); where.id = "dw-where";
-  top.append(big, like, where);
-  const cv = h("canvas", "dw-scene"); cv.id = "dw-scene";
-  const bands = h("div", "dw-bands"); bands.id = "dw-bands";
-  stage.append(cv, bands);
-  body.append(top, stage);
-  hookScene(cv);
+  side.append(like, where);
+  read.append(big, side);
+  const cv = h("canvas", "dt-graph"); cv.id = "dw-graph"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Level against distance");
+  const bands = h("div", "dt-bands"); bands.id = "dw-bands";
+  BANDS.forEach((name, i) => {
+    const c = h("div", "dt-band"); c.style.setProperty("--c", BAND_C[i]);
+    const m = h("span", "dt-meter"); m.append(h("i", ""));
+    c.append(h("b", "", "–"), m, h("span", "dt-bn", name)); bands.append(c);
+  });
+  panel.append(read, cv, bands);
+  body.append(panel);
+  hookGraph(cv);
 
-  // how far back (drag the slider, or yourself on the map)
   const walk = h("div", "dw-walk");
-  const dist = h("input", "dw-range"); dist.type = "range"; dist.min = "0"; dist.max = "1000"; dist.step = "1"; dist.id = "dw-dist"; dist.setAttribute("aria-label", "Distance");
+  const dist = h("input", "dw-range"); dist.type = "range"; dist.min = "0"; dist.max = "1000"; dist.step = "1"; dist.id = "dw-dist"; dist.setAttribute("aria-label", "Distance behind the car");
   dist.oninput = () => { t.dist = fromSlider(+dist.value); update(); };
   dist.onchange = () => save();
-  const ends = h("div", "dw-ends"); ends.append(h("span", "", "1 ft"), h("span", "", "1,000 ft"));
+  const ends = h("div", "dw-ends"); for (const x of ["1 ft", "10 ft", "100 ft", "1,000 ft"]) ends.append(h("span", "", x));
   walk.append(dist, ends);
   body.append(walk);
 
-  // power
   const pw = h("div", "dw-sec");
   const ph = h("div", "dw-powh"); const pv = h("b", "dw-powv"); pv.id = "dw-powv";
   const rb = btn("chip" + (t.power == null ? " on" : ""), "Rated", () => { t.power = null; save(); rebuild(); }); rb.id = "dw-rated";
   ph.append(h("span", "dw-h", "Amp power"), pv, rb);
   const pr = h("input", "dw-range"); pr.type = "range"; pr.min = "0"; pr.max = "1000"; pr.step = "1"; pr.id = "dw-power"; pr.setAttribute("aria-label", "Amp power");
-  pr.oninput = () => { t.power = Math.round(fromPower(+pr.value)); rb.classList.remove("on"); rebuild(true); };
+  pr.oninput = () => { t.power = Math.round(fromPower(+pr.value)); rb.classList.remove("on"); rebuild(); };
   pr.onchange = () => save();
   const pnote = h("p", "dw-note"); pnote.id = "dw-pnote";
   pw.append(ph, pr, pnote);
   body.append(pw);
 
-  // hearing it: a song of yours
   const hear = h("div", "dw-hear"); hear.id = "dw-hear";
   const fade = h("p", "dw-note dw-fade"); fade.id = "dw-fade";
-  body.append(hear, fade);
+  body.append(hear, fade, h("p", "dt-basis", "Estimates from each speaker's rated sensitivity and power, outdoors, at ear height on the car's middle line."));
   paintHear();
   requestAnimationFrame(() => rebuild());
 }
-// (the distance slider: 1 ft to 1,000 ft, finer up close)
+// (the distance: 1 ft to 1,000 ft, finer up close)
 const MIN_M = 0.3, MAX_M = 305;
 const fromSlider = (v) => MIN_M * Math.pow(MAX_M / MIN_M, v / 1000);
 const toSlider = (m) => Math.round((1000 * Math.log(m / MIN_M)) / Math.log(MAX_M / MIN_M));
 const powMax = () => Math.max(2000, Math.ceil((rated() * 3) / 1000) * 1000);
 const fromPower = (v) => 10 * Math.pow(powMax() / 10, v / 1000);
 const toPower = (w) => Math.round((1000 * Math.log(Math.max(10, w) / 10)) / Math.log(powMax() / 10));
-function rebuild(keepHeat) {
-  if (!$("dw-scene")) return;
+const NPTS = 140;
+const curveOf = () => T.src.length ? Array.from({ length: NPTS + 1 }, (_, i) => levelBehind(T.src, fromSlider((i / NPTS) * 1000))) : null;
+function rebuild() {
+  if (!$("dw-graph")) return;
   const A = placeAll(cfg());
-  T.src = A.src; T.scene = A;
+  T.src = A.src;
   T.ref = T.src.length ? levelBehind(T.src, 1) : null;
-  if (!keepHeat) T.heatKey = "";
-  else T.heatKey = "";
+  // (the plot eases from the old curve to the new one when the build or the power changes)
+  T.from = T.curve; T.curve = curveOf(); T.t0 = performance.now();
+  T.fade = T.src.length ? fadesAt(T.src) : null;
   const t = D.test, pv = $("dw-powv"), pr = $("dw-power"), pn = $("dw-pnote");
   const total = t.power == null ? rated() : t.power;
   if (pv) pv.textContent = wText(total);
@@ -467,7 +479,7 @@ function rebuild(keepHeat) {
     pn.classList.toggle("dw-warn", over);
   }
   const fd = $("dw-fade");
-  if (fd) { const m = T.src.length ? fadesAt(T.src) : null; fd.textContent = !T.src.length ? "" : m == null ? "Over traffic noise past 3 miles" : `Lost in traffic noise at ${ftText(m)} · ${mText(m)}`; }
+  if (fd) fd.textContent = !T.src.length ? "" : T.fade == null ? "Above street noise past 3 miles" : `Into street noise at ${ftText(T.fade)} · ${mText(T.fade)}`;
   update();
 }
 function update() {
@@ -475,99 +487,71 @@ function update() {
   const sl = $("dw-dist"); if (sl) { if (document.activeElement !== sl) sl.value = String(toSlider(m)); fill(sl); }
   const L = T.src.length ? levelBehind(T.src, m) : { db: 0, bands: [0, 0, 0] };
   const db = $("dw-db");
-  if (db) { db.replaceChildren(h("span", "dw-dbn", T.src.length ? L.db.toFixed(1) : "–"), h("span", "dw-dbu", "dB")); db.classList.toggle("hot", L.db >= 120); }
+  if (db) { db.replaceChildren(h("span", "dw-dbn", T.src.length ? L.db.toFixed(1) : "–"), h("span", "dw-dbu", "dB SPL")); db.classList.toggle("hot", L.db >= 120); }
   const lk = $("dw-like"); if (lk) lk.textContent = T.src.length ? likeOf(L.db) : "";
   const wh = $("dw-where"); if (wh) wh.textContent = `${ftText(m)} behind the car · ${mText(m)}`;
   const bd = $("dw-bands");
-  if (bd) {
-    bd.replaceChildren();
-    BANDS.forEach((name, i) => {
-      const v = L.bands[i], r = h("div", "dw-band");
-      const bar = h("span", "dw-bar"), fill = h("i", ""); fill.style.width = `${Math.max(0, Math.min(100, ((v - 50) / 90) * 100))}%`; bar.append(fill);
-      r.append(h("span", "dw-bandn", name), bar, h("b", "", isFinite(v) && T.src.length ? v.toFixed(0) : "–"));
-      bd.append(r);
-    });
-  }
-  drawScene();
+  if (bd) [...bd.children].forEach((c, i) => {
+    const v = L.bands[i], ok = T.src.length && isFinite(v);
+    c.querySelector("b").textContent = ok ? v.toFixed(0) : "–";
+    c.querySelector("i").style.transform = `scaleY(${ok ? Math.max(0, Math.min(1, (v - 40) / 100)) : 0})`;
+  });
+  drawGraph();
   hearUpdate(L);
 }
-
-// the scene: from above, the car at the top (its front up), you below it
-const SV = { k: 1, ox: 0, oy: 0, z0: 0 };
-const HEAT = [[0, [10, 12, 42]], [0.25, [47, 120, 255]], [0.5, [122, 77, 255]], [0.72, [187, 77, 255]], [0.88, [255, 79, 135]], [1, [255, 196, 120]]];
-function heatColor(v) {
-  const x = Math.max(0, Math.min(1, v));
-  for (let i = 1; i < HEAT.length; i++) if (x <= HEAT[i][0]) { const [a, ca] = HEAT[i - 1], [b, cb] = HEAT[i], f = (x - a) / (b - a); return ca.map((c, j) => c + (cb[j] - c) * f); }
-  return HEAT[HEAT.length - 1][1];
+// the plot: level (dB SPL) up, distance across on a log scale; the whole system's curve, its three bands faint, the
+// lines where it gets harmful to stand in for long (85 dB) and where a busy street drowns it (65 dB), you on the curve
+const GV = { x0: 0, x1: 0 };
+function drawGraph() {
+  const cv = $("dw-graph"); if (!cv) return;
+  cancelAnimationFrame(T.raf); T.raf = 0;
+  const dpr = Math.min(3, devicePixelRatio || 1), W = cv.clientWidth || cv.parentElement.clientWidth || 340, H = Math.round(Math.min(300, Math.max(200, W * 0.62)));
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const e = !T.from || reduce ? 1 : Math.min(1, (performance.now() - T.t0) / 320), ease = 1 - Math.pow(1 - e, 3);
+  const C = T.curve && T.from && T.from.length === T.curve.length && e < 1 ? T.curve.map((p, i) => ({ db: T.from[i].db + (p.db - T.from[i].db) * ease, bands: p.bands.map((b, j) => T.from[i].bands[j] + (b - T.from[i].bands[j]) * ease) })) : T.curve;
+  const padL = 34, padR = 12, padT = 12, padB = 24, x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
+  GV.x0 = x0; GV.x1 = x1;
+  const top = T.ref ? Math.ceil((T.ref.db + 12) / 10) * 10 : 140, lo = 40;
+  const X = (m) => x0 + (toSlider(m) / 1000) * (x1 - x0), Y = (db) => y1 - ((Math.max(lo, Math.min(top, db)) - lo) / (top - lo)) * (y1 - y0);
+  g.font = "500 10px Inter, system-ui, sans-serif"; g.textBaseline = "middle";
+  // the grid: every 10 dB, and 1, 10, 100, 1000 ft (3s fainter)
+  for (let d = lo; d <= top; d += 10) { g.strokeStyle = "rgba(170,176,224,0.06)"; g.beginPath(); g.moveTo(x0, Math.round(Y(d)) + 0.5); g.lineTo(x1, Math.round(Y(d)) + 0.5); g.stroke(); if ((d - lo) % 20 === 0) { g.fillStyle = "rgba(170,176,224,0.5)"; g.textAlign = "right"; g.fillText(String(d), x0 - 8, Y(d)); } }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (const ft of [1, 3, 10, 30, 100, 300, 1000]) { const x = Math.round(X(ft / FT)) + 0.5, major = /^1/.test(String(ft)); g.strokeStyle = major ? "rgba(170,176,224,0.08)" : "rgba(170,176,224,0.035)"; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.fillStyle = major ? "rgba(170,176,224,0.55)" : "rgba(170,176,224,0.3)"; g.fillText(ft === 1000 ? "1000 ft" : String(ft), Math.min(x1 - 16, x), y1 + 7); }
+  // the two lines
+  // (labelled at the near end, under the line: the curve starts high there, so it never runs through the words)
+  const line = (db, label, col) => { const y = Math.round(Y(db)) + 0.5; g.setLineDash([3, 4]); g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); g.fillStyle = col; g.textAlign = "left"; g.textBaseline = "top"; g.fillText(label, x0 + 6, y + 4); };
+  line(85, "85 · hearing risk", "rgba(255,179,92,0.6)");
+  line(STREET, `${STREET} · street noise`, "rgba(170,176,224,0.45)");
+  if (C) {
+    const xs = C.map((_, i) => x0 + (i / NPTS) * (x1 - x0));
+    // the bands, faint
+    for (let b = 0; b < 3; b++) { g.strokeStyle = BAND_C[b] + "55"; g.lineWidth = 1.2; g.beginPath(); C.forEach((p, i) => (i ? g.lineTo(xs[i], Y(p.bands[b])) : g.moveTo(xs[i], Y(p.bands[b])))); g.stroke(); }
+    // the whole, with a soft fill under it
+    const fillG = g.createLinearGradient(0, y0, 0, y1); fillG.addColorStop(0, "rgba(122,75,255,0.22)"); fillG.addColorStop(1, "rgba(122,75,255,0)");
+    g.beginPath(); C.forEach((p, i) => (i ? g.lineTo(xs[i], Y(p.db)) : g.moveTo(xs[i], Y(p.db)))); g.lineTo(x1, y1); g.lineTo(x0, y1); g.closePath(); g.fillStyle = fillG; g.fill();
+    const lg = g.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, "#2f78ff"); lg.addColorStop(0.55, "#7a4bff"); lg.addColorStop(1, "#bb4dff");
+    g.strokeStyle = lg; g.lineWidth = 2.25; g.lineJoin = "round"; g.beginPath(); C.forEach((p, i) => (i ? g.lineTo(xs[i], Y(p.db)) : g.moveTo(xs[i], Y(p.db)))); g.stroke();
+    // where the street takes it
+    if (T.fade != null && T.fade <= MAX_M) { const fx = X(T.fade), fy = Y(STREET); g.fillStyle = "#aab0e0"; g.beginPath(); g.arc(fx, fy, 2.5, 0, 7); g.fill(); }
+    // you
+    const m = D.test.dist, L = levelBehind(T.src, m), cx = X(m), cy = Y(L.db);
+    g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(cx) + 0.5, y0); g.lineTo(Math.round(cx) + 0.5, y1); g.stroke();
+    g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fillStyle = "rgba(187,77,255,0.22)"; g.fill();
+    g.beginPath(); g.arc(cx, cy, 4.5, 0, 7); g.fillStyle = "#fff"; g.fill();
+  } else { g.fillStyle = "rgba(170,176,224,0.6)"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "500 13px Inter, system-ui, sans-serif"; g.fillText("No speakers on it yet", (x0 + x1) / 2, (y0 + y1) / 2); }
+  if (e < 1) T.raf = requestAnimationFrame(drawGraph);
 }
-// (the colour scale follows the system: its top a little over what it makes at 1 m, 60 dB below that the bottom)
-const scaleOf = () => { const hi = T.ref ? Math.ceil((T.ref.db + 2) / 5) * 5 : 130; return [hi - 60, hi]; };
-function drawScene() {
-  const cv = $("dw-scene"); if (!cv) return;
-  const dpr = Math.min(3, devicePixelRatio || 1), W = cv.parentElement.clientWidth || 340, H = Math.round(Math.min(440, Math.max(300, W * 1.05)));
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; T.heatKey = ""; }
-  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const m = D.test.dist;
-  // what's in view: from just past the car's front to just past you (zoomed in steps, so the heat isn't redrawn every step)
-  const span = Math.max(9, Math.pow(1.25, Math.ceil(Math.log((m + 6.5) * 1.12) / Math.log(1.25))));
-  const zTop = -5.4, zBot = zTop + span, k = (H - 28) / span;
-  SV.k = k; SV.ox = W / 2; SV.oy = 14 - zTop * k;
-  const X = (x) => SV.ox + x * k, Z = (z) => SV.oy + z * k;
-  // the heat
-  const [DB_LO, DB_HI] = scaleOf();
-  const key = `${DB_HI}|${span.toFixed(2)}|${W}|${H}|${D.test.mode}|${D.test.power}|${T.src.length}|${T.src.map((o) => o.s.id + o.pos.join()).join().length}`;
-  if (T.heatKey !== key) {
-    T.heatKey = key;
-    const cols = 54, rows = Math.round((cols * H) / W), img = new ImageData(cols, rows);
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const x = ((c + 0.5) / cols) * W, y = ((r + 0.5) / rows) * H;
-      const wx = (x - SV.ox) / k, wz = (y - SV.oy) / k;
-      const v = T.src.length ? levelAt(T.src, wx, wz).db : DB_LO;
-      const col = heatColor((v - DB_LO) / (DB_HI - DB_LO)), o = (r * cols + c) * 4;
-      img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
-    }
-    const off = document.createElement("canvas"); off.width = cols; off.height = rows; off.getContext("2d").putImageData(img, 0, 0);
-    T.heat = off;
-  }
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-  g.drawImage(T.heat, 0, 0, W, H);
-  g.fillStyle = "rgba(7,8,24,0.18)"; g.fillRect(0, 0, W, H);
-  // rings every power of ten feet (a sense of how far)
-  g.strokeStyle = "rgba(255,255,255,0.10)"; g.lineWidth = 1; g.font = "600 10px Inter, system-ui, sans-serif"; g.fillStyle = "rgba(255,255,255,0.55)"; g.textAlign = "left";
-  for (const ft of [10, 25, 50, 100, 250, 500, 1000]) { const zz = ft / FT; if (zz > span - 6) break; g.beginPath(); g.moveTo(0, Z(zz)); g.lineTo(W, Z(zz)); g.stroke(); g.fillText(`${ft} ft`, 8, Z(zz) - 4); }
-  // the car
-  const A = T.scene || { car: { half: 0.93, len: 4.7 }, doors: [] }, car = A.car;
-  const open = { front: (A.doors || []).some((d) => d.hinge[2] < -2.6), rear: (A.doors || []).some((d) => d.hinge[2] > -2.6) };
-  const sprite = carSprite(k * dpr, open, !!A.wall);
-  g.drawImage(sprite, X(-car.half - CAR_M), Z(-car.len - CAR_M), (car.half + CAR_M) * 2 * k, (car.len + 2 * CAR_M) * k);
-  // the doors, open, with their speakers
-  for (const d of A.doors || []) {
-    const x0 = X(d.hinge[0]), z0 = Z(d.hinge[2]), x1 = X(d.hinge[0] + d.d[0] * d.len), z1 = Z(d.hinge[2] + d.d[2] * d.len);
-    drawDoor(g, x0, z0, x1, z1, d.side === "l" ? -1 : 1, k, WOOD[d.p.finish || "mdf"][0]);
-  }
-  if (A.wall) { const w = A.wall.w * 0.0254; g.lineCap = "round"; g.lineWidth = Math.max(3, 0.09 * k); g.strokeStyle = WOOD[A.wall.finish || "black"][0] === "#202027" ? "#55556a" : WOOD[A.wall.finish][0]; g.beginPath(); g.moveTo(X(-w / 2), Z(car.wallZ)); g.lineTo(X(w / 2), Z(car.wallZ)); g.stroke(); }
-  for (const o of T.src) { g.beginPath(); g.arc(X(o.pos[0]), Z(o.pos[2]), Math.max(1.6, Math.min(4, 0.05 * k)), 0, 7); g.fillStyle = "#fff"; g.fill(); }
-  // you
-  const yx = X(0), yz = Z(m);
-  g.setLineDash([4, 5]); g.strokeStyle = "rgba(255,255,255,0.6)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(yx, Z(0)); g.lineTo(yx, yz); g.stroke(); g.setLineDash([]);
-  const pulse = 9;
-  g.beginPath(); g.arc(yx, yz, pulse + 5, 0, 7); g.fillStyle = "rgba(255,255,255,0.18)"; g.fill();
-  const yg = g.createLinearGradient(yx - 9, yz - 9, yx + 9, yz + 9); yg.addColorStop(0, "#2f78ff"); yg.addColorStop(1, "#bb4dff");
-  g.beginPath(); g.arc(yx, yz, 9, 0, 7); g.fillStyle = yg; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke();
-  g.font = "700 11px Inter, system-ui, sans-serif"; g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText("You", yx + 15, yz + 4);
-  // the colour scale
-  const lw = Math.min(150, W * 0.42), lx = W - lw - 10, ly = H - 16;
-  const lg = g.createLinearGradient(lx, 0, lx + lw, 0); HEAT.forEach(([s, c]) => lg.addColorStop(s, `rgb(${c.join(",")})`));
-  g.fillStyle = lg; g.fillRect(lx, ly, lw, 5);
-  g.font = "600 9.5px Inter, system-ui, sans-serif"; g.fillStyle = "rgba(255,255,255,0.75)"; g.textAlign = "left"; g.fillText(`${DB_LO}`, lx, ly - 4); g.textAlign = "right"; g.fillText(`${DB_HI} dB`, lx + lw, ly - 4);
-}
-function hookScene(cv) {
-  // (drag anywhere on it to move yourself along)
-  let y0 = null, d0 = 0;
-  cv.style.touchAction = "none";
-  cv.onpointerdown = (e) => { y0 = e.clientY; d0 = D.test.dist; cv.setPointerCapture(e.pointerId); };
-  cv.onpointermove = (e) => { if (y0 == null) return; const r = cv.getBoundingClientRect(); const z = (e.clientY - r.top - SV.oy) / SV.k; D.test.dist = Math.max(MIN_M, Math.min(MAX_M, z)); void d0; update(); };
-  const end = () => { if (y0 != null) { y0 = null; save(); } };
+function hookGraph(cv) {
+  // (drag across it to stand somewhere; up and down still scrolls the page)
+  let on = false;
+  cv.style.touchAction = "pan-y";
+  const at = (e) => { const r = cv.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left - GV.x0) / Math.max(1, GV.x1 - GV.x0))); D.test.dist = fromSlider(p * 1000); update(); };
+  cv.onpointerdown = (e) => { on = true; cv.setPointerCapture(e.pointerId); at(e); };
+  cv.onpointermove = (e) => { if (on) at(e); };
+  const end = () => { if (on) { on = false; save(); } };
   cv.onpointerup = end; cv.onpointercancel = end;
 }
 // hearing it: a song from your library, through the system's three bands, as loud (against 1 m away) and as dull

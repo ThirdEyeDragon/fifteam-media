@@ -14,6 +14,7 @@ const LEAD = 0.08;          // (a word lights a touch early: the eye is slower t
 const REST_GAP = 4.5;       // a gap this long between lines: the cover comes back
 const BACK_IN = 1.1;        // and the next line comes back this long before it's sung
 const MAX_CHARS = 34;
+const UNSURE = 0.35;        // a word it gave less than this chance: shown as a guess
 export const DOWNLOAD_MB = 58;
 export const lyricsOn = () => { try { return localStorage.getItem(KEY) === "on"; } catch { return false; } };
 export function setLyrics(on) {
@@ -43,18 +44,20 @@ const urlOf = (key) => new URL(`../__heard/${encodeURIComponent(key)}`, import.m
 async function readHeard(key) {
   try { const r = await (await caches.open(STORE)).match(urlOf(key)); return r ? await r.json() : null; } catch { return null; }
 }
-let saveT = 0;
+// (one wait per song: moving on to the next song never loses the last of what was heard of this one)
+const saves = new Map();
 function saveSoon() {
-  clearTimeout(saveT);
   const key = L.key, rec = { segs: L.segs, cover: L.cover, k: L.k, done: L.done };
-  saveT = setTimeout(async () => {
+  clearTimeout(saves.get(key));
+  saves.set(key, setTimeout(async () => {
+    saves.delete(key);
     try {
       const c = await caches.open(STORE);
       await c.put(urlOf(key), new Response(JSON.stringify(rec), { headers: { "Content-Type": "application/json" } }));
       const keys = await c.keys();
       for (const old of keys.slice(0, Math.max(0, keys.length - KEEP))) await c.delete(old);
     } catch {}
-  }, 800);
+  }, 800));
 }
 /** [a, b] intervals, joined where they touch. */
 export function addCover(cover, a, b) {
@@ -87,13 +90,27 @@ export function linesOf(segs) {
   for (const s of [...segs].sort((a, b) => a.t0 - b.t0)) if (s.words && s.words.length) split(s.words);
   return out;
 }
+/** Phrases with only their words that land outside what's already heard. */
+export function trimTo(segs, cover) {
+  const inside = (t) => cover.some(([a, b]) => t >= a && t < b), out = [];
+  for (const s of segs) {
+    const words = (s.words || []).filter((w) => !inside((w.t0 + w.t1) / 2));
+    if (!words.length) continue;
+    out.push(words.length === s.words.length ? s : { ...s, t0: words[0].t0, t1: words[words.length - 1].t1, text: words.map((w) => w.w).join(" "), words });
+  }
+  return out;
+}
 function took(m) {
   if (m.key !== L.key) return;
   if (m.type === "heard") {
-    const fresh = m.segs.filter((s) => !covered(s.t0));
+    // (only the words of stretches not heard before: where a stretch runs on into one already heard, the same words
+    // twice would be two lines at once, and the wrong one could show)
+    const fresh = trimTo(m.segs, L.cover);
     L.cover = addCover(L.cover, m.from, m.to);
     L.segs = [...L.segs, ...fresh].sort((a, b) => a.t0 - b.t0);
-    L.lines = linesOf(L.segs); L.k = m.k || L.k; L.hearing = m.to;
+    L.lines = linesOf(L.segs); L.k = m.k || L.k;
+    // (a stretch it was already hearing when the song moved: kept, but it isn't where it's listening now)
+    if (L.want == null || (m.from >= L.want - 2 && m.from <= L.want + 0.5)) { L.want = null; L.hearing = m.to; }
     // (how long this phone takes to hear a second of song: how far ahead it has to start when it falls behind)
     if (m.ms > 0 && m.to - m.from > 3) { const r = m.ms / 1000 / (m.to - m.from); L.rate = L.rate ? L.rate * 0.6 + r * 0.4 : r; try { localStorage.setItem(RATE, L.rate.toFixed(3)); } catch {} }
     L.failWhy = ""; L.i = -2; saveSoon(); kick(); note();
@@ -155,7 +172,8 @@ async function want(t) {
   // (from where it's playing; on a phone that hears slower than the song plays, a little ahead of that)
   const t0 = Math.min(Math.max(0, dur - 5), L.audio.currentTime + (L.rate > 0.45 && L.audio.currentTime + lead() < dur - 10 ? lead() : 0));
   L.hearing = t0;
-  worker().postMessage({ type: "song", key, pcm, gaps: gapsOf(L.cover, dur), t: t0, k: L.k }, [pcm.buffer]);
+  // (a phone already known to hear slower than about half as fast as songs play: each stretch heard once from the start)
+  worker().postMessage({ type: "song", key, pcm, gaps: gapsOf(L.cover, dur), t: t0, k: L.k, hurry: L.rate > 0.5 }, [pcm.buffer]);
 }
 /** Moved somewhere it hasn't heard yet, or it's fallen behind: it listens from far enough ahead of the song to be there
  * first (as far as this phone takes to hear a stretch). */
@@ -167,7 +185,7 @@ function follow() {
   // (it's on its way here: the stretch it's hearing now starts just before, and it'll be done before the song gets far)
   if (t >= L.hearing - 1 && t < L.hearing + Math.max(4, 30 - lead())) return;
   if (L.hearing > t && L.hearing < t + lead() + 30) return;
-  L.jumped = performance.now(); L.hearing = t + lead();
+  L.jumped = performance.now(); L.hearing = L.want = t + lead();
   L.w.postMessage({ type: "from", key: L.key, t: L.hearing });
 }
 /** The quiet line under the words: getting ready, listening, or what went wrong. */
@@ -195,7 +213,7 @@ function setNote(text) {
   e.textContent = text;
 }
 function clear() {
-  cancelAnimationFrame(L.raf); L.raf = 0; clearTimeout(saveT);
+  cancelAnimationFrame(L.raf); L.raf = 0; L.want = null;
   if (L.w && L.key) L.w.postMessage({ type: "stop" });
   L.segs = []; L.lines = []; L.cover = []; L.k = 0; L.done = false; L.i = -2; L.els = []; L.rest = true; L.fail = ""; L.listening = false;
   const b = document.getElementById("np-lyrics");
@@ -206,11 +224,15 @@ function clear() {
 function lineAt(t) { let lo = 0, hi = L.lines.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (L.lines[m].t0 <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function lineEl(i) {
   const x = L.lines[i], e = h("div", "lyr-ln");
-  x.words.forEach((w, k) => { const s = h("span", "lyr-w", w.w); s.style.setProperty("--k", String(k)); s._w = w; e.append(s, " "); });
+  // (a word it wasn't sure of is shown softer: a guess never looks as certain as what it heard plainly)
+  x.words.forEach((w, k) => { const s = h("span", w.c != null && w.c < UNSURE ? "lyr-w unsure" : "lyr-w", w.w); s.style.setProperty("--k", String(k)); s._w = w; s._s = -1; e.append(s, " "); });
   return e;
 }
 const place = (e, cls) => { e.className = e.className.replace(/\b(enter|next|now|past|gone|settled)\b/g, "").replace(/\s+/g, " ").trim() + " " + cls; };
-const fill = (e) => { for (const w of e.querySelectorAll(".lyr-w")) w.style.setProperty("--p", "1"); };
+const fill = (e) => { for (const w of e.querySelectorAll(".lyr-w")) { w.style.setProperty("--p", "1"); mark(w, 2); } };
+// each word: waiting (0), being sung (1), sung (2); the class changes only when that does, so the browser restyles a
+// word a couple of times a line, not every frame
+const mark = (w, st) => { if (w._s === st) return; w._s = st; w.classList.toggle("sing", st === 1); w.classList.toggle("sung", st === 2); };
 function setLine(i, jump) {
   const b = box();
   if (jump || Math.abs(i - L.i) > 1 || i < L.i) {
@@ -257,9 +279,15 @@ function frame() {
     setRest(resting);
     if (!resting && i !== L.i) setLine(i, L.i === -2 || was ? "in" : false);
     const now = L.els.find((e) => e._i === L.i);
-    if (now) for (const w of now.querySelectorAll(".lyr-w")) {
-      const { t0, t1 } = w._w, p = t <= t0 ? 0 : t >= t1 ? 1 : (t - t0) / Math.max(0.05, t1 - t0);
-      w.style.setProperty("--p", p.toFixed(3));
+    if (now) {
+      const ws = now.querySelectorAll(".lyr-w");
+      ws.forEach((w, k) => {
+        const { t0, t1 } = w._w, p = t <= t0 ? 0 : t >= t1 ? 1 : (t - t0) / Math.max(0.05, t1 - t0);
+        w.style.setProperty("--p", p.toFixed(3));
+        // (lit a moment past its end, so a quick word still shows, but never once the next one's begun: one word at a time)
+        const nx = ws[k + 1] && ws[k + 1]._w, end = Math.min(t1 + 0.12, nx ? nx.t0 : Infinity);
+        mark(w, t < t0 ? 0 : t < end ? 1 : 2);
+      });
     }
   }
   if (!L.audio.paused && shown()) L.raf = requestAnimationFrame(frame);
@@ -274,4 +302,4 @@ export function initLyrics(audio) {
   audio.addEventListener("seeked", () => { L.i = -2; kick(); follow(); });
   addEventListener("hashchange", kick);
 }
-export const lyrics = { state: L, want, linesOf, addCover, gapsOf };
+export const lyrics = { state: L, want, linesOf, addCover, gapsOf, trimTo, lineAt: (t) => lineAt(t) };

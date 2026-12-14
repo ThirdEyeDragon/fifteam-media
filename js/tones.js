@@ -1,7 +1,7 @@
 // The tone generator: a test tone at any frequency from 1 Hz to 20 kHz, square/triangle/saw, white and pink noise,
 // level in dBFS, left/right/both and a polarity flip, log or linear sweeps, a live scope, and saving the tone as a file.
 import { $, toast, fill, getCtx, soundOn, soundOff, bus, onSeg, segValue, setSeg } from "./ui.js";
-import { noteName, dbToLin, pinkNoise } from "./dsp.js";
+import { dbToLin, pinkNoise } from "./dsp.js";
 import { makeFile, saveFile, isIOS, fitFormat } from "./export.js";
 import { library } from "./library.js";
 import { player } from "./player.js";
@@ -18,11 +18,10 @@ function paintCover() {
 const FMIN = 1, FMAX = 20000;
 const posToF = (p) => FMIN * Math.pow(FMAX / FMIN, p / 1000);
 const fToPos = (f) => Math.round((Math.log(f / FMIN) / Math.log(FMAX / FMIN)) * 1000);
-const fmtF = (f) => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2) + "k" : f >= 100 ? f.toFixed(0) : f.toFixed(1));
+const fmtF = (f) => (f >= 100 ? f.toFixed(0) : f.toFixed(1));   // (in hertz only: 1000, not 1k)
 
 function paint() {
   $("tg-num").textContent = fmtF(T.f);
-  $("tg-note").textContent = T.noise ? (T.noise === "pink" ? "Pink noise" : "White noise") : noteName(T.f).replace(/\s.*$/, "");
   const r = $("tg-freq"); r.value = fToPos(T.f); fill(r);
   document.querySelectorAll("#tg-presets .chip").forEach((c) => c.classList.toggle("on", Math.abs(+c.dataset.f - T.f) < 0.05));
   const d = $("tg-db"); fill(d);
