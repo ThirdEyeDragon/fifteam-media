@@ -1021,12 +1021,34 @@ try {
     writeFileSync(stPng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==", "base64"));
     await send("DOM.setFileInputFiles", { backendNodeId: stFc.backendNodeId, files: [stPng] });
     await send("Page.setInterceptFileChooserDialog", { enabled: false });
-    await until(`!!document.querySelector('#sheet-panel .st-share')`, 8000, "the story sheet");
-    await ev(`(() => { document.querySelector('#sheet-panel .st-capin').value = 'Lot at 9'; document.querySelector('#sheet-panel .st-share').click(); return 1; })()`);
+    await until(`!!document.querySelector('#stc .stc-share')`, 8000, "the story screen");
+    // text on it: typed, a font and a colour picked, then dragged down the picture; another one dragged onto the bin
+    await ev(`(() => { document.querySelector('#stc .stc-aa').click(); const ta = document.querySelector('#stc .stc-ta'); ta.value = 'Lot at 9'; ta.dispatchEvent(new Event('input')); document.querySelector('#stc .stc-font[data-k=strong]').click(); document.querySelector('#stc .stc-col[data-c="#ffcf5a"]').click(); document.querySelector('#stc .stc-done').click(); return 1; })()`);
+    const tAt = async (i) => JSON.parse(await ev(`(() => { const t = document.querySelectorAll('#stc .stc-t')[${i}]; if (!t) return 'null'; const r = t.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, text: t.textContent, font: getComputedStyle(t).fontFamily, color: getComputedStyle(t).color, top: t.style.top }); })()`));
+    const t1 = await tAt(0);
+    check(t1 && t1.text === "Lot at 9" && /Sora/.test(t1.font) && t1.color === "rgb(255, 207, 90)", `text on the story, in the font and colour picked (${t1 && t1.font.split(",")[0]}, ${t1 && t1.color})`);
+    const drag = async (x0, y0, x1, y1) => {
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y: y0, button: "left", clickCount: 1 });
+      for (let i = 1; i <= 8; i++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + ((x1 - x0) * i) / 8, y: y0 + ((y1 - y0) * i) / 8, button: "left", buttons: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x1, y: y1, button: "left", clickCount: 1 });
+      await sleep(250);
+    };
+    await drag(t1.x, t1.y, t1.x + 20, t1.y + 140);
+    const t1b = await tAt(0);
+    check(parseFloat(t1b.top) > parseFloat(t1.top) + 5 && t1b.text === "Lot at 9", `dragged where it goes (${t1.top} to ${t1b.top} down the picture)`);
+    await ev(`(() => { document.querySelector('#stc .stc-aa').click(); const ta = document.querySelector('#stc .stc-ta'); ta.value = 'gone'; ta.dispatchEvent(new Event('input')); document.querySelector('#stc .stc-done').click(); return 1; })()`);
+    const t2 = await tAt(1), bin = JSON.parse(await ev(`(() => { const r = document.querySelector('#stc .stc-bin').getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); })()`));
+    await drag(t2.x, t2.y, bin.x, bin.y);
+    check(await ev(`document.querySelectorAll('#stc .stc-t').length === 1 && document.querySelector('#stc .stc-t').textContent === 'Lot at 9'`), "the other dragged onto the bin: gone");
+    await ev(`document.querySelector('#stc .stc-share').click(), 1`);
     for (let i = 0; i < 40 && !storiesNow().some((x) => x.by === meNow); i++) await sleep(250);
     const mineSt = storiesNow().find((x) => x.by === meNow) || {};
-    console.log("Alice's story in the store:", JSON.stringify({ cap: mineSt.cap, pic: msgs.has(mineSt.id) && msgs.get(mineSt.id).attachments[0].filename, left: storiesNow().map((x) => x.cap).join(",") }));
-    check(mineSt.cap === "Lot at 9" && msgs.has(mineSt.id) && msgs.get(mineSt.id).attachments[0].filename === "story.jpg", "Alice's story: its picture posted, in the store with its caption");
+    const stAtt = msgs.has(mineSt.id) && msgs.get(mineSt.id).attachments[0], stPic = stAtt && cdn.get(stAtt.url.split("?")[0]);
+    const jpegSize = (buf) => { for (let i = 2; buf && i < buf.length - 9; ) { if (buf[i] !== 0xff) return null; const m = buf[i + 1], len = buf.readUInt16BE(i + 2); if (m >= 0xc0 && m <= 0xc2) return [buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)]; i += 2 + len; } return null; };
+    const dims = stPic && jpegSize(Buffer.from(stPic.bytes));
+    await until(`!document.getElementById('stc')`, 4000, "the story screen closing once shared");
+    console.log("Alice's story in the store:", JSON.stringify({ cap: mineSt.cap, pic: stAtt && stAtt.filename, dims, left: storiesNow().map((x) => x.cap).join(",") }));
+    check(mineSt.cap === "" && stAtt && stAtt.filename === "story.jpg" && dims && dims[0] === 1080 && dims[1] === 1920 && !(await ev(`!!document.getElementById('stc')`)), "Alice's story: posted as one picture with its text on it (1080 x 1920), no line under it");
     check(storiesNow().some((x) => x.id === bobOldStory) && msgs.has(bobOldStory), "the one over a day old kept in the list (the server takes it down with its picture), only not shown");
     await sleep(400);
     await ev(`document.getElementById('btn-me').click(), 1`); await sleep(600);

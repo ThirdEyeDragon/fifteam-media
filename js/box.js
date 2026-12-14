@@ -911,6 +911,12 @@ function buildScreen(root) {
   const sX = section("bx-sec-custom", "i-box", "Custom boxes"); sX.hidden = true;
   const cxl = h("div", "chips bx-cx-list"); cxl.id = "bx-cx-list";
   const cxt = h("div", "bx-tiles bx-cx-tiles"); cxt.id = "bx-cx-tiles";
+  // (not sealed: tested anyway, the gap as a port)
+  const cxw = h("div", "bx-cx-warn"); cxw.id = "bx-cx-warn"; cxw.hidden = true;
+  const cxShow = h("button", "btn small bx-cx-show", "Show"); cxShow.type = "button"; cxShow.onclick = () => cxOpen(false);
+  const cxwX = h("button", "cbx-warn-x bx-cx-wx"); cxwX.type = "button"; cxwX.setAttribute("aria-label", "Dismiss"); cxwX.append(icon("i-close"));
+  cxwX.onclick = () => { const it = cxItem(); if (it) CX.dismissGap(it.id); };
+  cxw.append(h("b", "", "Not sealed"), h("span", "", "The gap is tested as a port"), cxShow, cxwX);
   const cxc = h("canvas", "bx-chart bx-cx-chart"); cxc.id = "bx-cx-chart";
   const cxr = h("div", "row bx-cx-acts");
   const cxBtn = (ic, text, cls) => { const b = h("button", "btn small " + cls); b.type = "button"; b.append(icon(ic)); if (text) b.append(text); return b; };
@@ -919,7 +925,7 @@ function buildScreen(root) {
   cxEdit.onclick = () => cxOpen(false); cxPost.onclick = () => cxOpen(true);
   cxDel.onclick = () => { const it = cxItem(); if (!it || !confirm(`Delete "${it.name}"?`)) return; CX.deleteCustom(it.id); };
   cxr.append(cxEdit, cxPost, cxDel);
-  sX.append(cxl, cxt, cxc, cxr);
+  sX.append(cxl, cxw, cxt, cxc, cxr);
   root.append(sX);
 
   // the design
@@ -1246,7 +1252,8 @@ function paintCustom() {
   for (const it of list) { const c = h("button", "chip" + (it.id === cxSel ? " on" : ""), it.name); c.type = "button"; c.dataset.id = it.id; c.onclick = () => { cxSel = it.id; paintCustom(); }; cl.append(c); }
   const it = cxItem(), A = CX.analyze(it), tiles = $("bx-cx-tiles"), cvs = $("bx-cx-chart");
   tiles.replaceChildren();
-  if (!A.closed) { tiles.append(tile("Net volume", "Not closed", "", "bad")); cvs.hidden = true; return; }
+  $("bx-cx-warn").hidden = !(A.closed && !A.sealed && !CX.gapDismissed(it.id));
+  if (!A.closed) { tiles.append(tile("Net volume", "Too open", "", "bad")); cvs.hidden = true; return; }
   cvs.hidden = false;
   const drv = res.drv, n = Math.max(1, A.subs.length), sys = CX.forSim(A, st.drv.disp || 0);
   const sim = M.simulate({ drv, count: n, power: st.power, type: sys.type, V: [sys.V], ports: sys.ports, ql: st.ql }, FR);

@@ -52,6 +52,27 @@ check(sim.type === "ported" && sim.count === 1 && near(sim.V, B.net * 0.0254 ** 
 const S = JSON.parse(JSON.stringify(D)); S.pieces[2].holes.pop();
 check(M.forSim(M.analyze(S)).type === "sealed" && M.tuning(M.analyze(S)) === 0, "no port: sealed");
 
+console.log("not sealed: the gap tested as a port");
+check(A.sealed && !A.leaks.length, "six panels joined: sealed, no gaps");
+// an end panel 2″ short at the top: a slot 13 1/2 x 2 through the 3/4″ wall
+const gapBox = () => { const g = box(); Object.assign(g.pieces[4], { h: 11.5, at: [11.625, 6.5, 0] }); return g; };
+let t0 = performance.now();
+const Gp = M.analyze(gapBox()), gapMs = performance.now() - t0;
+check(Gp.closed && !Gp.sealed && Gp.leaks.length === 1, `an end panel 2″ short: tested, not sealed, one gap (${gapMs.toFixed(0)} ms)`);
+const lk = Gp.leaks[0] || { S: 0, len: 0, lo: [0, 0, 0], hi: [0, 0, 0] };
+check(near(lk.S, 27, 6) && lk.len < 2, `the gap as a port: ${lk.S.toFixed(1)} in² (27), ${lk.len.toFixed(2)}″ long`);
+check(lk.lo[0] > 10.5 && lk.hi[0] < 12.6 && lk.lo[1] > 12 && lk.hi[1] < 14.6, `where it is: x ${lk.lo[0].toFixed(2)}–${lk.hi[0].toFixed(2)}, y ${lk.lo[1].toFixed(2)}–${lk.hi[1].toFixed(2)}`);
+check(near(Gp.gross, inside, inside * 0.04), `the air inside still: ${Gp.gross.toFixed(0)} in³`);
+check(Gp.ports.some((q) => q.k === "gap") && M.tuning(Gp) > 0 && M.forSim(Gp).type === "ported", `tested ported: ${M.tuning(Gp).toFixed(1)} Hz`);
+// the port shaped with the wood: a board inside 2″ under the top, from that gap 13 1/4″ in
+const wp = gapBox(); wp.pieces.push(P("p7", 1, 13.25, 13.5, [4.625, 11.875, 0]));
+const Wp = M.analyze(wp), wl = Wp.leaks[0] || { S: 0, len: 0 };
+check(Wp.closed && !Wp.sealed && Wp.leaks.length === 1 && near(wl.S, 27, 6) && near(wl.len, 14, 2.5), `a port made of wood: ${wl.S.toFixed(1)} in², ${wl.len.toFixed(1)}″ long (27, 14)`);
+const sl = box(); sl.pieces[2].holes = [{ id: "s", k: "slot", u: 0, v: 0, w: 13.5, h: 2, L: 14 }];
+const fWood = M.tuning(Wp), fSlot = M.tuning(M.analyze(sl));
+check(fWood > 0 && Math.abs(fWood - fSlot) / fSlot < 0.25, `tunes near the same slot cut as a port: ${fWood.toFixed(1)} Hz, ${fSlot.toFixed(1)} Hz`);
+check(!M.analyze(box(false)).closed, "a whole panel off is still too open to test");
+
 console.log("posting");
 const code = M.encodeCustom({ ...D, name: "Test" });
 check(M.isCustomCode(code) && code.length < 8000 && /^[A-Za-z0-9_-]+$/.test(code), `a code for the post (${code.length} characters), told from a Box design`);

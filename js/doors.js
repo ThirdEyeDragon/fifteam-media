@@ -7,6 +7,7 @@
 import { $, toast, openSheet, closeSheet, soundOn, soundOff, fill } from "./ui.js";
 import { KINDS, allSpeakers, speaker, specLine, nameOf, saveMySpeaker, deleteMySpeaker, sizeName } from "./speakers.js";
 import { speakerSprite, surface, edge } from "./doorart.js";
+import { carSprite, drawDoor, CAR_M } from "./carart.js";
 import { SHAPES, PRESETS, outline, shapeOf, problems, layout, freeSpot, totals, placeAll, levelAt, levelBehind, likeOf, fadesAt, BANDS } from "./doormath.js";
 
 const KEY = "fifteam-panels", UI = "fifteam-doorwalls";
@@ -536,18 +537,13 @@ function drawScene() {
   for (const ft of [10, 25, 50, 100, 250, 500, 1000]) { const zz = ft / FT; if (zz > span - 6) break; g.beginPath(); g.moveTo(0, Z(zz)); g.lineTo(W, Z(zz)); g.stroke(); g.fillText(`${ft} ft`, 8, Z(zz) - 4); }
   // the car
   const A = T.scene || { car: { half: 0.93, len: 4.7 }, doors: [] }, car = A.car;
-  g.save();
-  const cw = car.half * 2 * k, cl = car.len * k, cx = X(-car.half), cz = Z(-car.len);
-  g.beginPath(); g.roundRect ? g.roundRect(cx, cz, cw, cl, Math.min(cw, cl) * 0.22) : g.rect(cx, cz, cw, cl);
-  g.fillStyle = "#0c0d1c"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,0.35)"; g.stroke();
-  // (its glass)
-  g.fillStyle = "rgba(120,140,255,0.16)";
-  g.fillRect(cx + cw * 0.14, cz + cl * 0.2, cw * 0.72, cl * 0.14); g.fillRect(cx + cw * 0.14, cz + cl * 0.72, cw * 0.72, cl * 0.1);
-  g.restore();
+  const open = { front: (A.doors || []).some((d) => d.hinge[2] < -2.6), rear: (A.doors || []).some((d) => d.hinge[2] > -2.6) };
+  const sprite = carSprite(k * dpr, open, !!A.wall);
+  g.drawImage(sprite, X(-car.half - CAR_M), Z(-car.len - CAR_M), (car.half + CAR_M) * 2 * k, (car.len + 2 * CAR_M) * k);
   // the doors, open, with their speakers
   for (const d of A.doors || []) {
     const x0 = X(d.hinge[0]), z0 = Z(d.hinge[2]), x1 = X(d.hinge[0] + d.d[0] * d.len), z1 = Z(d.hinge[2] + d.d[2] * d.len);
-    g.lineCap = "round"; g.lineWidth = Math.max(3, 0.09 * k); g.strokeStyle = WOOD[d.p.finish || "mdf"][0]; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke();
+    drawDoor(g, x0, z0, x1, z1, d.side === "l" ? -1 : 1, k, WOOD[d.p.finish || "mdf"][0]);
   }
   if (A.wall) { const w = A.wall.w * 0.0254; g.lineCap = "round"; g.lineWidth = Math.max(3, 0.09 * k); g.strokeStyle = WOOD[A.wall.finish || "black"][0] === "#202027" ? "#55556a" : WOOD[A.wall.finish][0]; g.beginPath(); g.moveTo(X(-w / 2), Z(car.wallZ)); g.lineTo(X(w / 2), Z(car.wallZ)); g.stroke(); }
   for (const o of T.src) { g.beginPath(); g.arc(X(o.pos[0]), Z(o.pos[2]), Math.max(1.6, Math.min(4, 0.05 * k)), 0, 7); g.fillStyle = "#fff"; g.fill(); }

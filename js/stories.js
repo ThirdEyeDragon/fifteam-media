@@ -1,15 +1,15 @@
-// Stories: a picture (and a line under it) up for 24 hours, then gone. Posted from your own page (a tap on your picture,
+// Stories: a picture (text on it where you put it, storyedit.js) up for 24 hours, then gone. Posted from your own page (a tap on your picture,
 // the + on it), seen in the row at the top of the feed and on people's pages (a ring round their picture while they
 // have one up; dimmed once you've seen it all). Tapped, they play full screen: five seconds each, a bar a story along
 // the top; a tap on the right goes on, on the left goes back, holding pauses, a swipe down closes.
 //   Kept like Events: each story's picture on its own message, the list in a store of its own (social/config.json
 // "stories"). Anything over a day old isn't shown, and the FifTeam server takes it down (out of the list, its picture
 // deleted) every half hour; the list keeps it until then, so its picture is never left behind.
-import { toast, openSheet, closeSheet } from "./ui.js";
+import { toast } from "./ui.js";
 import { api } from "./social.js";
 import { jsonStore, canSee, blocked } from "./meta.js";
 import { fitJpeg } from "./image.js";
-import { offensive, OFFENSIVE } from "./filter.js";
+import { openComposer } from "./storyedit.js";
 import { isTeam } from "./ban.js";
 
 export const STORY_MS = 24 * 3600e3;
@@ -27,7 +27,7 @@ export function cleanStories(d) {
   return out;
 }
 const store = jsonStore("stories", "stories.json", "FifTeam Stories", cleanStories, true);   // (low: never ahead of the feed or messages)
-const ST = { items: [], at: 0, loading: null, fns: new Set(), seen: new Set() };
+const ST = { items: [], at: 0, loading: null, fns: new Set(), seen: new Set(), mine: new Map(), removed: new Set() };
 try { const c = JSON.parse(localStorage.getItem("fifteam-stories") || "null"); if (c && Array.isArray(c.items)) ST.items = cleanStories(c).items; } catch {}
 try { ST.seen = new Set(JSON.parse(localStorage.getItem("fifteam-stories-seen") || "[]")); } catch {}
 const keepCache = () => { try { localStorage.setItem("fifteam-stories", JSON.stringify({ items: ST.items })); } catch {} };
@@ -41,7 +41,12 @@ export async function loadStories(maxAge = 0) {
   ST.loading = (async () => {
     try {
       const d = await store.read(), sig = (l) => l.map((x) => x.id).join(",");
-      const was = sig(ST.items); ST.items = d.items; ST.at = Date.now();
+      // (a read that began before this phone posted or deleted one doesn't undo it: what it did here stands a while)
+      const soon = Date.now() - 120e3;
+      for (const [id, x] of ST.mine) if (x.at < soon) ST.mine.delete(id);
+      const items = d.items.filter((x) => !ST.removed.has(x.id));
+      for (const x of ST.mine.values()) if (!items.some((y) => y.id === x.id)) items.push(x);
+      const was = sig(ST.items); ST.items = items; ST.at = Date.now();
       if (sig(ST.items) !== was) changed(); else keepCache();
       return ST.items;
     } finally { ST.loading = null; }
@@ -155,8 +160,12 @@ function show() {
     del.onclick = async (e) => {
       e.stopPropagation(); V.paused = true;
       if (!confirm(x.by === S.me ? "Delete this story?" : `Delete ${name}'s story?`)) { V.paused = false; V.t0 = performance.now() - V.held; tick(); return; }
-      if (await removeStory(x.id)) { toast("Story deleted"); if (!storiesOf(V.list[V.pi]).length) { V.list.splice(V.pi, 1); V.si = 0; if (V.pi >= V.list.length) { closeViewer(); return; } } else V.si = Math.min(V.si, storiesOf(V.list[V.pi]).length - 1); show(); }
-      else { toast("Couldn't delete it. Try again."); V.paused = false; tick(); }
+      // (gone from here at once, the viewer moving on; the deleting finishes behind it, and it comes back if that fails)
+      const done = removeStory(x);
+      V.paused = false;
+      if (!storiesOf(V.list[V.pi]).length) { V.list.splice(V.pi, 1); V.si = 0; if (V.pi >= V.list.length) closeViewer(); else show(); }
+      else { V.si = Math.min(V.si, storiesOf(V.list[V.pi]).length - 1); show(); }
+      toast((await done) ? "Story deleted" : "Couldn't delete it. Try again.");
     };
     head.append(del);
   }
@@ -215,7 +224,7 @@ function step(d) {
 }
 
 // ---------------------------------------------------------------------------------------------------- posting one
-/** Pick a picture, add a line if you like, share it: up for 24 hours. */
+/** Pick a picture, put text on it if you like, share it: up for 24 hours. */
 export function addStory() {
   const S = api.state;
   if (!S.name) { toast("Pick a username first"); return; }
@@ -224,23 +233,8 @@ export function addStory() {
     const f = (inp.files || [])[0]; if (!f) return;
     let photo;
     try { photo = await fitJpeg(f, 1440); } catch { toast("Couldn't read that picture"); return; }
-    openSheet((p) => {
-      p.classList.add("st-postp");
-      const prev = h("div", "st-prev"), im = h("img", ""); im.src = URL.createObjectURL(photo); im.alt = "";
-      const bg = h("div", "st-prevbg"); bg.style.backgroundImage = `url("${im.src}")`;
-      prev.append(bg, im);
-      const cap = h("input", "input st-capin"); cap.maxLength = 120; cap.placeholder = "Add a caption"; cap.setAttribute("aria-label", "Caption"); cap.enterKeyHint = "done";
-      const err = h("p", "set-err");
-      const go = h("button", "btn primary block st-share", "Share to your story"); go.type = "button";
-      go.onclick = async () => {
-        if (offensive(cap.value)) { err.textContent = OFFENSIVE; return; }
-        err.textContent = ""; go.disabled = true; go.textContent = "Sharing…";
-        try { await postStory(photo, cap.value.trim()); closeSheet(); toast("Added to your story"); }
-        catch (e) { err.textContent = e.message || "Couldn't share it. Try again."; go.disabled = false; go.textContent = "Share to your story"; }
-      };
-      const head = h("div", "st-posthead"); head.append(h("h3", "", "Your story"), h("span", "st-24", "24 hours"));
-      p.append(head, prev, cap, err, go);
-    });
+    // (text goes on the picture itself, placed where you want it; no line under it)
+    openComposer(photo, (pic) => postStory(pic, ""));
   };
   inp.click();
 }
@@ -252,17 +246,25 @@ async function postStory(photo, cap) {
   const entry = { id: m.id, by: S.me, user: S.name, at: Date.now(), cap };
   try { await store.change((d) => { if (!d.items.some((y) => y.id === m.id)) d.items.push(entry); }, (d) => d.items.some((y) => y.id === m.id)); }
   catch { api.dc(`/messages/${m.id}`, { method: "DELETE" }).catch(() => {}); throw new Error("Couldn't share it. Try again."); }
-  ST.items = [...ST.items.filter((y) => y.id !== m.id), cleanStories({ items: [entry] }).items[0]];
+  const kept = cleanStories({ items: [entry] }).items[0];
+  ST.items = [...ST.items.filter((y) => y.id !== m.id), kept]; ST.mine.set(m.id, kept);
   markSeen(m.id);
   changed();
 }
-async function removeStory(id) {
+async function removeStory(x) {
+  const id = x.id, was = ST.mine.get(id);
+  ST.items = ST.items.filter((y) => y.id !== id); ST.removed.add(id); ST.mine.delete(id);
+  changed();
   try {
     await api.dc(`/messages/${id}`, { method: "DELETE" }).catch((e) => { if (e.status !== 404) throw e; });
     await store.change((d) => { d.items = d.items.filter((y) => y.id !== id); }, (d) => !d.items.some((y) => y.id === id));
-  } catch { return false; }
-  ST.items = ST.items.filter((y) => y.id !== id);
-  changed();
+  } catch {
+    // (not deleted: back where it was)
+    ST.removed.delete(id); if (was) ST.mine.set(id, was);
+    if (!ST.items.some((y) => y.id === id)) ST.items = [...ST.items, x];
+    changed();
+    return false;
+  }
   return true;
 }
 export const stories = { state: ST, cleanStories, storiesOf, hasStory, people };

@@ -8,6 +8,7 @@ import { eq, describe, GEQ_F, GEQ_MAX, geqResponse } from "./eq.js";
 import { qualityText } from "./quality.js";
 import { premiumNow, openPremium } from "./premium.js";
 import { playingFromSite, playingAhead, songLinkNow, songLink } from "./builtins.js";
+import { initLyrics } from "./lyrics.js";
 /** A lossless file of the user's own (FLAC, WAV, AIFF, ALAC added from the phone): Premium to play. */
 let premiumChecked = false;
 export const losslessLocked = (t) => !!(t && t.q && t.q.lossless && (t.kind || "song") === "song" && t.from !== "locked" && !premiumNow());
@@ -176,6 +177,7 @@ function setPlayIcons() {
 }
 
 export function initPlayer() {
+  initLyrics(audio);
   tilt = makeTilt({ stage: $("art-stage"), art: $("art"), img: $("art-img"), glow: $("art-glow"), sheen: $("art-sheen") });
   const mb = $("np-motion");
   mb.onclick = async () => { const ok = await tilt.enable(); mb.hidden = ok; toast(ok ? "Tilt your phone" : "Motion access is off. Allow it in Settings, Apps, Safari, Motion & Orientation Access."); };

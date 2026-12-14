@@ -132,6 +132,101 @@ const onPanel = (p, u, v, n) => { const [a, b] = axesOf(p), q = p.at.slice(); q[
 /** The box's air and openings, worked out from the panels (inches): the air inside is what the outside can't reach
  * (the panels in a fine grid, filled in from all round; the sub cutouts and ports count as closed, the subs and ports
  * fill them), less the ports' room. { closed, gross, net, chambers, subs: [{ d, clear }], ports: [{ S, len, k }] } */
+const GAP_MAX = 6;                              // (the widest gap, in inches, closed up to test a box that isn't sealed)
+/** The panels in a grid of cells (inches), m cells spare all round: 1 wood, 0 air. */
+function gridOf(P, lo, hi, cell, m) {
+  const n = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / cell) + 2 * m), org = lo.map((v) => v - m * cell);
+  const [nx, ny] = n, G = new Uint8Array(n[0] * n[1] * n[2]);
+  for (const p of P) {
+    const c = boxOf(p), r = [0, 1, 2].map((k) => [Math.max(0, Math.ceil((c.lo[k] - org[k]) / cell - 0.5)), Math.min(n[k] - 1, Math.floor((c.hi[k] - org[k]) / cell - 0.5))]);
+    for (let k = r[2][0]; k <= r[2][1]; k++) for (let j = r[1][0]; j <= r[1][1]; j++) for (let i = r[0][0]; i <= r[0][1]; i++) G[i + nx * (j + ny * k)] = 1;
+  }
+  return { G, n, org };
+}
+let QB = null;
+/** The empty cells (0) joined to start, filled with mark (each one handed to each, if given); how many. */
+function fillFrom(G, n, start, mark, each) {
+  const [nx, ny, nz] = n, s = nx * ny, Q = QB && QB.length >= G.length ? QB : (QB = new Int32Array(G.length));
+  let h0 = 0, t0 = 0; Q[t0++] = start; G[start] = mark;
+  while (h0 < t0) {
+    const c = Q[h0++];
+    if (each) each(c);
+    const i = c % nx, j = ((c - i) / nx) % ny, k = (c - i - j * nx) / s;
+    if (i > 0 && !G[c - 1]) { G[c - 1] = mark; Q[t0++] = c - 1; } if (i < nx - 1 && !G[c + 1]) { G[c + 1] = mark; Q[t0++] = c + 1; }
+    if (j > 0 && !G[c - nx]) { G[c - nx] = mark; Q[t0++] = c - nx; } if (j < ny - 1 && !G[c + nx]) { G[c + nx] = mark; Q[t0++] = c + nx; }
+    if (k > 0 && !G[c - s]) { G[c - s] = mark; Q[t0++] = c - s; } if (k < nz - 1 && !G[c + s]) { G[c + s] = mark; Q[t0++] = c + s; }
+  }
+  return t0;
+}
+/** The cells set in A, grown by r cells every way (a cube): each axis in turn, a line at a time. */
+function grow(A, n, r) {
+  const st = [1, n[0], n[0] * n[1]];
+  let a = A;
+  for (let k = 0; k < 3; k++) {
+    const b = new Uint8Array(a.length), s = st[k], len = n[k];
+    for (let c0 = 0; c0 < a.length; c0++) {
+      if (Math.floor(c0 / s) % len) continue;
+      let d = r + 1;
+      for (let i = 0, c = c0; i < len; i++, c += s) { if (a[c]) d = 0; else d++; if (d <= r) b[c] = 1; }
+      d = r + 1;
+      for (let i = len - 1, c = c0 + (len - 1) * s; i >= 0; i--, c -= s) { if (a[c]) d = 0; else d++; if (d <= r) b[c] = 1; }
+    }
+    a = b;
+  }
+  return a;
+}
+/** A build that isn't sealed, its gaps closed up: the wood grown till it holds some air, then the outside and that air
+ * grown back (so each keeps its own shape). What's left between them, from the inside to the outside, is a gap: the
+ * air it lets through is tested as a slot port (its area the mean of its two mouths, its length the rest). Found in
+ * coarse cells first (quick, and quick to say a build is too open), then worked out in the fine ones. null if no gap
+ * up to GAP_MAX closes it. { G (1 wood or gap, 2 outside, 3 inside), n, org, cell, leaks } */
+function closeGaps(P, lo, hi, fine, coarse) {
+  const c = closeAt(P, lo, hi, coarse, 1, Math.ceil(GAP_MAX / 2 / coarse));
+  if (!c || coarse <= fine) return c;
+  const k = coarse / fine;
+  return closeAt(P, lo, hi, fine, Math.max(1, Math.floor((c.r - 1) * k) + 1), Math.ceil((c.r + 1) * k)) || c;
+}
+function closeAt(P, lo, hi, cell, rFrom, rTo) {
+  const { G: W, n, org } = gridOf(P, lo, hi, cell, rTo + 2), N = W.length;
+  if (N > 2.4e7) return null;
+  const [nx, ny, nz] = n, s = nx * ny;
+  for (let r = rFrom; r <= rTo; r++) {
+    const F = grow(W, n, r);
+    fillFrom(F, n, 0, 2);
+    let pocket = false;
+    for (let c = 0; c < N; c++) if (!F[c]) { pocket = true; break; }
+    if (!pocket) continue;
+    const O = new Uint8Array(N), I = new Uint8Array(N);
+    for (let c = 0; c < N; c++) { if (F[c] === 2) O[c] = 1; else if (!F[c]) I[c] = 1; }
+    const out = grow(O, n, r), inn = grow(I, n, r), G = new Uint8Array(N);
+    for (let c = 0; c < N; c++) G[c] = W[c] ? 1 : out[c] ? 2 : inn[c] ? 3 : 0;
+    const leaks = [], cells = [];
+    for (let c0 = 0; c0 < N; c0++) {
+      if (G[c0]) continue;
+      cells.length = 0;
+      fillFrom(G, n, c0, 4, (c) => cells.push(c));
+      let fi = 0, fo = 0;
+      const blo = [Infinity, Infinity, Infinity], bhi = [-Infinity, -Infinity, -Infinity];
+      for (const c of cells) {
+        const i = c % nx, j = ((c - i) / nx) % ny, k = (c - i - j * nx) / s, q = [i, j, k];
+        for (let a = 0; a < 3; a++) { if (q[a] < blo[a]) blo[a] = q[a]; if (q[a] > bhi[a]) bhi[a] = q[a]; }
+        const nb = (d, ok) => { if (!ok) return; const v = G[c + d]; if (v === 3) fi++; else if (v === 2) fo++; };
+        nb(-1, i > 0); nb(1, i < nx - 1); nb(-nx, j > 0); nb(nx, j < ny - 1); nb(-s, k > 0); nb(s, k < nz - 1);
+      }
+      // (from the inside to the outside: a gap; touching only the inside: a narrow bit of it; else outside)
+      const mark = fi && fo ? 5 : fi ? 3 : 2;
+      for (const c of cells) G[c] = mark;
+      if (mark === 5) {
+        const S = Math.max(1, (fi + fo) / 2) * cell * cell;
+        leaks.push({ S, len: Math.max(cell, (cells.length * cell ** 3) / S), lo: blo.map((v, a) => org[a] + v * cell), hi: bhi.map((v, a) => org[a] + (v + 1) * cell) });
+      }
+    }
+    if (!leaks.length) continue;
+    for (let c = 0; c < N; c++) if (G[c] === 5) G[c] = 1;
+    return { G, n, org, cell, r, leaks };
+  }
+  return null;
+}
 const memo = new Map();
 export function analyze(D) {
   const key = JSON.stringify(D.pieces || []);
@@ -141,7 +236,7 @@ export function analyze(D) {
   return out;
 }
 function analyze0(D) {
-  const P = D.pieces || [], out = { closed: false, gross: 0, net: 0, portRoom: 0, chambers: 0, subs: [], ports: [] };
+  const P = D.pieces || [], out = { closed: false, sealed: false, gross: 0, net: 0, portRoom: 0, chambers: 0, subs: [], ports: [], leaks: [] };
   for (const p of P) for (const o of cutHoles(p)) {
     if (o.k === "sub") out.subs.push({ d: o.d, p, o, clear: 0 });
     else out.ports.push({ k: o.k, S: o.k === "slot" ? o.w * o.h : Math.PI * (o.d / 2) ** 2, len: Math.max(p.t, o.L || p.t), p, o });
@@ -153,33 +248,29 @@ function analyze0(D) {
   let cell = Math.min(0.25, thin * 0.9), n;
   const size = () => { n = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / cell) + 2); return n[0] * n[1] * n[2]; };
   while (size() > 8e6) cell *= 1.1;
-  const [nx, ny, nz] = n, org = lo.map((v) => v - cell), G = new Uint8Array(nx * ny * nz), id = (i, j, k) => i + nx * (j + ny * k);
-  for (const p of P) {
-    const c = boxOf(p), r = [0, 1, 2].map((k) => [Math.max(0, Math.ceil((c.lo[k] - org[k]) / cell - 0.5)), Math.min(n[k] - 1, Math.floor((c.hi[k] - org[k]) / cell - 0.5))]);
-    for (let k = r[2][0]; k <= r[2][1]; k++) for (let j = r[1][0]; j <= r[1][1]; j++) for (let i = r[0][0]; i <= r[0][1]; i++) G[id(i, j, k)] = 1;
-  }
-  // the outside: everything reachable from the grid's edge (2)
-  const Q = new Int32Array(nx * ny * nz);
-  const fill = (start, mark) => {
-    let h0 = 0, t0 = 0; Q[t0++] = start; G[start] = mark; let count = 0;
-    while (h0 < t0) {
-      const c = Q[h0++]; count++;
-      const i = c % nx, j = ((c - i) / nx) % ny, k = Math.floor(c / (nx * ny));
-      if (i > 0 && !G[c - 1]) { G[c - 1] = mark; Q[t0++] = c - 1; } if (i < nx - 1 && !G[c + 1]) { G[c + 1] = mark; Q[t0++] = c + 1; }
-      if (j > 0 && !G[c - nx]) { G[c - nx] = mark; Q[t0++] = c - nx; } if (j < ny - 1 && !G[c + nx]) { G[c + nx] = mark; Q[t0++] = c + nx; }
-      const s = nx * ny; if (k > 0 && !G[c - s]) { G[c - s] = mark; Q[t0++] = c - s; } if (k < nz - 1 && !G[c + s]) { G[c + s] = mark; Q[t0++] = c + s; }
-    }
-    return count;
-  };
-  fill(0, 2);
-  // the air inside: each pocket the outside didn't reach (3), the chambers
+  let G, org;
+  ({ G, n, org } = gridOf(P, lo, hi, cell, 1));
+  const id = (i, j, k) => i + n[0] * (j + n[1] * k);
+  // the outside: everything reachable from the grid's edge (2); the air inside: each pocket it didn't reach (3)
+  fillFrom(G, n, 0, 2);
   let inside = 0;
-  for (let c = 0; c < G.length; c++) if (!G[c]) { inside += fill(c, 3); out.chambers++; }
-  if (!inside) return out;
-  out.closed = true;
+  for (let c = 0; c < G.length; c++) if (!G[c]) { inside += fillFrom(G, n, c, 3); out.chambers++; }
+  if (!inside) {
+    // not sealed: the gaps closed up (up to GAP_MAX across), each one between the inside and the outside a leak,
+    // tested as a slot port (someone shaping the port with the wood, or a gap left open)
+    const c2 = closeGaps(P, lo, hi, cell, Math.max(cell, Math.min(0.5, thin * 0.9)));
+    if (!c2) return out;
+    ({ G, n, org, cell } = c2);
+    out.leaks = c2.leaks; out.chambers = 0; inside = 0;
+    for (let c = 0; c < G.length; c++) if (G[c] === 3) G[c] = 0;
+    for (let c = 0; c < G.length; c++) if (!G[c]) { inside += fillFrom(G, n, c, 3); out.chambers++; }
+    for (const L of out.leaks) out.ports.push({ k: "gap", S: L.S, len: L.len, leak: L });
+  }
+  out.closed = true; out.sealed = !out.leaks.length;
   out.gross = inside * cell ** 3;
   // the ports' room inside (a tube's wall, ¼″ round it; a slot's air), and how far each sub has behind its cutout
   for (const q of out.ports) {
+    if (q.k === "gap") continue;
     const inLen = Math.max(0, q.len - q.p.t);
     out.portRoom += (q.k === "slot" ? q.S : Math.PI * (q.o.d / 2 + 0.125) ** 2) * inLen;
   }
@@ -267,6 +358,15 @@ export function saveCustom(D) {
   l.unshift(entry);
   return writeLib(l) ? id : "";
 }
+/** The "not sealed" warning, dismissed for a saved box (till it's sealed again). */
+const GAPOK = "fifteam-cbx-gapok";
+const gapList = () => { try { const l = JSON.parse(localStorage.getItem(GAPOK) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+export const gapDismissed = (id) => !!id && gapList().includes(id);
+export function dismissGap(id, on = true) {
+  if (!id || gapDismissed(id) === on) return;
+  try { localStorage.setItem(GAPOK, JSON.stringify(on ? [id, ...gapList()].slice(0, 60) : gapList().filter((x) => x !== id))); } catch {}
+  dispatchEvent(new Event("fifteam-customboxes"));
+}
 export function deleteCustom(id) { writeLib(savedCustom().filter((x) => x.id !== id)); }
 
 // ---------------------------------------------------------------------------------------------------- sizes, shown
@@ -302,8 +402,9 @@ function load() {
 const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(65 + Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
 
 // ---------------------------------------------------------------------------------------------------- the mesh
-function meshFor(D, sel, selHole, lit) {
-  const tri = [], lines = [];
+const GAP = [1.0, 0.24, 0.34, 0.5], GAP_LINE = [1.0, 0.36, 0.45, 1.0];
+function meshFor(D, sel, selHole, lit, gaps = []) {
+  const tri = [], lines = [], clear = [];
   const put = (q, n, c) => tri.push(q[0], q[1], q[2], n[0], n[1], n[2], c[0], c[1], c[2], 1);
   for (const p of D.pieces) {
     const [a, b] = axesOf(p), ax = p.ax, at = p.at, t = p.t, W = p.w, H = p.h;
@@ -329,13 +430,31 @@ function meshFor(D, sel, selHole, lit) {
       }
     });
   }
+  // the gaps that keep it from being sealed: red, a little bigger than the gap so they show
+  for (const L of gaps) {
+    const a = L.lo.map((v) => v - 0.08), b = L.hi.map((v) => v + 0.08);
+    const P = (i, j, k) => [i ? b[0] : a[0], j ? b[1] : a[1], k ? b[2] : a[2]];
+    const quads = [[[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1], [-1, 0, 0]], [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0], [1, 0, 0]],
+      [[0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 0, 0], [0, -1, 0]], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1], [0, 1, 0]],
+      [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, -1]], [[0, 0, 1], [0, 1, 1], [1, 1, 1], [1, 0, 1], [0, 0, 1]]];
+    for (const [q0, q1, q2, q3, N] of quads) for (const t of [[q0, q1, q2], [q0, q2, q3]]) {
+      const v = new Float32Array(30), ps = t.map((q) => P(...q));
+      ps.forEach((p, i) => v.set([...p, ...N, ...GAP], i * 10));
+      clear.push({ c: [0, 1, 2].map((k) => (ps[0][k] + ps[1][k] + ps[2][k]) / 3), v });
+    }
+    for (const [i, j] of [[0, 1], [1, 3], [3, 2], [2, 0]]) for (const k of [0, 1]) {
+      const e = (n) => [n & 1, (n >> 1) & 1];
+      lines.push(P(...e(i), k), P(...e(j), k), GAP_LINE);
+    }
+    for (const n of [0, 1, 2, 3]) lines.push(P(n & 1, (n >> 1) & 1, 0), P(n & 1, (n >> 1) & 1, 1), GAP_LINE);
+  }
   // the floor
   let lo = [-24, 0, -24], hi = [24, 0, 24];
   for (const p of D.pieces) { const c = boxOf(p); lo = [Math.min(lo[0], c.lo[0] - 12), 0, Math.min(lo[2], c.lo[2] - 12)]; hi = [Math.max(hi[0], c.hi[0] + 12), 0, Math.max(hi[2], c.hi[2] + 12)]; }
   const g = 6, x0 = Math.floor(lo[0] / g) * g, x1 = Math.ceil(hi[0] / g) * g, z0 = Math.floor(lo[2] / g) * g, z1 = Math.ceil(hi[2] / g) * g;
   for (let x = x0; x <= x1; x += g) lines.push([x, 0, z0], [x, 0, z1], GRID);
   for (let z = z0; z <= z1; z += g) lines.push([x0, 0, z], [x1, 0, z], GRID);
-  return { opaque: new Float32Array(tri), lines, clear: [], caps: [] };
+  return { opaque: new Float32Array(tri), lines, clear, caps: [] };
 }
 
 // ---------------------------------------------------------------------------------------------------- the screen
@@ -349,7 +468,7 @@ export function openCustomBox(opts = {}) {
   if (was) { if (opts.design && was.cbx) was.cbx.open(opts.design); return was.cbx; }
   const D = load();
   const V = { yaw: -0.65, pitch: 0.55, dist: 110, T: [0, 6, 0], raf: 0 };
-  const S = { sel: null, hole: null, undo: [], drag: null, lit: new Set(), litT: 0, group: false, closed: false };
+  const S = { sel: null, hole: null, undo: [], drag: null, lit: new Set(), litT: 0, group: false, closed: false, gapOff: false, gaps: [] };
 
   const root = h("div", "cbx"); root.id = "cbx";
   const cv = h("canvas", "cbx-gl"), ov = h("canvas", "cbx-ov");
@@ -360,7 +479,11 @@ export function openCustomBox(opts = {}) {
   const cutsB = h("button", "btn small cbx-cuts"); cutsB.type = "button"; cutsB.append(icon("i-list"), "Cuts");
   const menuB = h("button", "btn small cbx-menu"); menuB.type = "button"; menuB.setAttribute("aria-label", "Boxes"); menuB.append(icon("i-more"));
   const ttl = h("span", "cbx-ttl");
-  top.append(x, ttl, units, undoB, cutsB, menuB);
+  // (not sealed: tested anyway, the gap as a port; shown in red till dismissed)
+  const warn = h("div", "cbx-warn"); warn.hidden = true;
+  const warnX = h("button", "cbx-warn-x"); warnX.type = "button"; warnX.setAttribute("aria-label", "Dismiss"); warnX.append(icon("i-close"));
+  warn.append(h("b", "", "Not sealed"), h("span", "", "The red gap is tested as a port"), warnX);
+  top.append(x, ttl, units, undoB, cutsB, menuB, warn);
   const panel = h("div", "cbx-panel");
   const btn = (ic, text, cls = "") => { const b = h("button", "btn small " + cls); b.type = "button"; if (ic) b.append(icon(ic)); if (text) b.append(text); return b; };
   const addB = btn("i-plus", "Panel", "primary cbx-add"), groupB = btn("i-box", "Group", "cbx-group"), fitB = btn("i-eye", "", "cbx-fit");
@@ -397,6 +520,10 @@ export function openCustomBox(opts = {}) {
   function readout() {
     if (S.closed) return;
     A = analyze(D);
+    if (A.sealed) { S.gapOff = false; dismissGap(D.id, false); }
+    const gaps = A.closed && !A.sealed && !S.gapOff && !gapDismissed(D.id) ? A.leaks : [];
+    warn.hidden = !gaps.length;
+    if (JSON.stringify(gaps) !== JSON.stringify(S.gaps)) { S.gaps = gaps; draw(); }
     if (!A.closed) { ttl.textContent = ""; return; }
     const vol = cm() ? `${(A.net * IN3 * 1000).toFixed(1)} L` : `${(A.net / 1728).toFixed(2)} ft³`, fb = tuning(A);
     ttl.textContent = vol + (fb ? ` · ${fb.toFixed(0)} Hz` : "");
@@ -449,8 +576,8 @@ export function openCustomBox(opts = {}) {
     if (S.closed || !cv.isConnected) return;
     const { w, h: hh, dpr, cw, ch } = size();
     if (cw < 2 || ch < 2) return;
-    const key = snapshot() + "|" + S.sel + "|" + S.hole + "|" + [...S.lit].join(",");
-    if (key !== meshKey) { mesh = meshFor(D, S.sel, S.hole, S.lit); meshKey = key; if (drawer) drawer.upload(mesh); }
+    const key = snapshot() + "|" + S.sel + "|" + S.hole + "|" + [...S.lit].join(",") + "|" + JSON.stringify(S.gaps);
+    if (key !== meshKey) { mesh = meshFor(D, S.sel, S.hole, S.lit, S.gaps); meshKey = key; if (drawer) drawer.upload(mesh); }
     const { mv, mvp } = camera(w, hh);
     if (gl && drawer) { gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); drawer.draw(mv, mvp); }
     // the panels' letters (as in Cuts)
@@ -788,7 +915,7 @@ export function openCustomBox(opts = {}) {
     D.pieces = JSON.parse(JSON.stringify(des.pieces)); D.units = des.units === "cm" ? "cm" : "in";
     D.id = des.id || ""; D.name = des.name || "";
     D.next = Math.max(des.next || 0, ...D.pieces.map((p) => +String(p.id).slice(1) || 0)) + 1;
-    S.sel = S.hole = null; S.undo = [];
+    S.sel = S.hole = null; S.undo = []; S.gapOff = false;
     for (const f of [fW, fH, fT, fD, fHW, fHH, fL, fX, fY]) f.i.value = "";
     fit(); changed(); readout();
     return true;
@@ -875,6 +1002,7 @@ export function openCustomBox(opts = {}) {
   addEventListener("keydown", onKey);
   addEventListener("resize", draw);
   x.onclick = () => done(false);
+  warnX.onclick = () => { S.gapOff = true; dismissGap(D.id); readout(); };
   pushLayer("custombox", () => done(true));
 
   fit(); paint(); draw(); readout();
