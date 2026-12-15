@@ -1,6 +1,6 @@
 // Settings (the menu button, top right): your account, privacy, notifications, radio mode, live lyrics, songs on every device,
 // Premium and Supporter, donating, the rules, and signing out.
-import { $, toast, closeSheet, openSheet } from "./ui.js";
+import { $, toast, closeSheet, openSheet, confirmDialog } from "./ui.js";
 import { demo } from "./demo.js";
 import { APP_VERSION } from "./app.js";
 import { canNotify, notifyWanted, setNotify } from "./dms.js";
@@ -66,7 +66,7 @@ export function openSettings() {
     const out = el('<button class="set-out" type="button" id="set-signout">Sign out</button>');
     mb.append(out, el(`<p class="set-foot">FifTeam Media ${APP_VERSION}</p>`));
     mb.querySelectorAll(".set-row[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
-    out.onclick = () => { if (confirm("Sign out of FifTeam Media on this phone? You'll need your email and password to sign in again.")) signOut(); };
+    out.onclick = async () => { if (await confirmDialog("Sign out on this phone?", { text: "You'll need your email and password to sign in again.", ok: "Sign out", danger: true })) signOut(); };
     out.hidden = !acc;
     const ov = mb.querySelector("#set-overview"); if (ov) ov.onclick = () => import("./admin.js").then((m) => m.openOverview());
     mb.querySelector("#set-coffee").onclick = openCoffee;

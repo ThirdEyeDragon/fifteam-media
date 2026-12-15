@@ -4,7 +4,7 @@
 // page has Change picture, Change username and Edit about me instead, and two more tabs: your private posts (only you see
 // them), and what you've liked. Holding one of your own posts down there makes it private, or public again.
 import { hubViews } from "./hub.js";
-import { toast, openSheet, closeSheet } from "./ui.js";
+import { toast, openSheet, closeSheet, confirmDialog } from "./ui.js";
 import { pickImage } from "./image.js";
 import { api } from "./social.js";
 import { openChat, talkedWith } from "./dms.js";
@@ -204,7 +204,7 @@ function paint() {
     if (theyBlocked) { fo.disabled = true; }
     const bl = h("button", "btn small pf-block" + (iBlocked ? "" : " danger"), iBlocked ? "Unblock" : "Block");
     bl.onclick = async () => {
-      if (!iBlocked && !confirm(`Block ${name}? You won't see each other's posts or comments, and they can't message you or follow you.`)) return;
+      if (!iBlocked && !(await confirmDialog(`Block ${name}?`, { text: "You won't see each other's posts or comments, and they can't message you or follow you.", ok: "Block", danger: true }))) return;
       const job = setBlock(P.phone, !iBlocked); paint();
       if (!(await job)) toast("Couldn't save that. Try again.");
       else toast(iBlocked ? `Unblocked ${name}` : `Blocked ${name}`);

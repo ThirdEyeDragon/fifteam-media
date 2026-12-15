@@ -5,7 +5,8 @@
 //   Kept like Events: each story's picture on its own message, the list in a store of its own (social/config.json
 // "stories"). Anything over a day old isn't shown, and the FifTeam server takes it down (out of the list, its picture
 // deleted) every half hour; the list keeps it until then, so its picture is never left behind.
-import { toast } from "./ui.js";
+import { toast, confirmDialog } from "./ui.js";
+import { hubAdmin } from "./hub.js";
 import { api } from "./social.js";
 import { jsonStore, canSee, blocked } from "./meta.js";
 import { fitJpeg } from "./image.js";
@@ -113,7 +114,7 @@ export function storyTray() {
 export const traySig = () => [api.state.name, api.state.avatarUrl ? api.state.avatarUrl.length : 0, ...live().map((x) => x.id + (ST.seen.has(x.id) ? "s" : ""))].join("|");
 
 // ---------------------------------------------------------------------------------------------------- watching
-const V = { el: null, list: [], pi: 0, si: 0, t0: 0, held: 0, paused: false, raf: 0, urls: new Map() };
+const V = { el: null, list: [], pi: 0, si: 0, t0: 0, held: 0, paused: false, asking: false, raf: 0, urls: new Map() };
 /** Watch the stories of these people, starting with the i-th. */
 export function openStories(phones, i = 0) {
   phones = phones.filter((p) => hasStory(p));
@@ -155,17 +156,25 @@ function show() {
   const who = h("button", "st-name"); who.type = "button"; who.append(av, h("b", "", name), h("small", "", api.ago(x.at)));
   who.onclick = () => { closeViewer(); import("./profile.js").then((m) => m.openProfile({ by: x.by, user: name })); };
   head.append(who);
-  if (x.by === S.me || isTeam(S.me)) {
-    const del = h("button", "st-btn st-del"); del.type = "button"; del.setAttribute("aria-label", "Delete story"); del.append(api.icon("i-trash"));
+  // (deleting: only whoever posted it; an admin (or the developer) can take someone else's down, which the server checks
+  // and logs in #admin-log. The server refuses anyone else, whatever their app does.)
+  const own = x.by === S.me;
+  if (own || isTeam(S.me)) {
+    const del = h("button", "st-btn st-del"); del.type = "button"; del.setAttribute("aria-label", own ? "Delete story" : "Take down story"); del.append(api.icon("i-trash"));
     del.onclick = async (e) => {
-      e.stopPropagation(); V.paused = true;
-      if (!confirm(x.by === S.me ? "Delete this story?" : `Delete ${name}'s story?`)) { V.paused = false; V.t0 = performance.now() - V.held; tick(); return; }
+      e.stopPropagation();
+      // (held still while it asks: picked up where it was if not)
+      V.asking = true; cancelAnimationFrame(V.raf); if (!V.paused) V.held = performance.now() - V.t0;
+      const sure = await confirmDialog(own ? "Delete this story?" : `Take down ${name}'s story?`, { text: own ? "" : "It's removed for everyone, and shows in the admin log.", ok: own ? "Delete" : "Take down", danger: true });
+      V.asking = false;
+      if (!sure) { if (V.el === el && cur() === x && !V.paused) { V.t0 = performance.now() - V.held; tick(); } return; }
       // (gone from here at once, the viewer moving on; the deleting finishes behind it, and it comes back if that fails)
-      const done = removeStory(x);
-      V.paused = false;
+      const done = own ? removeStory(x) : takeDownStory(x);
+      if (V.el !== el) { const r = await done; toast(r === true ? (own ? "Story deleted" : "Story taken down") : r || "Couldn't delete it. Try again."); return; }
       if (!storiesOf(V.list[V.pi]).length) { V.list.splice(V.pi, 1); V.si = 0; if (V.pi >= V.list.length) closeViewer(); else show(); }
       else { V.si = Math.min(V.si, storiesOf(V.list[V.pi]).length - 1); show(); }
-      toast((await done) ? "Story deleted" : "Couldn't delete it. Try again.");
+      const r = await done;
+      toast(r === true ? (own ? "Story deleted" : "Story taken down") : r || "Couldn't delete it. Try again.");
     };
     head.append(del);
   }
@@ -210,7 +219,7 @@ function show() {
 }
 function tick() {
   cancelAnimationFrame(V.raf);
-  if (!V.el || V.paused) return;
+  if (!V.el || V.paused || V.asking) return;
   const f = V.el.querySelectorAll(".st-bar i")[V.si], k = Math.min(1, (performance.now() - V.t0) / SHOW_MS);
   if (f) f.style.width = (k * 100).toFixed(2) + "%";
   if (k >= 1) { step(1); return; }
@@ -266,5 +275,20 @@ async function removeStory(x) {
     return false;
   }
   return true;
+}
+/** Someone else's story, taken down by an admin: through the server, which checks they're an admin and logs it in
+ * #admin-log. true, or what went wrong. */
+async function takeDownStory(x) {
+  const id = x.id;
+  ST.items = ST.items.filter((y) => y.id !== id); ST.removed.add(id);
+  changed();
+  try { await hubAdmin("delete-story", { id }); return true; }
+  catch (e) {
+    // (not taken down: back where it was)
+    ST.removed.delete(id);
+    if (!ST.items.some((y) => y.id === id)) ST.items = [...ST.items, x];
+    changed();
+    return (e && e.message) || "Couldn't take it down. Try again.";
+  }
 }
 export const stories = { state: ST, cleanStories, storiesOf, hasStory, people };

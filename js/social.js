@@ -4,7 +4,7 @@
 //   own message when it comes into view (file links expire, so they are always fetched fresh). A message deleted on
 //   the service is gone from the feed.
 //   Everything from other people is shown as text (textContent), never as markup. @mentions never ping anyone.
-import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer, chooseMedia, fill } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, bus, placeholderArt, getCtx, artUrl, pushLayer, dropLayer, chooseMedia, fill, confirmDialog } from "./ui.js";
 import { downloadAllowed, noteDownload } from "./premium.js";
 import * as store from "./store.js";
 import { library } from "./library.js";
@@ -1438,7 +1438,7 @@ function commentRow(p, c, reply) {
   lk.setAttribute("aria-label", c.likes.includes(S.me) ? "Unlike" : "Like");
   lk.onclick = () => likeComment(p.id, c.id);
   acts.append(rp, lk);
-  if (!c.sending && ((c.by && c.by === S.me) || mineAs(p))) { const x = h("button", "cs-act", "Delete"); x.onclick = () => { if (c.by !== S.me && !confirm(`Delete ${nameOf(c)}'s comment from your post?`)) return; uncomment(p.id, c.id); }; acts.append(x); }
+  if (!c.sending && ((c.by && c.by === S.me) || mineAs(p))) { const x = h("button", "cs-act", "Delete"); x.onclick = async () => { if (c.by !== S.me && !(await confirmDialog(`Delete ${nameOf(c)}'s comment?`, { text: "It's removed from your post.", ok: "Delete", danger: true }))) return; uncomment(p.id, c.id); }; acts.append(x); }
   // (an admin, in the Android app: anyone's comment, taken down)
   else if (!c.sending && adminMode()) {
     const x = h("button", "cs-act adm-act", "Remove");
@@ -2305,7 +2305,7 @@ async function post(text, items, song, say, music, priv = false, box = "", score
   catch (e) { dc(`/messages/${m.id}`, { method: "DELETE" }).catch(() => {}); throw e; }
 }
 async function removePost(p) {
-  if (!confirm("Delete this post?")) return;
+  if (!(await confirmDialog("Delete this post?", { ok: "Delete", danger: true }))) return;
   // gone from the screen at once (the feed can be slow to answer when it's busy); back if it couldn't be deleted
   S.gone.add(p.id); render();
   try {

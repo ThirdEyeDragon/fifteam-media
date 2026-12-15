@@ -2,7 +2,7 @@
 // picture. A song can be in as many as wanted. Kept on this phone: the list in localStorage, the covers (small square
 // JPEGs) with the songs' cover art in the app's database.
 import * as store from "./store.js";
-import { toast, openSheet, closeSheet, artUrl, forgetArt, placeholderArt } from "./ui.js";
+import { toast, openSheet, closeSheet, artUrl, forgetArt, placeholderArt, confirmDialog, textDialog } from "./ui.js";
 import { pickImage, squareJpeg } from "./image.js";
 
 const KEY = "fifteam-cats";
@@ -119,8 +119,8 @@ export function editCategory(c, onDone) {
     p.append(h("h3", "", c.name));
     const item = (label, fn, cls = "") => { const b = h("button", "menu-item " + cls); b.append(h("span", "", label)); b.onclick = fn; p.append(b); };
     if (c.ids.length) item("Share to Social", () => shareCategory(c));
-    item("Rename", () => {
-      const n = prompt("New name", c.name);
+    item("Rename", async () => {
+      const n = await textDialog("Rename category", { value: c.name, placeholder: "Name", max: 40 });
       if (n == null) return;
       const v = n.trim().replace(/\s+/g, " ").slice(0, 40);
       if (!v) return;
@@ -132,7 +132,7 @@ export function editCategory(c, onDone) {
       catch { toast("Couldn't save that picture."); }
     });
     item("Delete category", async () => {
-      if (!confirm(`Delete ${c.name}? Its songs stay in your library.`)) return;
+      if (!(await confirmDialog(`Delete ${c.name}?`, { text: "Its songs stay in your library.", ok: "Delete", danger: true }))) return;
       cats = cats.filter((x) => x !== c); save();
       try { await store.deleteArt(artKey(c)); } catch {}
       forgetArt(artKey(c));

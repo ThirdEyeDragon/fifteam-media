@@ -244,6 +244,33 @@ export function guardGroups(prev, d, who) {
   return changed;
 }
 
+// ---------------------------------------------------------------------------------------------------- stories
+/** What a phone may change in Stories (stories.json), checked against its account (who: its phone id, from its signed-in
+ * account; "" if it didn't say): a new story only as itself; a story taken down only by whoever posted it (or once it's
+ * over a day old, as every app leaves those out). An admin takes someone else's down through /v1/admin instead (checked
+ * there, and logged in #admin-log). Anything else is put back as it was. True if it changed anything. */
+export function guardStories(prev, d, who) {
+  const before = new Map(arr(obj(prev).items).filter((x) => x && x.id).map((x) => [x.id, x]));
+  const out = [], seen = new Set(), old = Date.now() - STORY_MS;
+  let changed = false;
+  for (const x of arr(d.items)) {
+    if (!x || typeof x !== "object" || !x.id || seen.has(x.id)) { changed = true; continue; }
+    seen.add(x.id);
+    const p = before.get(x.id);
+    // (one already up: as it was (nobody changes a story once it's posted))
+    if (p) { out.push(p); if (JSON.stringify(p) !== JSON.stringify(x)) changed = true; continue; }
+    // (a new one: only as this account itself)
+    if (who && x.by === who && POST.test(String(x.id)) && PHONE.test(String(x.by))) out.push(x); else changed = true;
+  }
+  for (const [id, p] of before) {
+    if (seen.has(id)) continue;
+    if ((who && p.by === who) || (+p.at || 0) <= old) continue;
+    out.push(p); changed = true;
+  }
+  if (changed) d.items = out;
+  return changed;
+}
+
 // ---------------------------------------------------------------------------------------------------- accounts
 let JWKS = null;
 /** A Firebase ID token, checked (Google's signature, this project, not expired): the account, and its phone id. */
@@ -373,6 +400,8 @@ export class Hub extends DurableObject {
     if (from === "phone" && keepNew(k, prev, d)) { raw = JSON.stringify(d); fixed = true; }
     // (group chats: only what that phone may change)
     if (from === "phone" && k === "dm" && guardGroups(prev, d, who)) { raw = JSON.stringify(d); fixed = true; }
+    // (stories: only whoever posted one takes it down)
+    if (from === "phone" && k === "stories" && guardStories(prev, d, who)) { raw = JSON.stringify(d); fixed = true; }
     s.v++; s.raw = raw; s.d = d; s.dirty = true;
     this.ctx.storage.put("s:" + k, { v: s.v, raw, att: s.att, dirty: true });
     this.soon();

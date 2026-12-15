@@ -8,7 +8,7 @@
 // own timeline, so sound and picture stay together and there's nothing to stitch. It stays about a second or two
 // behind live: falling behind, it plays a touch faster until it has caught up; running low, a touch slower.
 //   Chat and likes go round on the live connection; the streamer can take a chat message down (hold it).
-import { toast, pushLayer, dropLayer } from "./ui.js";
+import { toast, pushLayer, dropLayer, confirmDialog } from "./ui.js";
 import { hubStreamStart, hubStreamEnd, hubStreams, liveSend, liveSendBin, liveBacklog, live, startLive, restartLive } from "./hub.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 import { isStreamer } from "./ban.js";
@@ -214,7 +214,7 @@ function chatLine(ui, c, mine, onRemove) {
   if (c.by && L.h.me() === c.by) row.classList.add("me");
   if (mine && onRemove) {
     let t = 0;
-    const down = () => { t = setTimeout(() => { if (confirm(`Take down ${c.name}'s message?`)) onRemove(c.id); }, 550); };
+    const down = () => { t = setTimeout(async () => { if (await confirmDialog(`Take down ${c.name}'s message?`, { ok: "Take down", danger: true })) onRemove(c.id); }, 550); };
     const up = () => clearTimeout(t);
     row.addEventListener("pointerdown", down); row.addEventListener("pointerup", up); row.addEventListener("pointerleave", up); row.addEventListener("pointercancel", up);
   }
@@ -625,12 +625,15 @@ export async function goLive() {
     ui.root.classList.remove("in"); setTimeout(() => ui.root.remove(), 220);
   };
   v.close = (quiet) => { if (L.view !== v) return; closeAll(true); if (!quiet) dropLayer("live"); };
-  ui.x.onclick = () => { if (!v.id || confirm("End your live stream?")) v.close(); };
+  const sureEnd = () => confirmDialog("End your live stream?", { text: "It ends for everyone watching.", ok: "End stream", danger: true });
+  ui.x.onclick = async () => { if (!v.id || (await sureEnd())) v.close(); };
   // (going back by accident mustn't end it for everyone: live, it asks; kept, the back step goes back in)
-  const backOut = () => {
+  const backOut = async () => {
     if (L.view !== v) return;
-    if (!v.id || confirm("End your live stream?")) { v.close(true); return; }
+    if (!v.id) { v.close(true); return; }
+    // (the step back in first, so the question's own step sits on top of it)
     pushLayer("live", backOut);
+    if (await sureEnd()) v.close();
   };
   pushLayer("live", backOut);
   v.on = (m) => onStreamMessage(v, ui, m);

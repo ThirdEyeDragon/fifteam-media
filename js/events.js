@@ -8,7 +8,7 @@
 //   The events are kept in a store message of their own (social/config.json "events"); each event's picture is on its
 // own message, like a listing's photos. Places are looked up on OpenStreetMap (Nominatim, only when someone searches or
 // posts); the map is MapLibre with OpenFreeMap's tiles, loaded the first time the map is opened.
-import { $, toast, openSheet, closeSheet } from "./ui.js";
+import { $, toast, openSheet, closeSheet, confirmDialog } from "./ui.js";
 import { api } from "./social.js";
 import { jsonStore } from "./meta.js";
 import { openProfile } from "./profile.js";
@@ -344,7 +344,7 @@ export function openEvent(id, toComments = false) {
     if (canRemove(x.by)) {
       const del = h("button", "btn small danger ev-del", x.by === S.me ? "Delete event" : "Take down event"); del.type = "button";
       del.onclick = async () => {
-        if (!confirm(x.by === S.me ? "Delete this event?" : `Take down ${api.nameOf({ by: x.by, user: x.user })}'s event for everyone?`)) return;
+        if (!(await confirmDialog(x.by === S.me ? "Delete this event?" : `Take down ${api.nameOf({ by: x.by, user: x.user })}'s event?`, { text: x.by === S.me ? "" : "It's removed for everyone.", ok: x.by === S.me ? "Delete" : "Take down", danger: true }))) return;
         del.disabled = true;
         if (await removeEvent(x.id)) { closeSheet(); toast("Event deleted"); renderEvents(); } else { toast("Couldn't delete it. Try again."); del.disabled = false; }
       };
@@ -369,7 +369,7 @@ export function openEvent(id, toComments = false) {
         mid.append(top, h("p", "ev-ctext", c.text));
         if (c.by === S.me || canRemove(now.by)) {
           const d = h("button", "ev-cdel", "Delete"); d.type = "button";
-          d.onclick = async () => { if (c.by !== S.me && !confirm(`Delete ${nm}'s comment?`)) return; d.disabled = true; if (await uncomment(id, c.id)) paintComments(); else { toast("Couldn't delete it. Try again."); d.disabled = false; } };
+          d.onclick = async () => { if (c.by !== S.me && !(await confirmDialog(`Delete ${nm}'s comment?`, { ok: "Delete", danger: true }))) return; d.disabled = true; if (await uncomment(id, c.id)) paintComments(); else { toast("Couldn't delete it. Try again."); d.disabled = false; } };
           mid.append(d);
         }
         r.append(av, mid); listEl.append(r);

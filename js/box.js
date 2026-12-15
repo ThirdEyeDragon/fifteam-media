@@ -3,7 +3,7 @@
 // measurements: the box sizes itself to the volume (or keeps your exact measurements), works out the port, and shows
 // it all live in 3D, with the simulated response, cone travel, port air speed, impedance and group delay, what to
 // watch out for, the cut list and how to wire the subs. Designs can be saved.
-import { $, toast, bus, openSheet, closeSheet } from "./ui.js";
+import { $, toast, bus, openSheet, closeSheet, confirmDialog } from "./ui.js";
 import * as M from "./boxmath.js";
 import { boxView, partKey } from "./box3d.js";
 import { openBoxCamera, arSupport } from "./boxcam.js";
@@ -608,7 +608,7 @@ function paintSaved() {
     const n = h("button", "bx-sname"); n.type = "button"; n.append(h("b", "", s.name), h("small", "", s.what));
     n.onclick = () => { st = merge(defaults(), s.st); paintAll(); toast(`Opened ${s.name}`); $("view-box").scrollTo({ top: 0, behavior: "smooth" }); };
     const del = h("button", "btn small bx-sdel"); del.type = "button"; del.setAttribute("aria-label", `Delete ${s.name}`); del.append(icon("i-trash"));
-    del.onclick = () => { if (!confirm(`Delete "${s.name}"?`)) return; const l = savedList(); l.splice(i, 1); try { localStorage.setItem(SAVED, JSON.stringify(l)); } catch {} paintSaved(); };
+    del.onclick = async () => { if (!(await confirmDialog(`Delete "${s.name}"?`, { ok: "Delete", danger: true }))) return; const l = savedList(); l.splice(i, 1); try { localStorage.setItem(SAVED, JSON.stringify(l)); } catch {} paintSaved(); };
     r.append(n, del); box.append(r);
   });
 }
@@ -923,7 +923,7 @@ function buildScreen(root) {
   const cxEdit = cxBtn("i-box", "Edit", "bx-cx-edit"), cxPost = cxBtn("i-send", "Post", "bx-cx-post"), cxDel = cxBtn("i-trash", "", "bx-cx-del");
   cxDel.setAttribute("aria-label", "Delete");
   cxEdit.onclick = () => cxOpen(false); cxPost.onclick = () => cxOpen(true);
-  cxDel.onclick = () => { const it = cxItem(); if (!it || !confirm(`Delete "${it.name}"?`)) return; CX.deleteCustom(it.id); };
+  cxDel.onclick = async () => { const it = cxItem(); if (!it || !(await confirmDialog(`Delete "${it.name}"?`, { ok: "Delete", danger: true }))) return; CX.deleteCustom(it.id); };
   cxr.append(cxEdit, cxPost, cxDel);
   sX.append(cxl, cxw, cxt, cxc, cxr);
   root.append(sX);
@@ -1155,7 +1155,7 @@ function buildScreen(root) {
   const sr = h("div", "row"); sr.append(nm, sv2);
   const list = h("div", "stack-sm"); list.id = "bx-saved";
   const reset = h("button", "btn small bx-reset", "Start over"); reset.type = "button";
-  reset.onclick = () => { if (!confirm("Start a new design? (Saved designs stay.)")) return; st = defaults(); design("ported", true); paintAll(); $("view-box").scrollTo({ top: 0 }); };
+  reset.onclick = async () => { if (!(await confirmDialog("Start a new design?", { text: "Your saved designs stay.", ok: "Start new" }))) return; st = defaults(); design("ported", true); paintAll(); $("view-box").scrollTo({ top: 0 }); };
   const share = h("button", "btn block bx-share"); share.type = "button"; share.append(icon("i-share"), "Share this box on Social");
   share.onclick = () => shareBox();
   sS.append(share, sr, list, reset);

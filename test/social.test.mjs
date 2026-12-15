@@ -18,6 +18,8 @@ const port = 8400 + Math.floor(Math.random() * 400);
 const server = spawn(process.execPath, [new URL("./serve.mjs", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"), String(port)], { stdio: "ignore" });
 let failed = false;
 const check = (ok, what) => { if (!ok) { failed = true; console.log("  FAIL:", what); } };
+// (the app's own "are you sure?" (js/ui.js confirmDialog), answered: the next one that shows, within a few seconds)
+const ANSWER = (yes = true) => `(() => { const o = new MutationObserver(() => { const b = document.querySelector('.ask .ask-${yes ? "yes" : "no"}'); if (!b) return; o.disconnect(); window.__asked = (window.__asked || 0) + 1; setTimeout(() => b.click(), 40); }); o.observe(document.body, { childList: true }); setTimeout(() => o.disconnect(), 8000); return 1; })()`;
 
 // ------------------------------------------------------------------------------------------- the stand-in Discord
 const HOOK = "111222333", TOKEN = "fake-webhook-token", INDEX = "900000000000000001";
@@ -708,7 +710,7 @@ try {
 
     // blocking: Alice blocks Ben from his page; neither sees the other; unblocked from Settings
     await ev(`import('./js/profile.js').then((m) => { m.openProfile({ by: '${benPhone}', user: 'Ben' }); return 1; })`); await sleep(700);
-    await ev(`(() => { window.confirm = () => true; document.querySelector('#sheet-panel .pf-block').click(); return 1; })()`);
+    await ev(`(() => { ${ANSWER()}; document.querySelector('#sheet-panel .pf-block').click(); return 1; })()`);
     for (let i = 0; i < 40 && !((storeNow(META).blocks || {})[meNow] || []).includes(benPhone); i++) await sleep(200);
     await sleep(400);
     const herView = await ev(`document.querySelector('#sheet-panel .pf-head').textContent`);
@@ -808,7 +810,7 @@ try {
     console.log("in Ben's library:", inLib);
     check(/Test Rebass/.test(benSong) && inLib === `rebass ${songBytes.length} bytes, 30-60 Hz`, "Ben opens the song (the same bytes) and adds it to his library");
     // the whole chat, held in Ben's inbox: deleted for him only
-    await other.ev(`(window.confirm = () => true, document.getElementById('btn-dms').click(), 1)`);
+    await other.ev(`(${ANSWER()}, document.getElementById('btn-dms').click(), 1)`);
     for (let i = 0; i < 30 && !(await other.ev(`!!document.querySelector('#sheet-panel .dm-row')`)); i++) await sleep(300);
     await other.ev(`[...document.querySelectorAll('#sheet-panel .dm-row')].find(r => r.textContent.includes('Alice')).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 1`);
     await sleep(300);
@@ -984,12 +986,12 @@ try {
     await other.ev(`import('./js/events.js').then((m) => { m.showEvents(false); return 1; })`);
     // Alice: Ben's comment, taken off (her event); then the event
     await ev(`import('./js/events.js').then((m) => m.loadEvents(0)).then(() => import('./js/events.js')).then((m) => { m.renderEvents(); return 1; })`); await sleep(300);
-    await ev(`(window.confirm = () => true, document.querySelector('#ev-body .ev-cover').click(), 1)`); await sleep(700);
+    await ev(`document.querySelector('#ev-body .ev-cover').click(), 1`); await sleep(700);
     await shot("d25_event_open");
-    await ev(`document.querySelector('#sheet-panel .ev-cdel').click(), 1`);
+    await ev(`(${ANSWER()}, document.querySelector('#sheet-panel .ev-cdel').click(), 1)`);
     for (let i = 0; i < 40 && ((eventsNow().find((x) => x.id === evt.id) || {}).comments || []).length; i++) await sleep(250);
     check(((eventsNow().find((x) => x.id === evt.id) || {}).comments || []).length === 0, "the host takes a comment off her event");
-    await ev(`document.querySelector('#sheet-panel .ev-del').click(), 1`);
+    await ev(`(${ANSWER()}, document.querySelector('#sheet-panel .ev-del').click(), 1)`);
     for (let i = 0; i < 40 && eventsNow().some((x) => x.id === evt.id); i++) await sleep(250);
     await sleep(300);
     console.log("deleted: in the store:", eventsNow().some((x) => x.id === evt.id), "| its picture's message:", msgs.has(evt.id) ? "still there" : "deleted", "| the list:", await ev(`document.querySelector('#ev-body .ev-list').innerText.replace(/\\s+/g, ' ')`));
@@ -1055,7 +1057,7 @@ try {
     check(await ev(`!!document.querySelector('#sheet-panel .pf-avbtn .st-ring.on')`), "her picture ringed now she has one up");
     await ev(`document.querySelector('#sheet-panel .pf-avbtn').click(), 1`);
     await until(`!!document.querySelector('.st-view .st-del')`, 8000, "her own story, with delete");
-    await ev(`(window.confirm = () => true, document.querySelector('.st-view .st-del').click(), 1)`);
+    await ev(`(${ANSWER()}, document.querySelector('.st-view .st-del').click(), 1)`);
     for (let i = 0; i < 40 && storiesNow().some((x) => x.id === mineSt.id); i++) await sleep(250);
     await sleep(300);
     check(!storiesNow().some((x) => x.id === mineSt.id) && !msgs.has(mineSt.id) && !(await ev(`!!document.querySelector('.st-view')`)), "her story deleted, its picture too");
@@ -1115,7 +1117,7 @@ try {
   await rename("Alice");
 
   // deleting it
-  await ev(`(() => { window.confirm = () => true; [...document.querySelectorAll('#so-body .so-post')].find(p => p.textContent.includes('Fresh one')).querySelector('.so-more').click(); return 1; })()`); await sleep(300);
+  await ev(`(() => { ${ANSWER()}; [...document.querySelectorAll('#so-body .so-post')].find(p => p.textContent.includes('Fresh one')).querySelector('.so-more').click(); return 1; })()`); await sleep(300);
   await ev(`document.querySelector('#sheet-panel .so-del').click(), 1`);
   await until(`![...document.querySelectorAll('#so-body .so-post')].some(p => p.textContent.includes('Fresh one'))`, 10000, "the post deleted");
   for (let i = 0; i < 30 && feedNow().some((x) => x.id === p0.id); i++) await sleep(200);
@@ -1269,7 +1271,7 @@ try {
       await ev(`import('./js/social.js').then((m) => (m.api.openComments(${JSON.stringify(mine.id)}), 1))`); await sleep(800);
       await until(`[...document.querySelectorAll('#sheet-panel .cs-c')].some((c) => c.textContent.includes('from Eve'))`, 8000, "Eve's comment on Alice's post");
       const acts = await ev(`[...[...document.querySelectorAll('#sheet-panel .cs-c')].find((c) => c.textContent.includes('from Eve')).querySelectorAll('.cs-act')].map((x) => x.textContent).join(' | ')`);
-      await ev(`(window.confirm = () => true, [...[...document.querySelectorAll('#sheet-panel .cs-c')].find((c) => c.textContent.includes('from Eve')).querySelectorAll('.cs-act')].find((x) => x.textContent === 'Delete').click(), 1)`);
+      await ev(`(${ANSWER()}, [...[...document.querySelectorAll('#sheet-panel .cs-c')].find((c) => c.textContent.includes('from Eve')).querySelectorAll('.cs-act')].find((x) => x.textContent === 'Delete').click(), 1)`);
       for (let i = 0; i < 40 && (feedNow().find((x) => x.id === mine.id).comments || []).some((c) => c.id === "evecomment01"); i++) await sleep(200);
       const gone = !(feedNow().find((x) => x.id === mine.id).comments || []).some((c) => c.id === "evecomment01");
       console.log("Eve's comment on Alice's post: actions", acts, "| deleted by Alice:", gone);
@@ -1521,7 +1523,7 @@ try {
   await ev(`location.hash = '#library', 1`); await sleep(400);
   await ev(`document.querySelector('#lib-seg [data-k="rebass"]').click(), 1`); await sleep(300);
   await ev(`(document.querySelector('#lib-cats .cat-tile[data-cat]') || { click() {} }).click(), 1`); await sleep(300);   // (still open from before)
-  await ev(`(() => { window.confirm = () => true; document.querySelector('#lib-cats .more').click(); return 1; })()`); await sleep(300);
+  await ev(`(() => { ${ANSWER()}; document.querySelector('#lib-cats .more').click(); return 1; })()`); await sleep(300);
   await ev(`[...document.querySelectorAll('#sheet-panel .menu-item')].find(x => x.textContent.includes('Delete')).click(), 1`); await sleep(400);
   check(JSON.parse(await ev(`localStorage.getItem('fifteam-cats')`)).length === 1 && (await ev(`document.querySelectorAll('#lib-list .item').length`)) >= 2, "category deleted; its songs still in the library");
   await ev(`location.hash = '#social', 1`); await sleep(300);
@@ -1531,7 +1533,7 @@ try {
   check(!(await ev(`!!document.getElementById('acct')`)), "still signed in after opening again");
   await ev(`document.getElementById('btn-settings').click(), 1`); await sleep(500);
   console.log("Settings:", await ev(`document.querySelector('#sheet-panel .set-email').textContent`));
-  await ev(`(() => { window.confirm = () => true; document.getElementById('set-signout').click(); return 1; })()`); await sleep(2500);
+  await ev(`(() => { ${ANSWER()}; document.getElementById('set-signout').click(); return 1; })()`); await sleep(2500);
   check(await ev(`!!document.getElementById('acct')`), "signed out: the sign-in screen again");
   const signIn = async (email, pass) => { await ev(`(() => { const f = document.querySelector('#acct form'), i = f.querySelectorAll('input'); i[0].value = ${JSON.stringify(email)}; i[1].value = ${JSON.stringify(pass)}; f.requestSubmit(); return 1; })()`); for (let i = 0; i < 50; i++) { await sleep(200); const st = await ev(`document.getElementById('acct') ? document.querySelector('#acct .acct-err').textContent : 'in'`); if (st) return st; } return "timed out"; };
   const wrong = await signIn("alice@example.com", "not-my-password");

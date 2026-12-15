@@ -137,6 +137,8 @@ let out = ""; dev.stdout.on("data", (d) => (out += d)); dev.stderr.on("data", (d
 const api = (path, opt = {}) => fetch(WK + path, opt);
 const stores = async (k, have = "") => (await (await api(`/v1/stores?k=${k}${have ? "&have=" + have : ""}`)).json()).s;
 const put = (k, v, d) => api(`/v1/store/${k}${v == null ? "" : "?v=" + v}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+// (as a signed-in account, the way the app writes messages and stories)
+const putSigned = (k, v, d, who) => api(`/v1/store/${k}${v == null ? "" : "?v=" + v}`, { method: "PUT", headers: { "Content-Type": "application/json", "X-FT-Auth": idToken(who) }, body: JSON.stringify(d) });
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(150); } return false; };
 const signed = (body) => { const ts = String(Math.floor(Date.now() / 1000)); return api("/", { method: "POST", headers: { "Content-Type": "application/json", "X-Signature-Ed25519": edSign(null, Buffer.from(ts + body), ed.privateKey).toString("hex"), "X-Signature-Timestamp": ts }, body }); };
 
@@ -186,7 +188,7 @@ try {
   // is left out, and taken down (picture and all) on the half-hour
   const stItem = { id: "900000000000000401", by: alice, user: "Alice", at: Date.now() - 60e3, cap: "Lot at 9" };
   const sw0 = await stores("stories");
-  const sw = await put("stories", sw0.stories.v, { v: 1, items: [...(sw0.stories.d.items || []), stItem] });
+  const sw = await putSigned("stories", sw0.stories.v, { v: 1, items: [...(sw0.stories.d.items || []), stItem] }, alice);
   console.log("stories write:", sw.status, "| copied back:", await until(() => (read(IDS.stories).items || []).some((x) => x.id === stItem.id), 6000));
   check(sw.status === 200 && (read(IDS.stories).items || []).some((x) => x.cap === "Lot at 9"), "phones write Stories; copied back to the feed service");
   { const d = read(IDS.stories); d.items.push({ id: "900000000000000402", by: cara, user: "Cara", at: Date.now() - 30e3, cap: "direct" }); store(IDS.stories, "stories.json", d); }
@@ -198,6 +200,32 @@ try {
   check(stMerged && stNow.some((x) => x.id === stItem.id), "Stories: one written directly is merged in, nothing lost");
   if (!stGone) console.log("worker said:", out.split(/\r?\n/).filter((l) => /stories|file links|scheduled|rror/i.test(l)).slice(-12).join(" / "));
   check(stGone, "a story over a day old: out of the store, its picture deleted");
+  // only whoever posted a story takes it down (checked against their account), and a new one goes up only as the account
+  // itself, whatever a phone's app sends
+  {
+    const items = async () => (await stores("stories")).stories;
+    const benStory = { id: "900000000000000403", by: ben, user: "Ben", at: Date.now() - 20e3, cap: "Ben's" };
+    let s = await items();
+    const asAlice = await (await putSigned("stories", s.v, { v: 1, items: [...s.d.items, { ...benStory, id: "900000000000000404", by: alice, user: "Alice" }] }, ben)).json();
+    s = await items();
+    const fakeUp = s.d.items.some((x) => x.id === "900000000000000404");
+    const add = await (await putSigned("stories", s.v, { v: 1, items: [...s.d.items, benStory] }, ben)).json();
+    s = await items();
+    const benUp = s.d.items.some((x) => x.id === benStory.id);
+    const steal = await (await putSigned("stories", s.v, { v: 1, items: s.d.items.filter((x) => x.id !== stItem.id) }, ben)).json();
+    s = await items();
+    const afterSteal = s.d.items.some((x) => x.id === stItem.id);
+    const anon = await (await put("stories", s.v, { v: 1, items: s.d.items.filter((x) => x.id !== stItem.id) })).json();
+    s = await items();
+    const afterAnon = s.d.items.some((x) => x.id === stItem.id);
+    const own = await (await putSigned("stories", s.v, { v: 1, items: s.d.items.filter((x) => x.id !== benStory.id) }, ben)).json();
+    s = await items();
+    const ownGone = !s.d.items.some((x) => x.id === benStory.id);
+    console.log("story rules:", JSON.stringify({ asAlice, add, steal, anon, own }));
+    check(asAlice.fixed && !fakeUp && benUp && !add.fixed, "a phone posts a story as its own account; one made out to be someone else's is refused");
+    check(steal.fixed && afterSteal && anon.fixed && afterAnon, "someone else's story left out by another phone (signed in or not): put back, still up");
+    check(!own.fixed && ownGone, "whoever posted a story takes it down");
+  }
 
   // the live connection, and notifications
   const ws = new WebSocket(WK.replace("http", "ws") + "/v1/live"), heard = [];
@@ -571,6 +599,40 @@ try {
       check(un2.status === 200 && sh2.list.length === 0 && Array.isArray(unj.parts) && unj.parts.length === 2, "taken down: gone from everyone's, its parts handed back to be deleted");
       await until(() => reports.length >= 2, 6000);
       check(reports.some((r) => /posted the rebass \*\*Test Rebass 25-40Hz\*\*/.test(r.content)) && reports.some((r) => /took the posted rebass/.test(r.content)), "posting and taking down are logged for the owner");
+      // stories: an admin takes someone's down (checked, logged); not another admin's or the team's; nobody else at all.
+      // The developer (the owner's own account) may too. The owner's /stories and /delete-story do the same.
+      {
+        const st0 = (await stores("stories")).stories, caraStory = { id: "900000000000000405", by: cara, user: "Cara", at: Date.now() - 10e3, cap: "spam story" };
+        await putSigned("stories", st0.v, { v: 1, items: [...st0.d.items, caraStory] }, cara);
+        msgs.set(caraStory.id, { id: caraStory.id, attachments: [attach(caraStory.id, "story.jpg", "jpeg-bytes")] });
+        const alices = ((await stores("stories")).stories.d.items || []).find((x) => x.by === alice);
+        reports.length = 0;
+        const sNo = await adm(cara, "delete-story", { id: caraStory.id }), sNoAcct = await adm(null, "delete-story", { id: caraStory.id });
+        const sTeam = alices ? await adm(ben, "delete-story", { id: alices.id }) : { status: 0 };
+        const sOk = await adm(ben, "delete-story", { id: caraStory.id }), sGone = await adm(ben, "delete-story", { id: caraStory.id });
+        const after = (await stores("stories")).stories.d.items || [];
+        await until(() => reports.length >= 1, 6000);
+        console.log("admin stories:", JSON.stringify({ sNo: sNo.status, sNoAcct: sNoAcct.status, sTeam: sTeam.status, sOk: sOk.status, sGone: sGone.status }), "|", reports.map((r) => r.content).join(" / ").slice(0, 200));
+        check(sNo.status === 403 && sNoAcct.status === 401, "someone who isn't an admin can't take a story down through the server (or without an account)");
+        check(sOk.status === 200 && !after.some((x) => x.id === caraStory.id) && !msgs.has(caraStory.id) && sGone.status === 404, "an admin takes someone's story down: out of Stories, its picture deleted");
+        check(sTeam.status === 403 && after.some((x) => x.id === alices.id), "but not another admin's (only the owner can)");
+        check(reports.some((r) => /\*\*Ben\*\* \(admin, `benphone001`\) took down \*\*Cara\*\*'s story/.test(r.content)), "and the owner sees it in the admin log");
+        // the developer: not an admin, but may take a story down
+        const dan = "danphone001";
+        const ix2 = (await stores("index")).index; ix2.d.profiles = { ...(ix2.d.profiles || {}), [dan]: { name: "Dan", at: Date.now() } }; await put("index", ix2.v, ix2.d);
+        await say("tag-developer", [{ name: "user", value: dan }]);
+        const sDev = alices ? await adm(dan, "delete-story", { id: alices.id }) : { status: 0 }, pDev = await adm(dan, "delete-post", { id: ap });
+        check(sDev.status === 200 && pDev.status === 403, `the developer takes any story down (${sDev.status}); other admin tools stay the admins' (${pDev.status})`);
+        await say("tag-developer", [{ name: "user", value: dan }, { name: "remove", value: true }]);
+        // the owner's commands
+        const st1 = (await stores("stories")).stories, benS = { id: "900000000000000406", by: ben, user: "Ben", at: Date.now() - 5e3, cap: "from Ben" };
+        await putSigned("stories", st1.v, { v: 1, items: [...st1.d.items, benS] }, ben);
+        const listed = await say("stories"), del = await say("delete-story", [{ name: "story", value: benS.id }]), again = await say("delete-story", [{ name: "story", value: benS.id }]);
+        const left = (await stores("stories")).stories.d.items || [];
+        console.log("/stories:", listed.replace(/\n/g, " / ").slice(0, 160), "| /delete-story:", del.slice(0, 100), "|", again.slice(0, 80));
+        check(/from Ben/.test(listed) && new RegExp(benS.id).test(listed), "/stories lists the stories up, with their ids");
+        check(/Took down \*\*Ben\*\*'s story/.test(del) && !left.some((x) => x.id === benS.id) && /There's no story/.test(again), "/delete-story takes one down");
+      }
       await say("admin", [{ name: "user", value: ben }, { name: "remove", value: true }]); await say("admin", [{ name: "user", value: alice }, { name: "remove", value: true }]);
       const gone = await adm(ben, "unban", { who: cara });
       check(gone.status === 403, "/admin remove: the server stops taking anything from them at once");

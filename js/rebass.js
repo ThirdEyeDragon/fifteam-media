@@ -1,7 +1,7 @@
 // The Rebass screen: choose a song, set the range and level (and, if wanted, slow it down), let the worker find the bass
 // line and build the new bass, listen with a live graph of the bass being added, then name it, give it a cover, and save
 // it, share it, or keep it in the library.
-import { $, toast, openSheet, closeSheet, fmtTime, fill, getCtx, artUrl, placeholderArt, bus, onSeg, segValue } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, fill, getCtx, artUrl, placeholderArt, bus, onSeg, segValue, confirmDialog } from "./ui.js";
 import * as store from "./store.js";
 import { library } from "./library.js";
 import { player } from "./player.js";
@@ -172,7 +172,7 @@ function buildIntroBox() {
       au = getCtx().createBufferSource(); au.buffer = b; au.connect(getCtx().destination); au.start();
     } catch { toast("Couldn't play the intro."); }
   };
-  del.onclick = async () => { if (!confirm("Delete your intro recording?")) return; await myIntro.forget(); myBuf = null; st.textContent = ""; paintIntroBox(); if (introWanted() && useMine()) introChanged(true); };
+  del.onclick = async () => { if (!(await confirmDialog("Delete your intro recording?", { ok: "Delete", danger: true }))) return; await myIntro.forget(); myBuf = null; st.textContent = ""; paintIntroBox(); if (introWanted() && useMine()) introChanged(true); };
   addEventListener("fifteam-premium", () => paintIntroBox());
   addEventListener("fifteam-supporter", () => { paintIntroBox(); if (introWanted() && useMine()) introChanged(true); });
   paintIntroBox();
@@ -927,7 +927,7 @@ export function initRebass() {
   $("rb-ne-play").onclick = () => { getCtx(); if (!S.outBuf) return; if (S.pl) stopPreview(true); else playPreview(S.pausedAt || 0); };
   $("rb-ne-song").onclick = () => { if (S.worker && S.loaded) { readParams(); S.worker.postMessage({ type: "notes", lo: S.params.lo, hi: S.params.hi, speed: S.params.speed }); } };
   $("rb-ne-undo").onclick = () => S.ed && S.ed.undo();
-  $("rb-ne-clear").onclick = () => { if (S.ed && S.custom.length && confirm("Clear all your notes for this song?")) S.ed.clear(); };
+  $("rb-ne-clear").onclick = async () => { if (S.ed && S.custom.length && (await confirmDialog("Clear all your notes for this song?", { ok: "Clear", danger: true })) && S.ed) S.ed.clear(); };
   // the chosen note's buttons: a tap moves it a step; held, they keep going (slowly at first, then quicker) until let go
   const step = (a, more) => { if (!S.ed) return; if (a === "up") S.ed.nudge(0, 1, more); else if (a === "down") S.ed.nudge(0, -1, more); else if (a === "longer") S.ed.nudge(0.05, 0, more); else if (a === "shorter") S.ed.nudge(-0.05, 0, more); };
   let hold = null;

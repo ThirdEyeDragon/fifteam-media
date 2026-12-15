@@ -49,6 +49,70 @@ export function openSheet(build) {
 }
 export const closeSheet = () => { $("sheet").classList.remove("open"); dropLayer("sheet"); };
 
+// ---------------------------------------------------------------------------------------------------- asking first
+// The app's own "are you sure?" and "type a name": a small card over everything, in the app's look (never the
+// browser's own box, which shows the site's address and looks like a warning from somewhere else). Cancel, a tap
+// outside, Escape or the phone's back all say no.
+let asking = null;
+function dialog({ title, text = "", ok = "OK", cancel = "Cancel", danger = false, field = null }) {
+  if (asking) asking(null);
+  return new Promise((done) => {
+    const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    const root = mk("div", "ask"), card = mk("div", "ask-card");
+    root.setAttribute("role", "alertdialog"); root.setAttribute("aria-modal", "true");
+    const t = mk("h3", "ask-t", title); t.id = "ask-t"; root.setAttribute("aria-labelledby", "ask-t");
+    card.append(t);
+    if (text) { const p = mk("p", "ask-m", text); p.id = "ask-m"; root.setAttribute("aria-describedby", "ask-m"); card.append(p); }
+    let inp = null;
+    if (field) {
+      inp = mk("input", "input ask-in"); inp.type = "text"; inp.value = field.value || ""; inp.maxLength = field.max || 60;
+      inp.placeholder = field.placeholder || ""; inp.setAttribute("aria-label", field.label || title); inp.autocomplete = "off";
+      card.append(inp);
+    }
+    const row = mk("div", "ask-row"), no = mk("button", "btn ask-no", cancel), yes = mk("button", `btn ask-yes ${danger ? "danger" : "primary"}`, ok);
+    no.type = yes.type = "button";
+    row.append(no, yes); card.append(row); root.append(card);
+    const prevFocus = document.activeElement;
+    let over = false;
+    const finish = async (v, fromBack) => {
+      if (over) return; over = true; asking = null;
+      document.removeEventListener("keydown", onKey, true);
+      root.classList.remove("open"); setTimeout(() => root.remove(), 180);
+      try { if (prevFocus && prevFocus.focus) prevFocus.focus({ preventScroll: true }); } catch {}
+      if (!fromBack) {
+        // (answered once its step in the history is gone, the browser done going back: whatever the answer closes next
+        // (the menu it was asked from, say) then takes its own step back, never one too many)
+        const ours = history.state && history.state.ftLayer === "ask";
+        const back = new Promise((r) => { const on = () => { removeEventListener("popstate", on); r(); }; addEventListener("popstate", on); setTimeout(on, 600); });
+        dropLayer("ask");
+        if (ours) { await back; await new Promise((r) => setTimeout(r, 30)); }
+      }
+      done(v);
+    };
+    const answer = () => { if (!inp) return finish(true); const v = inp.value.replace(/\s+/g, " ").trim(); if (!v && field.need !== false) { inp.focus(); return; } finish(v); };
+    // (while it's up, no key reaches the screen under it: typing in the box, Tab between buttons and Enter on Cancel still work)
+    function onKey(e) {
+      e.stopImmediatePropagation();
+      if (e.key === "Escape") { e.preventDefault(); finish(field ? null : false); }
+      else if (e.key === "Enter" && (!inp || e.target === inp || e.target === yes)) { e.preventDefault(); answer(); }
+    }
+    document.addEventListener("keydown", onKey, true);
+    no.onclick = () => finish(field ? null : false);
+    yes.onclick = answer;
+    root.onclick = (e) => { if (e.target === root) finish(field ? null : false); };
+    asking = (v) => finish(v === null && !field ? false : v);
+    document.body.append(root);
+    pushLayer("ask", () => finish(field ? null : false, true));
+    requestAnimationFrame(() => { root.classList.add("open"); (inp || yes).focus({ preventScroll: true }); if (inp) inp.select(); });
+  });
+}
+/** Ask first: true for the main button, false for Cancel (or a tap outside, Escape, back).
+ *  ok: the main button's words (1 to 3); danger: it deletes or takes something away (shown in red). */
+export const confirmDialog = (title, { text = "", ok = "OK", cancel = "Cancel", danger = false } = {}) => dialog({ title, text, ok, cancel, danger });
+/** Ask for a word or a name: what was typed (tidied), or null for Cancel. */
+export const textDialog = (title, { value = "", placeholder = "", ok = "Save", cancel = "Cancel", max = 60, text = "" } = {}) =>
+  dialog({ title, text, ok, cancel, field: { value, placeholder, max } });
+
 /** Puts `text` in `el`. If it doesn't fit, it glides slowly to the left, round and round, so all of it can be read. */
 export function marquee(el, text) {
   if (el._mq === text && el.firstElementChild) { fitMarquee(el); return; }

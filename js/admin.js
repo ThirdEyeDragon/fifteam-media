@@ -1,7 +1,7 @@
 // The admin tools, in the FifTeam Android app for the people the owner made admins (/admin in the FifTeam server):
 // ban someone, take a post or a comment down. Nothing here is trusted by the server: it checks the admin list again for
 // every single one, and the owner sees each in #admin-log.
-import { openSheet, closeSheet, toast } from "./ui.js";
+import { openSheet, closeSheet, toast, confirmDialog } from "./ui.js";
 import { hubAdmin } from "./hub.js";
 import { checkBans } from "./ban.js";
 export { adminMode } from "./android.js";
@@ -55,14 +55,14 @@ export function adminBan(who, name, done) {
 
 /** Take a post down for everyone (asked first). */
 export async function adminDeletePost(id, name) {
-  if (!confirm(`Take down ${name}'s post for everyone?`)) return false;
+  if (!(await confirmDialog(`Take down ${name}'s post?`, { text: "It's removed for everyone.", ok: "Take down", danger: true }))) return false;
   try { await hubAdmin("delete-post", { id }); toast("Post taken down", 1800); return true; }
   catch (e) { toast(e.message, 3000); return false; }
 }
 
 /** Take a comment (and the replies to it) down for everyone (asked first). */
 export async function adminDeleteComment(postId, commentId, name) {
-  if (!confirm(`Take down ${name}'s comment for everyone?`)) return false;
+  if (!(await confirmDialog(`Take down ${name}'s comment?`, { text: "It's removed for everyone, with any replies to it.", ok: "Take down", danger: true }))) return false;
   try { await hubAdmin("delete-comment", { id: `${postId}:${commentId}` }); toast("Comment taken down", 1800); return true; }
   catch (e) { toast(e.message, 3000); return false; }
 }

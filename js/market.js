@@ -5,7 +5,7 @@
 // with them, under Audio Market in Messages).
 //   The listings are kept in a store message of their own (social/config.json "market"); each listing's photos are on
 //   its own message, like a post's.
-import { $, toast, openSheet, closeSheet } from "./ui.js";
+import { $, toast, openSheet, closeSheet, confirmDialog } from "./ui.js";
 import { api } from "./social.js";
 import { jsonStore } from "./meta.js";
 import { openChat } from "./dms.js";
@@ -230,7 +230,7 @@ export function openListing(id) {
       const sold = h("button", "btn", x.sold ? "Mark as available" : "Mark as sold");
       sold.onclick = async () => { sold.disabled = true; if (!(await setSold(x.id, !x.sold))) toast("Couldn't save that. Try again."); else { toast(x.sold ? "Marked as sold" : "Available again"); openListing(x.id); } renderMarket(); };
       const del = h("button", "btn danger", "Delete listing");
-      del.onclick = async () => { if (!confirm("Delete this listing?")) return; del.disabled = true; if (await removeListing(x.id)) { closeSheet(); toast("Listing deleted"); renderMarket(); } else { toast("Couldn't delete it. Try again."); del.disabled = false; } };
+      del.onclick = async () => { if (!(await confirmDialog("Delete this listing?", { ok: "Delete", danger: true }))) return; del.disabled = true; if (await removeListing(x.id)) { closeSheet(); toast("Listing deleted"); renderMarket(); } else { toast("Couldn't delete it. Try again."); del.disabled = false; } };
       acts.append(sold, del);
     } else {
       const msg = h("button", "btn primary block"); msg.append(api.icon("i-chat"), "Message seller");

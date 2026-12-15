@@ -131,9 +131,9 @@ async function app(req, env, url) {
   const m = /^\/v1\/store\/([a-z]+)$/.exec(path);
   if (m && req.method === "PUT") {
     const v = url.searchParams.get("v");
-    // (messages: which account wrote, so the server knows who may change a group chat)
+    // (messages and stories: which account wrote, so the server knows who may change a group chat or take a story down)
     let who = "";
-    if (m[1] === "dm" && req.headers.get("X-FT-Auth")) { try { who = await phoneOf(env, req.headers.get("X-FT-Auth")); } catch {} }
+    if ((m[1] === "dm" || m[1] === "stories") && req.headers.get("X-FT-Auth")) { try { who = await phoneOf(env, req.headers.get("X-FT-Auth")); } catch {} }
     const r = await hub.write(m[1], v == null ? null : +v, await req.text(), "phone", who);
     return json(r.status === 200 ? { v: r.v, ...(r.fixed ? { fixed: true } : {}) } : r.status === 409 ? { conflict: true, v: r.v } : { error: r.status }, r.status, true);
   }

@@ -22,6 +22,8 @@ const P = 8797, W = 8798, APP = 8799, ST = `http://127.0.0.1:${P}`, WK = `http:/
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok" : "FAIL"}: ${what}`); if (!ok) fails++; };
+// (the app's own "are you sure?" (js/ui.js confirmDialog), answered: the next one that shows, within a few seconds)
+const ANSWER = (yes = true) => `(() => { const o = new MutationObserver(() => { const b = document.querySelector('.ask .ask-${yes ? "yes" : "no"}'); if (!b) return; o.disconnect(); window.__asked = (window.__asked || 0) + 1; setTimeout(() => b.click(), 40); }); o.observe(document.body, { childList: true }); setTimeout(() => o.disconnect(), 8000); return 1; })()`;
 const b64u = (b) => Buffer.from(b).toString("base64url");
 const log = (...a) => console.log(...a);
 const NL = "\n", CRLF2 = "\r\n\r\n";
@@ -410,7 +412,7 @@ try {
   pushes.length = 0;
   // (LIVE_WEBM=1: a phone that can't record MP4, so it streams WebM)
   if (process.env.LIVE_WEBM) await A.ev(`(() => { const f = MediaRecorder.isTypeSupported.bind(MediaRecorder); MediaRecorder.isTypeSupported = (t) => !/mp4/.test(t) && f(t); return 1; })()`);
-  await A.ev(`(window.confirm = () => true, document.querySelector('#so-body .so-qlive').click(), 1)`);
+  await A.ev(`(document.querySelector('#so-body .so-qlive').click(), 1)`);
   const cam = await A.until(`(() => { const v = document.querySelector('.lv .lv-v.on'); return !!v && v.videoWidth > 0 && !!document.querySelector('.lv-pre'); })()`, 10000);
   check(cam >= 0, "Go live: the camera shows, with a title to type and Go live");
   await A.ev(`(() => { document.querySelector('.lv-tin').value = 'Late night bass'; document.querySelector('.lv-pre').requestSubmit(); return 1; })()`);
@@ -523,12 +525,11 @@ try {
   log(`Ben's connection went silent: playing again after ${r2} ms`);
   check(r2 >= 0 && !(await endedShown()), "the viewer's connection goes silent: noticed, reconnected, still watching");
   // (3) the streamer goes back by accident (the back gesture or button): asked first; kept, the stream carries on
-  await A.ev(`(window.__asked = 0, window.confirm = () => { window.__asked++; return false; }, history.back(), 1)`); await sleep(1500);
+  await A.ev(`(window.__asked = 0, ${ANSWER(false)}, history.back(), 1)`); await sleep(1500);
   const asked = await A.ev(`window.__asked`), stillLive = await A.ev(`document.querySelector('.lv-badge').textContent`);
   const r3 = await plays(5000);
   log(`Alice's back by accident: asked ${asked} time(s); her badge "${stillLive}"; Ben still playing: ${r3 >= 0}`);
   check(asked === 1 && stillLive === "LIVE" && r3 >= 0 && !(await endedShown()), "the streamer's back gesture by accident: asked first, and kept, the stream carries on for everyone");
-  await A.ev(`(window.confirm = () => true, 1)`);
   // (4) the streamer's upload stops for 16 seconds (a weak signal): viewers see it reconnecting, never "ended"; then it plays on
   await A.ev(`import('./js/hub.js').then((m) => { const ws = m.live.ws, send = ws.send.bind(ws); window.__drop = true; ws.send = (d) => (typeof d === 'string' || !window.__drop ? send(d) : undefined); return 1; })`);
   let sawWait = false, sawEnd = false;
@@ -554,7 +555,7 @@ try {
   log("without Media Source:", noMse >= 0 ? "told to update" : await B.ev(`document.querySelector('.lv .lv-wait').textContent`));
   check(noMse >= 0, "a phone that can't play live video is told to update (not left on a black screen)");
   // she ends it: Ben is told, the circle goes
-  await A.ev(`document.querySelector('.lv-x').click(), 1`);
+  await A.ev(`(${ANSWER()}, document.querySelector('.lv-x').click(), 1)`);
   const ended = await B.until(`/has ended/.test(document.querySelector('.lv-wait').textContent)`, 8000);
   const rowGone = await B.until(`(document.querySelector('.lv') && document.querySelector('.lv-wait button') && document.querySelector('.lv-wait button').click(), !document.querySelector('#so-body .lv-prev') && !document.getElementById('lv-chip'))`, 8000);
   log(`ended: Ben told after ${ended} ms; the circle gone after ${rowGone} ms`);

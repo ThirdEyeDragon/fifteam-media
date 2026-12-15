@@ -20,6 +20,7 @@
 //                              takes it off). (FifTeam Premium shows by itself for anyone with Premium.)
 //   /tags              who has which tag
 //   /listings [user], /delete-listing   Audio Market: the latest listings, and taking one down
+//   /stories [user], /delete-story      Stories: the ones up now, and taking one down (its picture deleted too)
 //   /premium <user> [remove]   Premium for someone who paid (the $10 one-time unlock); /premiums lists
 //                      who has it (and Supporter) and who has asked
 //   /supporter <user> [remove]  Supporter for someone who paid ($20, or $10 on top of Premium): Premium, the request
@@ -75,6 +76,8 @@ export const COMMANDS = [
   { name: "unban-email", description: "Lift an account's ban", type: 1, options: [{ type: 3, name: "email", description: "The account's email", required: true, autocomplete: true }] },
   { name: "listings", description: "The latest Audio Market listings (or one user's), with their ids", type: 1, options: [{ type: 3, name: "user", description: "Only this user's", required: false, autocomplete: true }] },
   { name: "delete-listing", description: "Take an Audio Market listing down", type: 1, options: [{ type: 3, name: "listing", description: "Start typing its title or the seller", required: true, autocomplete: true }] },
+  { name: "stories", description: "The stories up now (or one user's), with their ids", type: 1, options: [{ type: 3, name: "user", description: "Only this user's", required: false, autocomplete: true }] },
+  { name: "delete-story", description: "Take a story down (its picture is deleted too)", type: 1, options: [{ type: 3, name: "story", description: "Start typing the name of who posted it", required: true, autocomplete: true }] },
   { name: "premium", description: "Unlock Premium for someone who paid $10 (or take it away)", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take it away instead", required: false }] },
   { name: "premiums", description: "Who has Premium or Supporter, and who has asked for it", type: 1 },
   { name: "supporter", description: "Make someone a Supporter ($20, or $10 if they have Premium) (or take it away)", type: 1, options: [{ type: 3, name: "user", description: "Their username or phone id", required: true, autocomplete: true }, { type: 5, name: "remove", description: "Take it away instead", required: false }] },
@@ -399,6 +402,11 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
       for (const e of emails) if ((cmd === "ban-email" ? !banned[await fingerprint(e)] : banned[await fingerprint(e)]) && (!low || e.includes(low))) out.push({ name: e.slice(0, 100), value: e });
       return out.slice(0, 25);
     }
+    if (cmd === "delete-story") {
+      const d = await storiesNow(), f = await feedNow(), cut = Date.now() - STORY_MS;
+      return d.items.filter((x) => x && (+x.at || 0) > cut && (!low || `${nameIn(f, x)} ${x.cap || ""}`.toLowerCase().includes(low))).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 25)
+        .map((x) => ({ name: `${nameIn(f, x)} · ${ago(x.at)}${x.cap ? ` · ${x.cap}` : ""}`.slice(0, 100), value: x.id }));
+    }
     if (cmd === "delete-listing") { const d = await marketNow(); return d.items.filter((x) => !low || `${x.title} ${x.user} ${x.place}`.toLowerCase().includes(low)).slice(0, 25).map((x) => ({ name: `${x.title} · ${money(x.price)} · ${x.user}`.slice(0, 100), value: x.id })); }
     if (cmd === "unban") {
       const d = (await readStore("mod", "mod.json")) || { bans: {} };
@@ -596,9 +604,11 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
   async function adminAct(phone, act, a) {
     a = obj(a);
     const mod = (await readStore("mod", "mod.json")) || {}, admins = obj(mod.admin);
-    if (!PHONE.test(String(phone || "")) || !admins[phone]) return { status: 403, error: "You're not an admin." };
+    // (the Developer tag may take a story down too: it's the owner's own account)
+    const dev = Array.isArray(obj(mod.badges)[phone]) && mod.badges[phone].includes("dev");
+    if (!PHONE.test(String(phone || "")) || (!admins[phone] && !(dev && act === "delete-story"))) return { status: 403, error: "You're not an admin." };
     if (obj(mod.bans)[phone]) return { status: 403, error: "You're banned." };
-    const all = await people(), me = clean((all[phone] && all[phone].name) || admins[phone].name || phone);
+    const all = await people(), me = clean((all[phone] && all[phone].name) || (admins[phone] || {}).name || phone);
     const team = (p) => !!admins[p] || (Array.isArray(obj(mod.badges)[p]) && mod.badges[p].some((b) => b === "founder" || b === "dev"));
     if (act === "overview") {
       // the Overview in an admin's app: the accounts, newest first, as /accounts shows them (nothing logged: only looking)
@@ -652,8 +662,14 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
       if (c.by && c.by !== phone && team(c.by)) return { status: 403, error: "Comments by admins and the FifTeam team can only be taken down by the owner." };
       did = `took down **${clean(nameIn(f, c))}**'s comment "${clean(short(c.text || "", 80), 90)}" on ${clean(nameIn(f, p))}'s post`;
       text = await cmdDeleteComment(ref);
+    } else if (act === "delete-story") {
+      const id = String(a.id || "").trim(), x = (await storiesNow()).items.find((y) => y && y.id === id);
+      if (!x) return { status: 404, error: "That story is already gone." };
+      if (x.by && x.by !== phone && team(x.by) && !dev) return { status: 403, error: "Stories by admins and the FifTeam team can only be taken down by the owner." };
+      did = `took down **${clean((all[x.by] && all[x.by].name) || x.user || x.by)}**'s story (posted ${ago(x.at)})`;
+      text = await cmdDeleteStory(id);
     } else return { status: 400, error: "Unknown action." };
-    if (stores && stores.tellAdmin) await stores.tellAdmin(`**${me}** (admin, \`${phone}\`) ${did}.`).catch((e) => log("admin log:", e.message));
+    if (stores && stores.tellAdmin) await stores.tellAdmin(`**${me}** (${admins[phone] ? "admin" : "developer"}, \`${phone}\`) ${did}.`).catch((e) => log("admin log:", e.message));
     return { status: 200, text };
   }
   async function cmdPremiums() {
@@ -719,6 +735,25 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
     await changeStore("stories", "stories.json", STORIES_LABEL, () => ({ v: 1, items: [] }), (m) => { m.items = (Array.isArray(m.items) ? m.items : []).filter((x) => x && !gone.has(x.id) && (+x.at || 0) > cut); }, (m) => !(m.items || []).some((x) => x && gone.has(x.id)));
     for (const id of old) { await hook(`/messages/${id}`, { method: "DELETE" }).catch(() => {}); await sleep(250); }
     return old.length;
+  }
+  async function cmdStories(user) {
+    const d = await storiesNow(), f = await feedNow(), cut = Date.now() - STORY_MS;
+    let list = d.items.filter((x) => x && (+x.at || 0) > cut).sort((a, b) => (b.at || 0) - (a.at || 0));
+    if (user) { const w = await whoIs(user), t = mineTest(w.phones, w.name); list = list.filter(t); }
+    if (!list.length) return user ? `No stories up from **${clean(user)}**.` : "No stories up right now.";
+    return [`**${user ? `${clean(user)}'s stories` : "Stories"}** (${list.length})`, ...list.slice(0, 20).map((x) => `• **${clean(nameIn(f, x))}** · ${ago(x.at)}${x.cap ? ` · ${clean(x.cap, 50)}` : ""} · \`${x.id}\``),
+      "-# /delete-story with the id in `code` takes one down."].join("\n");
+  }
+  async function cmdDeleteStory(id) {
+    id = String(id || "").trim();
+    const d = await storiesNow(), x = d.items.find((y) => y && y.id === id);
+    if (!x) return `There's no story \`${clean(id)}\` up. /stories lists them.`;
+    const f = await feedNow();
+    const gone = (m) => { m.items = (Array.isArray(m.items) ? m.items : []).filter((y) => y && y.id !== id); }, ok = (m) => !(m.items || []).some((y) => y && y.id === id);
+    await changeStore("stories", "stories.json", STORIES_LABEL, () => ({ v: 1, items: [] }), gone, ok);
+    await hook(`/messages/${id}`, { method: "DELETE" }).catch(() => {});
+    again(async () => { const now = (await readStore("stories", "stories.json")) || { items: [] }; if (!ok(now)) await changeStore("stories", "stories.json", STORIES_LABEL, () => ({ v: 1, items: [] }), gone, ok); });
+    return `Took down **${clean(nameIn(f, x))}**'s story (posted ${ago(x.at)}).`;
   }
   const money = (p) => (+p ? "$" + (+p).toLocaleString("en-US") : "Free");
   async function cmdListings(user) {
@@ -801,6 +836,7 @@ export function makeBot({ cfg, priv, notes, token = "", log = () => {}, stores =
         : name === "lookup" ? await cmdLookup(v("user"), !!v("send_reset"))
         : name === "accounts" ? await cmdAccounts() : name === "ban-email" ? await cmdBanEmail(v("email"), true, who.id) : name === "unban-email" ? await cmdBanEmail(v("email"), false)
         : name === "listings" ? await cmdListings(v("user")) : name === "delete-listing" ? await cmdDeleteListing(v("listing"))
+        : name === "stories" ? await cmdStories(v("user")) : name === "delete-story" ? await cmdDeleteStory(v("story"))
         : name === "tag-member" ? await cmdTag("member", v("user"), v("remove")) : name === "tag-founder" ? await cmdTag("founder", v("user"), v("remove")) : name === "tag-developer" ? await cmdTag("dev", v("user"), v("remove"))
         : name === "tag-advertiser" ? await cmdTag("advertiser", v("user"), v("remove"))
         : name === "premium" ? await cmdPremium(v("user"), v("remove"), who.id) : name === "premiums" ? await cmdPremiums()

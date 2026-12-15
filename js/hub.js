@@ -61,8 +61,8 @@ async function readNow() {
  * (then read it again and make the change again). */
 export async function hubWrite(k, v, d) {
   const body = JSON.stringify(d), headers = { "Content-Type": "application/json" };
-  // (messages: with this phone's account, so the server knows who's changing a group chat)
-  if (k === "dm") { try { const tk = await idToken(); if (tk) headers["X-FT-Auth"] = tk; } catch {} }
+  // (messages and stories: with this phone's account, so the server knows who's changing a group chat or taking a story down)
+  if (k === "dm" || k === "stories") { try { const tk = await idToken(); if (tk) headers["X-FT-Auth"] = tk; } catch {} }
   const r = await call(`/v1/store/${k}?v=${v}`, { method: "PUT", headers, body });
   if (r.status === 409) { const e = new Error("The feed was busy. Try again."); e.conflict = true; have.delete(k); throw e; }
   if (r.status === 413) throw new Error("That's too big to save.");

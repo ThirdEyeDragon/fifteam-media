@@ -4,7 +4,7 @@
 //   A panel: its shape (a preset outline, or corners dragged where you want them), its size and rounded corners, the
 // wood (its thickness and finish), and its speakers (dragged where they go; "Fill" lays out a number of one kind).
 // Kept on the phone (KEY). The numbers come from doormath.js; the speakers from speakers.js.
-import { $, toast, openSheet, closeSheet, soundOn, soundOff, fill } from "./ui.js";
+import { $, toast, openSheet, closeSheet, soundOn, soundOff, fill, confirmDialog } from "./ui.js";
 import { KINDS, allSpeakers, speaker, specLine, nameOf, saveMySpeaker, deleteMySpeaker, sizeName } from "./speakers.js";
 import { speakerSprite, surface, edge } from "./doorart.js";
 import { SHAPES, PRESETS, outline, shapeOf, problems, layout, freeSpot, totals, placeAll, levelAt, levelBehind, likeOf, fadesAt, BANDS, STREET } from "./doormath.js";
@@ -152,9 +152,9 @@ function panelMenu(p) {
     const go = btn("btn primary block", "Save name", () => { const v = name.value.trim(); if (v) { p.name = v; closeSheet(); changed(); } });
     s.append(name, go,
       btn("menu-item", "Make a copy", () => { const q = JSON.parse(JSON.stringify(p)); q.id = rid(); q.name = `${p.name} copy`.slice(0, 30); D.panels.push(q); D.cur[p.kind] = q.id; closeSheet(); changed(); }, "i-plus"),
-      btn("menu-item danger", "Delete", () => {
+      btn("menu-item danger", "Delete", async () => {
         if (D.panels.filter((x) => x.kind === p.kind).length < 2) { toast("Keep at least one"); return; }
-        if (!confirm(`Delete ${p.name}?`)) return;
+        if (!(await confirmDialog(`Delete ${p.name}?`, { ok: "Delete", danger: true }))) return;
         D.panels = D.panels.filter((x) => x.id !== p.id); D.cur[p.kind] = (D.panels.find((x) => x.kind === p.kind) || {}).id; closeSheet(); changed();
       }, "i-trash"));
   });
@@ -332,7 +332,7 @@ function pickSpeaker(done) {
         const r = btn("dw-spkrow", "", () => { closeSheet(); done(s); });
         const t = h("span", "dw-spkt"); t.append(h("b", "", nameOf(s)), h("small", "", specLine(s)));
         r.append(spkThumb(s), t);
-        if (s.id.startsWith("mine-")) { const x = btn("icon-btn dw-del", "", (e) => { e.stopPropagation(); if (confirm(`Delete ${nameOf(s)}?`)) { deleteMySpeaker(s.id); paintList(); } }, "i-trash"); x.setAttribute("aria-label", "Delete"); r.append(x); }
+        if (s.id.startsWith("mine-")) { const x = btn("icon-btn dw-del", "", async (e) => { e.stopPropagation(); if (await confirmDialog(`Delete ${nameOf(s)}?`, { ok: "Delete", danger: true })) { deleteMySpeaker(s.id); paintList(); } }, "i-trash"); x.setAttribute("aria-label", "Delete"); r.append(x); }
         list.append(r);
       }
       if (!all.length) list.append(h("p", "status", "No matches"));

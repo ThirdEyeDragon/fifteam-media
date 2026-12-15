@@ -6,7 +6,7 @@
 // subs are built: a 250 W sub one small magnet, little Xmax; a 1,500 W one three bigger slugs, two spiders; an 8,000 W
 // one five big slugs and a lot more Xmax. Its mounting depth (unless you give it) comes from the build: the basket, the
 // spiders, and the motor's stack. Kept on this phone (the picture too).
-import { toast, openSheet, closeSheet, chooseMedia } from "./ui.js";
+import { toast, openSheet, closeSheet, chooseMedia, confirmDialog } from "./ui.js";
 import { boxView, buildDepth, setCapImage, LOOK_OPTIONS, typicalBuild, subParts } from "./box3d.js";
 import { subFrom } from "./subs.js";
 import { squareJpeg } from "./image.js";
@@ -169,7 +169,7 @@ export function openBuilder(editing, onSave) {
     p.append(save);
     if (editing) {
       const del = h("button", "btn block mb-del", "Delete this sub"); del.type = "button";
-      del.onclick = () => { if (!confirm(`Delete ${m.name}?`)) return; saveAll(mySubs().filter((x) => x.id !== m.id)); ls.del(CAP + m.id); closeSheet(); toast("Deleted"); };
+      del.onclick = async () => { if (!(await confirmDialog(`Delete ${m.name}?`, { ok: "Delete", danger: true }))) return; saveAll(mySubs().filter((x) => x.id !== m.id)); ls.del(CAP + m.id); closeSheet(); toast("Deleted"); };
       p.append(del);
     }
     // (the preview: just the sub, turned a little to show its motor)

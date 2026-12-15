@@ -2,7 +2,7 @@
 // then dragged where it goes, pinched bigger or smaller and turned with two fingers (or the wheel, on a computer);
 // a tap on it types again. Each has a font, a colour, and a box behind it if you like. Dragged onto the bin at the
 // bottom, it's gone. Shared, the picture and its text are drawn as one picture (1080 x 1920) and posted.
-import { pushLayer, dropLayer, toast } from "./ui.js";
+import { pushLayer, dropLayer, toast, confirmDialog } from "./ui.js";
 import { offensive, OFFENSIVE } from "./filter.js";
 
 const W = 1080, H = 1920, LH = 1.2, PADX = 0.4, PADY = 0.1, RAD = 0.28;
@@ -281,9 +281,10 @@ export function openComposer(photo, share) {
       sharing = false; go.disabled = false; go.firstChild.textContent = "Share to your story";
     }
   };
-  function close(fromBack) {
+  async function close(fromBack) {
     if (closed) return;
-    if (!fromBack && !sharing && layers.length && !confirm("Discard this story?")) return;
+    if (!fromBack && !sharing && layers.length && !(await confirmDialog("Discard this story?", { text: "Your changes to it are lost.", ok: "Discard", danger: true }))) return;
+    if (closed) return;
     closed = true;
     removeEventListener("resize", fitFrame); removeEventListener("keydown", onKey);
     if (vv) vv.removeEventListener("resize", fitKeyboard);

@@ -13,7 +13,7 @@
 // whoever sealed it; its messages are sealed with it. Admins rename it, add people, remove members (a new key then, for
 // the members left), make admins and delete any message; members leave; the owner deletes it. The server checks every
 // change against the account that made it.
-import { $, toast, openSheet, closeSheet, fmtTime, placeholderArt, bus, chooseMedia } from "./ui.js";
+import { $, toast, openSheet, closeSheet, fmtTime, placeholderArt, bus, chooseMedia, confirmDialog } from "./ui.js";
 import { api } from "./social.js";
 import { dmState, dmRequests, answerDm, blocked, followingOf } from "./meta.js";
 import { bannedPhones } from "./ban.js";
@@ -387,8 +387,8 @@ async function paintInbox(list) {
     mid.append(prev);
     row.append(av, mid, h("span", "dm-time", api.ago(last.at)));
     row.onclick = () => { if (!wasHeld(row)) openChat(other, l); };
-    onHold(row, () => actions(`${nameOf(other)}${l ? " · Audio Market" : ""}`, [["Delete for you", () => {
-      if (!confirm(`Delete this chat with ${nameOf(other)} for you?`)) return;
+    onHold(row, () => actions(`${nameOf(other)}${l ? " · Audio Market" : ""}`, [["Delete for you", async () => {
+      if (!(await confirmDialog(`Delete this chat with ${nameOf(other)}?`, { text: "It's deleted for you only.", ok: "Delete", danger: true }))) return;
       hideMsgs(mineOnly().filter((m) => thread(m) === thread(last)));
       toast("Deleted for you", 1600);
       paintInbox(list); paintBadge();
@@ -426,7 +426,7 @@ export async function openChat(other, l = "") {
         ["See their page", () => openProfile({ by: other, user: nm })],
         [`Report ${nm}`, () => openReport({ who: other, name: nm }), "danger"],
         [isBlocked ? `Unblock ${nm}` : `Block ${nm}`, async () => {
-          if (!isBlocked && !confirm(`Block ${nm}? You won't see each other's posts or comments, and they can't message you or follow you.`)) return;
+          if (!isBlocked && !(await confirmDialog(`Block ${nm}?`, { text: "You won't see each other's posts or comments, and they can't message you or follow you.", ok: "Block", danger: true }))) return;
           if (!(await setBlock(other, !isBlocked))) { toast("Couldn't save that. Try again."); return; }
           toast(isBlocked ? `Unblocked ${nm}` : `Blocked ${nm}`); api.render();
           if (!isBlocked) openInbox();
@@ -883,7 +883,7 @@ async function renameGroup(id, name) {
 async function leaveGroup(id) {
   const g0 = groupOf(id), me = api.state.me;
   if (!g0) return false;
-  if (!confirm(`Leave ${g0.name}?${g0.by === me ? " You made it: another admin (or the next member) will look after it." : ""}`)) return false;
+  if (!(await confirmDialog(`Leave ${g0.name}?`, { text: g0.by === me ? "You made it: another admin (or the next member) will look after it." : "", ok: "Leave", danger: true }))) return false;
   // (the last one in it: it's deleted instead)
   if (g0.members.length === 1) return deleteGroup(id, true);
   const ok = await changeGroup(id, (g) => {
@@ -896,7 +896,7 @@ async function leaveGroup(id) {
 async function deleteGroup(id, sure = false) {
   const g0 = groupOf(id);
   if (!g0) return false;
-  if (!sure && !confirm(`Delete ${g0.name} and all its messages for everyone?`)) return false;
+  if (!sure && !(await confirmDialog(`Delete ${g0.name}?`, { text: "The group and all its messages are deleted for everyone.", ok: "Delete", danger: true }))) return false;
   try {
     await changeGroups((now) => {
       now.groups = now.groups.filter((x) => x.id !== id);
@@ -948,7 +948,7 @@ function openGroupInfo(id) {
         if (ph !== me && admin) {
           if (!g.admins.includes(ph)) items.push([`Make ${nm} an admin`, async () => { if (await setAdmin(id, ph, true)) { toast(`${nm} is an admin`); openGroupInfo(id); } }]);
           else if (owner && ph !== g.by) items.push([`Remove ${nm} as admin`, async () => { if (await setAdmin(id, ph, false)) { toast(`${nm} isn't an admin now`); openGroupInfo(id); } }]);
-          if (ph !== g.by && (owner || !g.admins.includes(ph))) items.push([`Remove ${nm} from the group`, async () => { if (!confirm(`Remove ${nm} from ${g.name}?`)) return; if (await removePerson(id, ph)) { toast(`${nm} removed`); openGroupInfo(id); } }, "danger"]);
+          if (ph !== g.by && (owner || !g.admins.includes(ph))) items.push([`Remove ${nm} from the group`, async () => { if (!(await confirmDialog(`Remove ${nm} from ${g.name}?`, { ok: "Remove", danger: true }))) return; if (await removePerson(id, ph)) { toast(`${nm} removed`); openGroupInfo(id); } }, "danger"]);
         }
         actions(nm, items);
       };

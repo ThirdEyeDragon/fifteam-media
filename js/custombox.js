@@ -3,7 +3,7 @@
 // The design is kept on this phone. Sizes are in inches inside (shown in inches or cm).
 import { meshDrawer, mul4, rotY, trans, persp } from "./box3d.js";
 import { tuneOf } from "./boxmath.js";
-import { toast, openSheet, closeSheet, pushLayer, dropLayer } from "./ui.js";
+import { toast, openSheet, closeSheet, pushLayer, dropLayer, confirmDialog } from "./ui.js";
 
 // (lumber as it's sold: its real size, in inches, across and thick)
 export const LUMBER = { "2x4": [3.5, 1.5], "2x6": [5.5, 1.5] };
@@ -909,9 +909,9 @@ export function openCustomBox(opts = {}) {
   const savedOf = (id) => savedCustom().find((x) => x.id === id) || null;
   const dirty = () => { if (!D.pieces.length) return false; const s0 = D.id && savedOf(D.id); return !s0 || JSON.stringify(s0.pieces) !== snapshot(); };
   /** Another design on screen (from the saved ones, a post or the Box page); asks first if this one isn't saved. */
-  function open(des, ask = true) {
+  async function open(des, ask = true) {
     if (!des || !Array.isArray(des.pieces)) return false;
-    if (ask && dirty() && des.id !== D.id && !confirm("Replace the box on screen?")) return false;
+    if (ask && dirty() && des.id !== D.id && !(await confirmDialog("Replace the box on screen?", { text: "It isn't saved yet.", ok: "Replace", danger: true }))) return false;
     D.pieces = JSON.parse(JSON.stringify(des.pieces)); D.units = des.units === "cm" ? "cm" : "in";
     D.id = des.id || ""; D.name = des.name || "";
     D.next = Math.max(des.next || 0, ...D.pieces.map((p) => +String(p.id).slice(1) || 0)) + 1;
@@ -964,7 +964,7 @@ export function openCustomBox(opts = {}) {
       D.id = id; save(); toast("Saved"); closeSheet();
     };
     postB.onclick = () => { if (name.value.trim()) D.name = name.value.trim(); post(); };
-    newB.onclick = () => { if (open({ pieces: [], units: D.units }, true)) closeSheet(); };
+    newB.onclick = async () => { if (await open({ pieces: [], units: D.units }, true)) closeSheet(); };
     sp.append(r1, r2);
     const list = savedCustom();
     if (list.length) {
@@ -975,9 +975,9 @@ export function openCustomBox(opts = {}) {
         const fb = A2.closed ? tuning(A2) : 0;
         const ob = h("button", "cbx-sv-open"); ob.type = "button";
         ob.append(h("b", "", it.name), h("span", "", [vol, fb ? fb.toFixed(0) + " Hz" : ""].filter(Boolean).join(" · ")));
-        ob.onclick = () => { if (open(it, true)) closeSheet(); };
+        ob.onclick = async () => { if (await open(it, true)) closeSheet(); };
         const del = btn("i-trash", "", "cbx-sv-del"); del.setAttribute("aria-label", "Delete");
-        del.onclick = () => { if (!confirm(`Delete "${it.name}"?`)) return; deleteCustom(it.id); if (D.id === it.id) D.id = ""; row.remove(); };
+        del.onclick = async () => { if (!(await confirmDialog(`Delete "${it.name}"?`, { ok: "Delete", danger: true }))) return; deleteCustom(it.id); if (D.id === it.id) D.id = ""; row.remove(); };
         row.append(ob, del); ul.append(row);
       }
       sp.append(ul);
